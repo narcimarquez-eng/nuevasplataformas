@@ -1,0 +1,159 @@
+// Catálogo oficial de los 5 mundos y sus 20 fases con dificultad gradual.
+// Cada fase usa una semilla fija comprobada del generador de Mundos-.
+
+export const MUNDOS = [
+  {
+    id: 'prado',
+    numero: 1,
+    nombre: 'Valle Verde',
+    bioma: 'templado',
+    descripcion: 'Praderas luminosas, bosques frondosos, arroyos y pueblos blancos.',
+    colorTema: '#22c55e',
+    colorFondo: 'linear-gradient(135deg, #14532d, #166534 55%, #0f172a)',
+    hora: 12.5,
+    niebla: 0.20,
+    fases: [
+      { id: '1-1', numero: 1, nombre: 'Pradera del Inicio', semilla: 4242, dificultad: 0.28, ancho: 10.5, factorSalto: 0.78, metaTiempo: 80,
+        intro: 'clasico', bloques: ['pasarela', 'trampolines_escalada', 'lago'], final: 'abismo',
+        resumen: 'Puente roto · Trampolín · Poza' },
+      { id: '1-2', numero: 2, nombre: 'Sendero del Mirador', semilla: 101, dificultad: 0.36, ancho: 10.0, factorSalto: 0.82, metaTiempo: 90,
+        intro: 'pasarela', bloques: ['bifurcacion', 'moviles', 'pilares'], final: 'pasarela',
+        resumen: 'Ruta doble · Móviles · Pilares' },
+      { id: '1-3', numero: 3, nombre: 'Garganta del Río', semilla: 1111, dificultad: 0.44, ancho: 9.5, factorSalto: 0.85, metaTiempo: 95,
+        intro: 'descenso', bloques: ['rio', 'fragiles', 'grieta'], final: 'trampolines',
+        resumen: 'Bajada al cañón · Río · Quebradizas' },
+      { id: '1-4', numero: 4, nombre: 'Cumbre de Valdehondo', semilla: 1414, dificultad: 0.52, ancho: 9.2, factorSalto: 0.88, metaTiempo: 110,
+        intro: 'trampolin', bloques: ['muro', 'moviles', 'bifurcacion', 'abismo'], final: 'moviles',
+        resumen: 'Escalada · Muro · Ruta doble' }
+    ]
+  },
+  {
+    id: 'otono',
+    numero: 2,
+    nombre: 'Bosques de Otoño',
+    bioma: 'otono',
+    descripcion: 'Atardeceres dorados entre liquidámbares rojizos y barrancos profundos.',
+    colorTema: '#f59e0b',
+    colorFondo: 'linear-gradient(135deg, #7c2d12, #b45309 55%, #1e1b4b)',
+    hora: 16.4,
+    niebla: 0.25,
+    fases: [
+      { id: '2-1', numero: 1, nombre: 'Hojas Doradas', semilla: 202, dificultad: 0.48, ancho: 9.5, factorSalto: 0.84, metaTiempo: 95,
+        intro: 'fragiles', bloques: ['pasarela', 'lago', 'trampolines_canon'], final: 'abismo',
+        resumen: 'Tablones frágiles · Puentes · Muelles' },
+      { id: '2-2', numero: 2, nombre: 'Barranco Ámbar', semilla: 303, dificultad: 0.56, ancho: 9.0, factorSalto: 0.87, metaTiempo: 110,
+        intro: 'clasico', bloques: ['moviles', 'descenso', 'rio', 'pasarela'], final: 'fragiles',
+        resumen: 'Móviles · Cañón · Puente roto' },
+      { id: '2-3', numero: 3, nombre: 'Salto del Hayedo', semilla: 2222, dificultad: 0.62, ancho: 8.8, factorSalto: 0.90, metaTiempo: 115,
+        intro: 'pilares', bloques: ['bifurcacion', 'muro', 'trampolines_escalada', 'lago'], final: 'pasarela',
+        resumen: 'Pilares · Bifurcación · Muro' },
+      { id: '2-4', numero: 4, nombre: 'Cresta del Ocaso', semilla: 2424, dificultad: 0.68, ancho: 8.5, factorSalto: 0.92, metaTiempo: 120,
+        intro: 'descenso', bloques: ['fragiles', 'moviles', 'trampolines_canon', 'rio'], final: 'trampolines',
+        resumen: 'Descenso · Quebradizas · Muelles' }
+    ]
+  },
+  {
+    id: 'desierto',
+    numero: 3,
+    nombre: 'Cañones del Desierto',
+    bioma: 'desierto',
+    descripcion: 'Arenisca roja, palmeras solitarias, oasis y saltos sobre abismos secos.',
+    colorTema: '#ea580c',
+    colorFondo: 'linear-gradient(135deg, #9a3412, #c2410c 55%, #451a03)',
+    hora: 14.5,
+    niebla: 0.22,
+    fases: [
+      { id: '3-1', numero: 1, nombre: 'Dunas Rojas', semilla: 404, dificultad: 0.60, ancho: 8.8, factorSalto: 0.88, metaTiempo: 110,
+        intro: 'trampolin', bloques: ['fragiles', 'pilares', 'abismo'], final: 'fragiles',
+        resumen: 'Muelles · Arenisca frágil · Pilares' },
+      { id: '3-2', numero: 2, nombre: 'Oasis Escondido', semilla: 505, dificultad: 0.68, ancho: 8.5, factorSalto: 0.90, metaTiempo: 115,
+        intro: 'pasarela', bloques: ['lago', 'bifurcacion', 'moviles', 'grieta'], final: 'moviles',
+        resumen: 'Oasis · Ruta doble · Móviles' },
+      { id: '3-3', numero: 3, nombre: 'Meseta de Arenisca', semilla: 3333, dificultad: 0.74, ancho: 8.2, factorSalto: 0.93, metaTiempo: 120,
+        intro: 'descenso', bloques: ['trampolines_canon', 'muro', 'pasarela', 'abismo'], final: 'trampolines',
+        resumen: 'Desfiladero · Muelles · Muro' },
+      { id: '3-4', numero: 4, nombre: 'Gran Desfiladero', semilla: 3535, dificultad: 0.78, ancho: 8.0, factorSalto: 0.94, metaTiempo: 130,
+        intro: 'fragiles', bloques: ['moviles', 'bifurcacion', 'trampolines_escalada', 'rio'], final: 'muro',
+        resumen: 'Desafío total de arenisca' }
+    ]
+  },
+  {
+    id: 'nieve',
+    numero: 4,
+    nombre: 'Cumbres Nevadas',
+    bioma: 'nevado',
+    descripcion: 'Laderas heladas, lagos alpinos cristalinos y pinsapos bajo la nieve.',
+    colorTema: '#38bdf8',
+    colorFondo: 'linear-gradient(135deg, #0c4a6e, #0284c7 55%, #0f172a)',
+    hora: 10.6,
+    niebla: 0.27,
+    fases: [
+      { id: '4-1', numero: 1, nombre: 'Paso Helado', semilla: 606, dificultad: 0.72, ancho: 8.4, factorSalto: 0.91, metaTiempo: 115,
+        intro: 'clasico', bloques: ['fragiles', 'moviles', 'lago'], final: 'pasarela',
+        resumen: 'Hielo quebradizo · Móviles · Lago' },
+      { id: '4-2', numero: 2, nombre: 'Lago del Glaciar', semilla: 707, dificultad: 0.78, ancho: 8.0, factorSalto: 0.93, metaTiempo: 120,
+        intro: 'pilares', bloques: ['trampolines_canon', 'pasarela', 'lago', 'descenso'], final: 'moviles',
+        resumen: 'Glaciar · Muelles · Ascensores' },
+      { id: '4-3', numero: 3, nombre: 'Muro de Escarcha', semilla: 4444, dificultad: 0.84, ancho: 7.8, factorSalto: 0.95, metaTiempo: 130,
+        intro: 'trampolin', bloques: ['muro', 'fragiles', 'bifurcacion', 'rio'], final: 'fragiles',
+        resumen: 'Escarcha · Muro · Doble vía' },
+      { id: '4-4', numero: 4, nombre: 'Pico Boreal', semilla: 4646, dificultad: 0.88, ancho: 7.6, factorSalto: 0.96, metaTiempo: 135,
+        intro: 'fragiles', bloques: ['moviles', 'trampolines_escalada', 'pasarela', 'abismo'], final: 'trampolines',
+        resumen: 'Cumbre boreal · Salto final' }
+    ]
+  },
+  {
+    id: 'volcan',
+    numero: 5,
+    nombre: 'Caldera Volcánica',
+    bioma: 'volcanico',
+    descripcion: 'Ceniza oscura, pizarra y ríos incandescentes de magma en la cima final.',
+    colorTema: '#ef4444',
+    colorFondo: 'linear-gradient(135deg, #7f1d1d, #b91c1c 50%, #111827)',
+    hora: 17.5,
+    niebla: 0.30,
+    fases: [
+      { id: '5-1', numero: 1, nombre: 'Ceniza Ardiente', semilla: 808, dificultad: 0.82, ancho: 8.0, factorSalto: 0.93, metaTiempo: 120,
+        intro: 'descenso', bloques: ['rio', 'trampolines_canon', 'fragiles', 'pilares'], final: 'fragiles',
+        resumen: 'Río de magma · Basalto frágil' },
+      { id: '5-2', numero: 2, nombre: 'Puentes de Magma', semilla: 909, dificultad: 0.88, ancho: 7.6, factorSalto: 0.95, metaTiempo: 130,
+        intro: 'pasarela', bloques: ['moviles', 'bifurcacion', 'rio', 'abismo'], final: 'pasarela',
+        resumen: 'Puentes sobre lava · Móviles' },
+      { id: '5-3', numero: 3, nombre: 'Acantilado de Basalto', semilla: 5555, dificultad: 0.92, ancho: 7.4, factorSalto: 0.97, metaTiempo: 135,
+        intro: 'trampolin', bloques: ['muro', 'trampolines_escalada', 'fragiles', 'moviles'], final: 'moviles',
+        resumen: 'Acantilado · Muelles · Móviles' },
+      { id: '5-4', numero: 4, nombre: 'Cráter Supremo', semilla: 5757, dificultad: 0.96, ancho: 7.2, factorSalto: 0.98, metaTiempo: 150,
+        intro: 'fragiles', bloques: ['bifurcacion', 'moviles', 'trampolines_canon', 'rio', 'muro'], final: 'trampolines',
+        resumen: 'Cráter supremo · Todas las pruebas' }
+    ]
+  }
+];
+
+export function todasLasFases() {
+  const lista = [];
+  for (const m of MUNDOS) {
+    for (const f of m.fases) {
+      lista.push({ mundo: m, fase: f });
+    }
+  }
+  return lista;
+}
+
+export function obtenerMundo(mundoId) {
+  return MUNDOS.find(m => m.id === mundoId) || MUNDOS[0];
+}
+
+export function obtenerFase(faseId) {
+  for (const m of MUNDOS) {
+    const f = m.fases.find(x => x.id === faseId);
+    if (f) return { mundo: m, fase: f };
+  }
+  return { mundo: MUNDOS[0], fase: MUNDOS[0].fases[0] };
+}
+
+export function siguienteFase(faseId) {
+  const todas = todasLasFases();
+  const idx = todas.findIndex(item => item.fase.id === faseId);
+  if (idx >= 0 && idx + 1 < todas.length) return todas[idx + 1];
+  return null;
+}

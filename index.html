@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Nuevas Plataformas 3D</title>
+  <link rel="icon" href="data:,">
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
+  <link rel="stylesheet" href="css/juego.css">
+</head>
+<body>
+  <div id="lienzo"></div>
+
+  <!-- Menú Principal -->
+  <section id="pantalla-inicio" class="pantalla-menu">
+    <div class="menu-caja inicio-caja">
+      <div class="badge-estrellas">★ <span id="inicio-estrellas">0 / 60</span></div>
+      <h1>Nuevas Plataformas 3D</h1>
+      <p class="subtitulo">Sube de los valles a las cumbres por 5 mundos llenos de saltos, ríos, montañas y aldeanos.</p>
+      <div class="acciones-inicio">
+        <button id="btn-jugar-rapido" class="btn-primario btn-grande" type="button">▶ Jugar</button>
+        <button id="btn-abrir-mundos" class="btn-secundario btn-grande" type="button">🌍 Mundos</button>
+        <button id="btn-abrir-personajes" class="btn-secundario btn-grande" type="button">👤 <span id="inicio-nombre-pj">Brincón · Mascota</span></button>
+      </div>
+      <div class="ajustes-inicio">
+        <label class="ctrl-compacto">
+          <span class="etiqueta">Calidad</span>
+          <select id="sel-calidad-inicio">
+            <option value="baja">Móvil / Ligera</option>
+            <option value="media">Equilibrada</option>
+            <option value="alta">Alta</option>
+          </select>
+        </label>
+        <button id="btn-sonido-inicio" class="btn-hud" type="button">🔊 Sonido: Sí</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Selector de Mundos -->
+  <section id="pantalla-mundos" class="pantalla-menu" hidden>
+    <div class="panel-amplio">
+      <div class="cabecera-panel">
+        <button id="btn-mundos-volver" class="btn-hud" type="button">← Inicio</button>
+        <h2>Elige un mundo</h2>
+        <div class="cabecera-der">
+          <label class="toggle-libre" title="Permite entrar a cualquier mundo y fase para probarlos">
+            <input type="checkbox" id="chk-modo-libre">
+            <span>Probar todos los mundos</span>
+          </label>
+          <button id="btn-mundos-personajes" class="btn-hud" type="button">👤 Personajes</button>
+        </div>
+      </div>
+      <div id="rejilla-mundos" class="rejilla-mundos"></div>
+    </div>
+  </section>
+
+  <!-- Selector de Fases del Mundo -->
+  <section id="pantalla-fases" class="pantalla-menu" hidden>
+    <div class="panel-amplio">
+      <div class="cabecera-panel">
+        <button id="btn-fases-volver" class="btn-hud" type="button">← Mundos</button>
+        <div>
+          <h2 id="fases-titulo-mundo">Mundo 1 · Valle Verde</h2>
+          <p id="fases-desc-mundo" class="subtitulo-compacto"></p>
+        </div>
+        <div class="cabecera-der">
+          <button id="btn-fases-personajes" class="btn-hud" type="button">👤 Personajes</button>
+        </div>
+      </div>
+      <div id="rejilla-fases" class="rejilla-fases"></div>
+    </div>
+  </section>
+
+  <!-- HUD superior en partida -->
+  <header id="hud" class="hud" hidden>
+    <div class="hud-izq">
+      <div class="pill pill-fase" id="hud-fase">1-1</div>
+      <div class="pill pill-tiempo" title="Tiempo de la fase">
+        <span class="icono">⏱</span>
+        <span id="hud-tiempo">00:00.0</span>
+      </div>
+      <div class="pill pill-monedas" title="Monedas recogidas">
+        <span class="icono-moneda" aria-hidden="true"></span>
+        <span id="hud-monedas">0 / 0</span>
+      </div>
+      <div class="pill pill-control" title="Último punto de control">
+        <span class="icono">🚩</span>
+        <span id="hud-control">Salida</span>
+      </div>
+    </div>
+
+    <div class="hud-der">
+      <button id="btn-hud-personaje" class="btn-hud btn-pj" type="button" title="Cambiar personaje (teclas 1-5)">
+        👤 <span id="hud-nombre-pj">Brincón</span>
+      </button>
+      <button id="btn-hud-sonido" class="btn-hud" type="button" title="Activar o silenciar sonido">🔊</button>
+      <button id="btn-reaparecer" class="btn-hud" type="button" title="Volver al punto de control (R)">↩ Control</button>
+      <button id="btn-pausa" class="btn-hud" type="button" title="Pausa (P o Esc)">⏸</button>
+    </div>
+  </header>
+
+  <!-- Aviso flotante -->
+  <div id="aviso" class="aviso" hidden></div>
+
+  <!-- Ayuda rápida en PC -->
+  <div id="ayuda-pc" class="ayuda-pc" hidden>
+    <span>WASD / Flechas: mover</span>
+    <span>Espacio: saltar</span>
+    <span>Ratón o Q/E: cámara</span>
+    <span>1–5: cambiar personaje</span>
+    <span>R: control</span>
+  </div>
+
+  <!-- Controles táctiles para móvil en horizontal -->
+  <div id="controles-movil" class="controles-movil" hidden>
+    <div id="joystick" class="joystick" aria-label="Palanca de movimiento">
+      <div id="palanca" class="palanca"></div>
+    </div>
+    <button id="btn-salto-movil" class="btn-salto-movil" type="button">SALTAR</button>
+  </div>
+
+  <!-- Aviso de girar móvil a horizontal -->
+  <div id="aviso-orientacion" class="overlay-orientacion" hidden>
+    <div class="tarjeta-orientacion">
+      <div class="icono-giro">📱↻</div>
+      <h2>Gira el móvil en horizontal</h2>
+      <p>El juego se disfruta mucho mejor en pantalla apaisada.</p>
+      <button id="btn-ignorar-giro" class="btn-primario" type="button">Jugar así</button>
+    </div>
+  </div>
+
+  <!-- Selector visual de personajes (Mascota + 4 Aldeanos) -->
+  <div id="modal-personajes" class="modal" hidden>
+    <div class="modal-caja modal-personajes-caja">
+      <div class="cabecera-modal">
+        <h2>Elige personaje</h2>
+        <button id="btn-cerrar-personajes" class="btn-hud" type="button">✕</button>
+      </div>
+      <p class="subtitulo-compacto">Alterna entre la mascota arcade y los 4 aldeanos con ropa actual (teclas 1–5 en PC).</p>
+      <div id="lista-personajes" class="rejilla-personajes"></div>
+    </div>
+  </div>
+
+  <!-- Pantalla de pausa -->
+  <div id="modal-pausa" class="modal" hidden>
+    <div class="modal-caja">
+      <h2>Juego en pausa</h2>
+      <p id="pausa-info" class="subtitulo"></p>
+      <div class="ajustes-pausa">
+        <label class="ctrl-compacto">
+          <span class="etiqueta">Calidad</span>
+          <select id="sel-calidad-pausa">
+            <option value="baja">Móvil / Ligera</option>
+            <option value="media">Equilibrada</option>
+            <option value="alta">Alta</option>
+          </select>
+        </label>
+        <button id="btn-pausa-personaje" class="btn-hud" type="button">👤 Cambiar personaje</button>
+      </div>
+      <div class="acciones-modal">
+        <button id="btn-continuar" class="btn-primario" type="button">Continuar</button>
+        <button id="btn-reiniciar-fase" class="btn-secundario" type="button">Reiniciar</button>
+        <button id="btn-pausa-mundos" class="btn-secundario" type="button">Mundos</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pantalla de fin de fase con 3 estrellas -->
+  <div id="modal-meta" class="modal" hidden>
+    <div class="modal-caja modal-meta-caja">
+      <div id="meta-estrellas-fila" class="fila-estrellas">★ ★ ★</div>
+      <h2 id="meta-titulo">¡Cumbre alcanzada!</h2>
+      <p id="meta-aviso-record" class="aviso-record" hidden>¡Nuevo récord de tiempo!</p>
+      <div id="meta-criterios" class="criterios-estrellas"></div>
+      <div class="resumen-meta">
+        <div><span>Tiempo</span><strong id="meta-tiempo">00:00.0</strong></div>
+        <div><span>Monedas</span><strong id="meta-monedas">0 / 0</strong></div>
+        <div><span>Caídas</span><strong id="meta-caidas">0</strong></div>
+      </div>
+      <div class="acciones-modal">
+        <button id="btn-siguiente-fase" class="btn-primario" type="button">Siguiente fase ▶</button>
+        <button id="btn-repetir" class="btn-secundario" type="button">Repetir</button>
+        <button id="btn-meta-mundos" class="btn-secundario" type="button">Mundos</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    globalThis.MUNDOS_ASSETS = 'vendor/mundos/';
+    globalThis.TEXTURAS_PH_BASE = 'assets/texturas-ph/';
+  </script>
+  <script src="vendor/mundos/js/escenario-core.js"></script>
+  <script src="vendor/mundos/js/pradera-atlas.js"></script>
+  <script src="vendor/mundos/js/texturas-lib.js"></script>
+  <script src="vendor/mundos/js/catalogo-rpg.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

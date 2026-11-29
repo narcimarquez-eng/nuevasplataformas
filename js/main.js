@@ -1,0 +1,706 @@
+// Núcleo completo del juego: menús, 5 mundos × 4 fases, progreso, selector visual de personajes,
+// física, cámara en tercera persona, partículas y sonido Web Audio.
+import * as THREE from 'three';
+import { Escena3D } from '../vendor/mundos/js/escena-3d.js';
+import {
+  prepararColisionesNivel,
+  crearEstadoJugador,
+  actualizarJugador,
+  reaparecerJugador,
+  alturaSombraBajoJugador
+} from './fisica-jugador.js';
+import { GestorPersonaje, CATALOGO_PERSONAJES } from './personaje-visual.js';
+import { CamaraTercera } from './camara-tercera.js';
+import { GestorControles } from './controles.js';
+import { calidadPorDefecto, aplicarCalidad } from './calidad.js';
+import { MUNDOS, obtenerMundo, obtenerFase, siguienteFase } from './catalogo-mundos.js';
+import { GestorProgreso } from './progreso.js';
+import { SistemaSonido } from './sonido.js';
+import { SistemaParticulas } from './particulas.js';
+
+const E = window.Escenario;
+
+function formatearTiempo(seg) {
+  const min = Math.floor(seg / 60);
+  const resto = seg - min * 60;
+  return String(min).padStart(2, '0') + ':' + resto.toFixed(1).padStart(4, '0');
+}
+
+function esDispositivoMovil() {
+  return (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+    || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
+}
+
+function textoEstrellas(n) {
+  let html = '';
+  for (let i = 0; i < 3; i++) {
+    html += `<span class="${i < n ? 'llena' : 'vacia'}">★</span>`;
+  }
+  return html;
+}
+
+function etiquetaDificultad(d) {
+  if (d < 0.42) return 'Fácil';
+  if (d < 0.65) return 'Media';
+  if (d < 0.85) return 'Difícil';
+  return 'Extrema';
+}
+
+function colorPolvo(superficie, bioma) {
+  if (superficie === 'nieve') return '#e2e8f0';
+  if (superficie === 'arena' || bioma === 'desierto') return '#e7c488';
+  if (bioma === 'volcanico') return '#57534e';
+  if (superficie === 'hierba') return '#74a14d';
+  return '#cbb597';
+}
+
+async function iniciar() {
+  const params = new URLSearchParams(location.search);
+  const progreso = new GestorProgreso();
+  const sonido = new SistemaSonido(progreso.datos.sonidoActivo);
+
+  const calidadInicial = params.get('calidad') || progreso.datos.calidadId || calidadPorDefecto();
+  const personajeInicial = params.get('personaje') || progreso.datos.personajeId || 'mascota';
+
+  const cont = document.getElementById('lienzo');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  cont.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, 4000);
+
+  let avisoTimer = null;
+  const elAviso = document.getElementById('aviso');
+  function mostrarAviso(texto, ms = 2200) {
+    elAviso.textContent = texto;
+    elAviso.hidden = false;
+    clearTimeout(avisoTimer);
+    avisoTimer = setTimeout(() => { elAviso.hidden = true; }, ms);
+  }
+
+  const escena3d = new Escena3D({
+    scene,
+    renderer,
+    editor: false,
+    calidad: calidadInicial,
+    etiquetas: false,
+    mostrarAreas: false,
+    pueblosReales: calidadInicial !== 'baja',
+    alAviso: txt => mostrarAviso(txt, 3000),
+    alCambiar: () => {}
+  });
+  aplicarCalidad(calidadInicial, renderer, escena3d);
+
+  const particulas = new SistemaParticulas(scene);
+  const camara = new CamaraTercera(camera, { yaw: 0, pitch: 0.36, distancia: 8.2 });
+
+  const gestorPersonaje = new GestorPersonaje(scene, {
+    alCambiarEstado: info => {
+      if (info.cargando) mostrarAviso(`Cargando a ${info.nombre}...`, 4000);
+      else if (info.error) mostrarAviso(`No se pudo cargar el modelo (${info.error})`, 3200);
+      else if (info.nombre && modoActual === 'jugando') mostrarAviso(`Personaje: ${info.nombre}`, 1500);
+      actualizarEtiquetasPersonaje();
+    }
+  });
+
+  // Estado global de sesión
+  let esc = null;
+  let colisiones = null;
+  let estado = null;
+  let mundoActual = MUNDOS[0];
+  let faseActual = MUNDOS[0].fases[0];
+  let modoActual = 'menu'; // 'menu' | 'jugando'
+  let pausado = false;
+  let orientacionIgnorada = false;
+  let pasosAcum = 0;
+  const animTrampolines = new Map();
+
+  // Referencias UI
+  const pantallaInicio = document.getElementById('pantalla-inicio');
+  const pantallaMundos = document.getElementById('pantalla-mundos');
+  const pantallaFases = document.getElementById('pantalla-fases');
+  const hud = document.getElementById('hud');
+  const ayudaPc = document.getElementById('ayuda-pc');
+  const controlesMovil = document.getElementById('controles-movil');
+  const avisoOrientacion = document.getElementById('aviso-orientacion');
+  const modalPersonajes = document.getElementById('modal-personajes');
+  const modalPausa = document.getElementById('modal-pausa');
+  const modalMeta = document.getElementById('modal-meta');
+
+  const elTiempo = document.getElementById('hud-tiempo');
+  const elMonedas = document.getElementById('hud-monedas');
+  const elControl = document.getElementById('hud-control');
+  const elFase = document.getElementById('hud-fase');
+  const selCalidadInicio = document.getElementById('sel-calidad-inicio');
+  const selCalidadPausa = document.getElementById('sel-calidad-pausa');
+  const chkModoLibre = document.getElementById('chk-modo-libre');
+
+  function actualizarEtiquetasPersonaje() {
+    const def = CATALOGO_PERSONAJES.find(p => p.id === gestorPersonaje.personajeId) || CATALOGO_PERSONAJES[0];
+    const corto = def.nombre.split(' · ')[0];
+    document.getElementById('inicio-nombre-pj').textContent = def.nombre;
+    document.getElementById('hud-nombre-pj').textContent = corto;
+    renderizarTarjetasPersonajes();
+  }
+
+  function actualizarBotonesSonido() {
+    const on = sonido.activo;
+    document.getElementById('btn-sonido-inicio').textContent = on ? '🔊 Sonido: Sí' : '🔇 Sonido: No';
+    document.getElementById('btn-hud-sonido').textContent = on ? '🔊' : '🔇';
+  }
+
+  function cambiarCalidad(nueva) {
+    aplicarCalidad(nueva, renderer, escena3d);
+    selCalidadInicio.value = nueva;
+    selCalidadPausa.value = nueva;
+    progreso.setPreferencias({ calidadId: nueva });
+  }
+
+  selCalidadInicio.value = calidadInicial;
+  selCalidadPausa.value = calidadInicial;
+  selCalidadInicio.addEventListener('change', () => {
+    sonido.clic();
+    cambiarCalidad(selCalidadInicio.value);
+  });
+  selCalidadPausa.addEventListener('change', () => {
+    sonido.clic();
+    cambiarCalidad(selCalidadPausa.value);
+  });
+
+  function alternarSonido() {
+    sonido.setActivo(!sonido.activo);
+    progreso.setPreferencias({ sonidoActivo: sonido.activo });
+    actualizarBotonesSonido();
+    if (sonido.activo) sonido.clic();
+  }
+  document.getElementById('btn-sonido-inicio').addEventListener('click', alternarSonido);
+  document.getElementById('btn-hud-sonido').addEventListener('click', alternarSonido);
+  actualizarBotonesSonido();
+
+  function actualizarVisibilidadMovil() {
+    const tactil = esDispositivoMovil();
+    controlesMovil.hidden = !(modoActual === 'jugando' && tactil);
+    ayudaPc.hidden = !(modoActual === 'jugando' && !tactil);
+    const vertical = tactil && window.innerHeight > window.innerWidth * 1.05;
+    avisoOrientacion.hidden = !(vertical && !orientacionIgnorada);
+  }
+
+  document.getElementById('btn-ignorar-giro').addEventListener('click', () => {
+    orientacionIgnorada = true;
+    avisoOrientacion.hidden = true;
+  });
+
+  function mostrarPantalla(pantalla) {
+    pantallaInicio.hidden = pantalla !== 'inicio';
+    pantallaMundos.hidden = pantalla !== 'mundos';
+    pantallaFases.hidden = pantalla !== 'fases';
+    const enJuego = pantalla === 'juego';
+    modoActual = enJuego ? 'jugando' : 'menu';
+    hud.hidden = !enJuego;
+    if (!enJuego) {
+      modalPausa.hidden = true;
+      modalMeta.hidden = true;
+      pausado = false;
+    }
+    if (pantalla === 'inicio') {
+      const tot = progreso.estrellasTotales();
+      document.getElementById('inicio-estrellas').textContent = `${tot.conseguidas} / ${tot.posibles}`;
+    }
+    if (pantalla === 'mundos') renderizarMundos();
+    if (pantalla === 'fases') renderizarFases(mundoActual.id);
+    actualizarVisibilidadMovil();
+  }
+
+  function renderizarTarjetasPersonajes() {
+    const contPj = document.getElementById('lista-personajes');
+    contPj.innerHTML = '';
+    CATALOGO_PERSONAJES.forEach((p, idx) => {
+      const activo = p.id === (gestorPersonaje.personajeId || personajeInicial);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tarjeta-personaje' + (activo ? ' activo' : '');
+      btn.dataset.personajeId = p.id;
+      btn.innerHTML = `
+        <div class="pj-cab">
+          <div class="pj-avatar" style="background:${p.color}">${idx + 1}</div>
+          <div>
+            <div class="pj-etiqueta">${p.etiqueta}</div>
+            <div class="pj-nombre">${p.nombre}</div>
+          </div>
+        </div>
+        <div class="pj-desc">${p.descripcion}</div>
+      `;
+      btn.addEventListener('click', async () => {
+        sonido.clic();
+        progreso.setPreferencias({ personajeId: p.id });
+        await gestorPersonaje.seleccionar(p.id);
+        modalPersonajes.hidden = true;
+      });
+      contPj.appendChild(btn);
+    });
+  }
+
+  function abrirSelectorPersonajes() {
+    sonido.clic();
+    renderizarTarjetasPersonajes();
+    modalPersonajes.hidden = false;
+  }
+
+  document.getElementById('btn-abrir-personajes').addEventListener('click', abrirSelectorPersonajes);
+  document.getElementById('btn-mundos-personajes').addEventListener('click', abrirSelectorPersonajes);
+  document.getElementById('btn-fases-personajes').addEventListener('click', abrirSelectorPersonajes);
+  document.getElementById('btn-hud-personaje').addEventListener('click', abrirSelectorPersonajes);
+  document.getElementById('btn-pausa-personaje').addEventListener('click', () => {
+    modalPausa.hidden = true;
+    abrirSelectorPersonajes();
+  });
+  document.getElementById('btn-cerrar-personajes').addEventListener('click', () => {
+    sonido.clic();
+    modalPersonajes.hidden = true;
+  });
+
+  function renderizarMundos() {
+    chkModoLibre.checked = progreso.datos.modoLibre;
+    const rej = document.getElementById('rejilla-mundos');
+    rej.innerHTML = '';
+    for (const m of MUNDOS) {
+      const est = progreso.estrellasMundo(m.id);
+      const abierto = progreso.mundoDesbloqueado(m.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tarjeta-mundo';
+      btn.style.background = m.colorFondo;
+      btn.disabled = !abierto;
+      btn.dataset.mundoId = m.id;
+      btn.innerHTML = `
+        <div class="mundo-top">
+          <span>Mundo ${m.numero}</span>
+          <span>${abierto ? `★ ${est.conseguidas} / ${est.posibles}` : '🔒 Bloqueado'}</span>
+        </div>
+        <h3>${m.nombre}</h3>
+        <p>${m.descripcion}</p>
+      `;
+      btn.addEventListener('click', () => {
+        sonido.clic();
+        mundoActual = m;
+        mostrarPantalla('fases');
+      });
+      rej.appendChild(btn);
+    }
+  }
+
+  function renderizarFases(mundoId) {
+    mundoActual = obtenerMundo(mundoId);
+    document.getElementById('fases-titulo-mundo').textContent = `Mundo ${mundoActual.numero} · ${mundoActual.nombre}`;
+    document.getElementById('fases-desc-mundo').textContent = mundoActual.descripcion;
+    const rej = document.getElementById('rejilla-fases');
+    rej.innerHTML = '';
+    for (const f of mundoActual.fases) {
+      const abierta = progreso.estaDesbloqueada(f.id);
+      const res = progreso.resultadoFase(f.id);
+      const estrellas = res ? res.estrellas : 0;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tarjeta-fase';
+      btn.disabled = !abierta;
+      btn.dataset.faseId = f.id;
+      const marcas = res
+        ? `Mejor: ${formatearTiempo(res.mejorTiempo)} · 🪙 ${res.mejorMonedas}/${res.totalMonedas}`
+        : `Objetivo: ${formatearTiempo(f.metaTiempo)}`;
+      btn.innerHTML = `
+        <div class="fase-cab">
+          <span>Fase ${f.id}</span>
+          <span>${abierta ? etiquetaDificultad(f.dificultad) : '🔒'}</span>
+        </div>
+        <h3>${f.nombre}</h3>
+        ${f.resumen ? `<div class="fase-resumen">${f.resumen}</div>` : ''}
+        <div class="fase-estrellas">${textoEstrellas(estrellas)}</div>
+        <div class="fase-marcas">${marcas}</div>
+      `;
+      btn.addEventListener('click', () => {
+        sonido.clic();
+        cargarFase(mundoActual, f, true);
+      });
+      rej.appendChild(btn);
+    }
+  }
+
+  chkModoLibre.addEventListener('change', () => {
+    sonido.clic();
+    progreso.setModoLibre(chkModoLibre.checked);
+    renderizarMundos();
+  });
+
+  document.getElementById('btn-abrir-mundos').addEventListener('click', () => {
+    sonido.clic();
+    mostrarPantalla('mundos');
+  });
+  document.getElementById('btn-mundos-volver').addEventListener('click', () => {
+    sonido.clic();
+    mostrarPantalla('inicio');
+  });
+  document.getElementById('btn-fases-volver').addEventListener('click', () => {
+    sonido.clic();
+    mostrarPantalla('mundos');
+  });
+  document.getElementById('btn-jugar-rapido').addEventListener('click', () => {
+    sonido.desbloquear();
+    sonido.clic();
+    const { mundo, fase } = progreso.primeraFasePendiente();
+    cargarFase(mundo, fase, true);
+  });
+
+  function cargarFase(mundo, fase, entrarAJugar) {
+    mundoActual = mundo;
+    faseActual = fase;
+    esc = E.crear({
+      plantilla: 'plataformas',
+      semilla: fase.semilla,
+      bioma: mundo.bioma,
+      dificultad: fase.dificultad,
+      numBloques: fase.numBloques,
+      ancho: fase.ancho,
+      factorSalto: fase.factorSalto,
+      intro: fase.intro,
+      bloques: fase.bloques,
+      final: fase.final,
+      hora: mundo.hora,
+      niebla: mundo.niebla
+    });
+    escena3d.construir(esc);
+    colisiones = prepararColisionesNivel(esc, E);
+    estado = crearEstadoJugador(colisiones);
+    animTrampolines.clear();
+    camara.reiniciarA(estado);
+    elFase.textContent = `${fase.id} · ${fase.nombre}`;
+    modalPausa.hidden = true;
+    modalMeta.hidden = true;
+    pausado = false;
+
+    if (entrarAJugar) {
+      mostrarPantalla('juego');
+      mostrarAviso(`${mundo.nombre} — ${fase.nombre}`, 2200);
+    }
+  }
+
+  function alternarPausa(forzar) {
+    if (modoActual !== 'jugando' || (estado && estado.metaAlcanzada)) return;
+    pausado = forzar != null ? forzar : !pausado;
+    modalPausa.hidden = !pausado;
+    document.getElementById('pausa-info').textContent =
+      `Fase ${faseActual.id} · ${faseActual.nombre} (${esc.juego.recorrido} m)`;
+  }
+
+  function reiniciarNivel() {
+    sonido.clic();
+    cargarFase(mundoActual, faseActual, true);
+    mostrarAviso('Fase reiniciada', 1300);
+  }
+
+  document.getElementById('btn-pausa').addEventListener('click', () => { sonido.clic(); alternarPausa(); });
+  document.getElementById('btn-continuar').addEventListener('click', () => { sonido.clic(); alternarPausa(false); });
+  document.getElementById('btn-reiniciar-fase').addEventListener('click', reiniciarNivel);
+  document.getElementById('btn-repetir').addEventListener('click', reiniciarNivel);
+  document.getElementById('btn-pausa-mundos').addEventListener('click', () => {
+    sonido.clic();
+    mostrarPantalla('mundos');
+  });
+  document.getElementById('btn-meta-mundos').addEventListener('click', () => {
+    sonido.clic();
+    mostrarPantalla('mundos');
+  });
+  document.getElementById('btn-siguiente-fase').addEventListener('click', () => {
+    sonido.clic();
+    const sig = siguienteFase(faseActual.id);
+    if (sig) cargarFase(sig.mundo, sig.fase, true);
+    else mostrarPantalla('mundos');
+  });
+  document.getElementById('btn-reaparecer').addEventListener('click', () => {
+    if (modoActual !== 'jugando') return;
+    sonido.clic();
+    reaparecerJugador(estado, colisiones);
+    camara.reiniciarA(estado);
+    mostrarAviso('Vuelta al punto de control', 1400);
+  });
+
+  // Atajos rápidos 1-5 para cambiar de personaje con teclas
+  window.addEventListener('keydown', e => {
+    sonido.desbloquear();
+    const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
+    if (idx >= 0 && CATALOGO_PERSONAJES[idx]) {
+      const p = CATALOGO_PERSONAJES[idx];
+      progreso.setPreferencias({ personajeId: p.id });
+      gestorPersonaje.seleccionar(p.id);
+    }
+  });
+  window.addEventListener('pointerdown', () => sonido.desbloquear(), { passive: true });
+
+  const controles = new GestorControles({
+    lienzo: cont,
+    elJoystick: document.getElementById('joystick'),
+    elPalanca: document.getElementById('palanca'),
+    elBotonSalto: document.getElementById('btn-salto-movil'),
+    alPausar: () => alternarPausa(),
+    alReiniciar: () => {
+      if (modoActual !== 'jugando') return;
+      reaparecerJugador(estado, colisiones);
+      camara.reiniciarA(estado);
+      mostrarAviso('Vuelta al punto de control', 1400);
+    },
+    alMoverCamara: (dy, dp) => {
+      if (modoActual === 'jugando') camara.ajustarAngulo(dy, dp);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    actualizarVisibilidadMovil();
+  });
+
+  function sincronizarPlataformasDinamicas(dt) {
+    if (!colisiones || !colisiones.plataformas) return;
+    for (const pl of colisiones.plataformas) {
+      if (!pl.movil && !pl.fragil && !pl.rebote) continue;
+      const obj = escena3d.objetos.get(pl.id);
+      if (!obj) continue;
+
+      if (pl.fragil) {
+        if (pl.estadoFragil === 'caida') {
+          obj.visible = false;
+          continue;
+        }
+        obj.visible = true;
+        if (pl.estadoFragil === 'temblando') {
+          const prog = pl.tFragil / pl.duracionTemblor;
+          const vib = Math.sin(pl.tFragil * 56) * 0.07;
+          obj.position.set(pl.x + vib, pl.yTop - pl.grosor - 0.12 * prog, pl.z - vib * 0.6);
+        } else {
+          obj.position.set(pl.x, pl.yTop - pl.grosor, pl.z);
+        }
+      } else if (pl.movil) {
+        obj.position.set(pl.x, pl.yTop - pl.grosor, pl.z);
+      }
+
+      if (pl.rebote > 0) {
+        const ud = obj.children[0]?.userData || obj.userData;
+        const tapa = ud?.tapaTrampolin;
+        const muelle = ud?.muelleTrampolin;
+        const topBase = ud?.topTrampolin || pl.grosor;
+        const tAnim = animTrampolines.get(pl.id);
+        if (tAnim > 0) {
+          const nuevo = Math.max(0, tAnim - dt);
+          animTrampolines.set(pl.id, nuevo);
+          const f = 1 - nuevo / 0.42;
+          const estira = Math.sin(f * Math.PI * 2.5) * (1 - f) * 0.35;
+          if (tapa) tapa.position.y = topBase + estira;
+          if (muelle) muelle.scale.y = Math.max(0.4, 1 + estira * 1.4);
+          if (nuevo === 0) animTrampolines.delete(pl.id);
+        } else if (tapa && Math.abs(tapa.position.y - topBase) > 0.005) {
+          tapa.position.y = topBase;
+          if (muelle) muelle.scale.y = 1;
+        }
+      }
+    }
+  }
+
+  function procesarEventos(eventos) {
+    const esVolcan = mundoActual.bioma === 'volcanico';
+    for (const ev of eventos) {
+      if (ev === 'salto') {
+        sonido.salto();
+        particulas.polvo(estado.x, estado.y, estado.z, 5, colorPolvo(estado.superficie, mundoActual.bioma));
+      } else if (ev && ev.tipo === 'trampolin') {
+        animTrampolines.set(ev.id, 0.42);
+        sonido.trampolin();
+        particulas.destello(estado.x, estado.y + 0.15, estado.z, '#fb923c', 14);
+      } else if (ev && ev.tipo === 'fragil_cruje') {
+        sonido.crujido();
+        particulas.polvo(estado.x, estado.y, estado.z, 4, colorPolvo(estado.superficie, mundoActual.bioma));
+      } else if (ev && ev.tipo === 'fragil_cae') {
+        sonido.derrumbe();
+        const pl = colisiones.plataformas.find(q => q.id === ev.id);
+        if (pl) particulas.polvo(pl.x, pl.yTop, pl.z, 9, colorPolvo('madera', mundoActual.bioma));
+      } else if (ev === 'aterrizaje') {
+        sonido.aterrizaje(estado.superficie);
+        particulas.polvo(estado.x, estado.y, estado.z, 6, colorPolvo(estado.superficie, mundoActual.bioma));
+      } else if (ev && ev.tipo === 'moneda') {
+        const obj = escena3d.objetos.get(ev.id);
+        if (obj) obj.visible = false;
+        sonido.moneda();
+        particulas.destello(estado.x, estado.y, estado.z, '#fde047', 10);
+      } else if (ev && ev.tipo === 'checkpoint') {
+        const obj = escena3d.objetos.get(ev.id);
+        const matCp = obj && (obj.userData.matCheckpoint || obj.children[0]?.userData?.matCheckpoint);
+        if (matCp) {
+          matCp.color.set('#22c55e');
+          matCp.emissive.set('#22c55e');
+        }
+        sonido.checkpoint();
+        particulas.destello(estado.x, estado.y + 0.5, estado.z, '#4ade80', 12);
+        mostrarAviso(`¡Punto de control ${ev.orden}!`, 1700);
+      } else if (ev === 'agua') {
+        sonido.agua(esVolcan);
+        particulas.salpicadura(estado.x, estado.y, estado.z, esVolcan);
+        camara.reiniciarA(estado);
+        mostrarAviso(esVolcan ? '¡A la lava! Vuelta al control' : '¡Al agua! Vuelta al control', 1500);
+      } else if (ev === 'vacio') {
+        sonido.vacio();
+        camara.reiniciarA(estado);
+        mostrarAviso('¡Cuidado con el barranco!', 1500);
+      } else if (ev === 'meta') {
+        sonido.meta();
+        particulas.destello(estado.x, estado.y + 1, estado.z, '#fbbf24', 22);
+        const res = progreso.registrarVictoria(
+          faseActual,
+          estado.tiempoNivel,
+          estado.monedasRecogidas,
+          colisiones.monedas.length
+        );
+        document.getElementById('meta-estrellas-fila').innerHTML = textoEstrellas(res.estrellas);
+        document.getElementById('meta-titulo').textContent = `${faseActual.nombre} completada`;
+        document.getElementById('meta-aviso-record').hidden = !res.nuevoRecordTiempo;
+        document.getElementById('meta-criterios').innerHTML = `
+          <div class="${res.estrellaMeta ? 'criterio-ok' : 'criterio-no'}">${res.estrellaMeta ? '✔' : '○'} ★ Alcanzar la cumbre</div>
+          <div class="${res.estrellaMonedas ? 'criterio-ok' : 'criterio-no'}">${res.estrellaMonedas ? '✔' : '○'} ★ Monedas (${estado.monedasRecogidas} / ${res.reqMonedas} requeridas)</div>
+          <div class="${res.estrellaTiempo ? 'criterio-ok' : 'criterio-no'}">${res.estrellaTiempo ? '✔' : '○'} ★ Tiempo objetivo (≤ ${formatearTiempo(faseActual.metaTiempo)})</div>
+        `;
+        document.getElementById('meta-tiempo').textContent = formatearTiempo(estado.tiempoNivel);
+        document.getElementById('meta-monedas').textContent = `${estado.monedasRecogidas} / ${colisiones.monedas.length}`;
+        document.getElementById('meta-caidas').textContent = String(estado.reapariciones);
+        const sig = siguienteFase(faseActual.id);
+        document.getElementById('btn-siguiente-fase').hidden = !sig;
+        modalMeta.hidden = false;
+      }
+    }
+  }
+
+  // Carga inicial según URL o menú principal
+  await gestorPersonaje.seleccionar(personajeInicial);
+  if (params.get('fase')) {
+    const { mundo, fase } = obtenerFase(params.get('fase'));
+    cargarFase(mundo, fase, params.get('directo') !== '0');
+  } else if (params.get('semilla') || params.get('bioma')) {
+    const biomaUrl = params.get('bioma') || 'templado';
+    const mundoRel = MUNDOS.find(m => m.bioma === biomaUrl) || MUNDOS[0];
+    const faseCustom = {
+      id: 'libre',
+      numero: 1,
+      nombre: `Prueba · ${biomaUrl}`,
+      semilla: Number(params.get('semilla')) || 4242,
+      dificultad: Number(params.get('dificultad')) || 0.55,
+      numBloques: 5,
+      ancho: 9.2,
+      factorSalto: 0.88,
+      metaTiempo: 110
+    };
+    cargarFase(mundoRel, faseCustom, true);
+  } else {
+    cargarFase(MUNDOS[0], MUNDOS[0].fases[0], false);
+    mostrarPantalla('inicio');
+  }
+
+  // Exponer estado para pruebas en Playwright
+  window.__JUEGO__ = {
+    MUNDOS,
+    progreso,
+    get esc() { return esc; },
+    escena3d,
+    camara,
+    get modoActual() { return modoActual; },
+    get estado() { return estado; },
+    get colisiones() { return colisiones; },
+    get personaje() { return gestorPersonaje; },
+    cargarFasePorId: id => {
+      const { mundo, fase } = obtenerFase(id);
+      cargarFase(mundo, fase, true);
+    },
+    cambiarPersonaje: id => {
+      progreso.setPreferencias({ personajeId: id });
+      return gestorPersonaje.seleccionar(id);
+    },
+    mostrarPantalla,
+    reiniciar: reiniciarNivel,
+    pausar: alternarPausa
+  };
+
+  let ultimo = performance.now();
+  let relojFondo = 0;
+
+  function bucle(ahora) {
+    requestAnimationFrame(bucle);
+    const dt = Math.min(0.05, Math.max(0.001, (ahora - ultimo) / 1000));
+    ultimo = ahora;
+
+    if (modoActual === 'menu') {
+      relojFondo += dt;
+      // Cámara panorámica girando suavemente sobre el escenario en los menús
+      const rad = 115;
+      const cx = Math.cos(relojFondo * 0.14) * rad;
+      const cz = Math.sin(relojFondo * 0.14) * rad;
+      const cy = Math.max(E.alturaEn(esc, cx, cz) + 22, 46);
+      camera.position.set(cx, cy, cz);
+      camera.lookAt(0, 26, 0);
+      escena3d.actualizar(dt, camera);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    if (!pausado && modalPersonajes.hidden) {
+      const ent = controles.leer();
+      const mundoDir = camara.entradaAMundo(ent.derecha, ent.adelante);
+      const eventos = actualizarJugador(
+        estado,
+        {
+          moverX: estado.metaAlcanzada ? 0 : mundoDir.moverX,
+          moverZ: estado.metaAlcanzada ? 0 : mundoDir.moverZ,
+          saltar: estado.metaAlcanzada ? false : ent.saltar
+        },
+        dt,
+        esc,
+        colisiones,
+        E
+      );
+      procesarEventos(eventos);
+      sincronizarPlataformasDinamicas(dt);
+
+      // Pasos y polvo al correr sobre el suelo
+      const velH = Math.hypot(estado.vx, estado.vz);
+      if (estado.enSuelo && velH > 1.8 && !estado.metaAlcanzada) {
+        pasosAcum += velH * dt;
+        if (pasosAcum >= 2.35) {
+          pasosAcum = 0;
+          sonido.paso(estado.superficie);
+          if (velH > 4.5) particulas.polvo(estado.x, estado.y, estado.z, 2, colorPolvo(estado.superficie, mundoActual.bioma));
+        }
+      } else {
+        pasosAcum = 1.6;
+      }
+
+      camara.actualizar(estado, ent, dt, esc, colisiones, E);
+      const ySombra = alturaSombraBajoJugador(estado, esc, colisiones, E);
+      gestorPersonaje.actualizar(estado, dt, ySombra);
+      particulas.actualizar(dt);
+
+      escena3d.actualizarSombrasJugador(estado.x, estado.y, estado.z);
+      escena3d.actualizar(dt, camera);
+    }
+
+    elTiempo.textContent = formatearTiempo(estado.tiempoNivel);
+    elMonedas.textContent = `${estado.monedasRecogidas} / ${colisiones.monedas.length}`;
+    elControl.textContent = estado.puntoControl.orden > 0 ? `Control ${estado.puntoControl.orden}` : 'Salida';
+
+    renderer.render(scene, camera);
+  }
+
+  requestAnimationFrame(bucle);
+}
+
+iniciar().catch(err => {
+  console.error('Error iniciando el juego:', err);
+});

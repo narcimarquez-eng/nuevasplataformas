@@ -1,0 +1,22 @@
+{
+  "name": "nuevasplataformas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Juego de plataformas 3D en español con niveles de Mundos-, texturas Poly Haven y personajes optimizados",
+  "scripts": {
+    "descargar-mundos": "node scripts/descargar-mundos.mjs",
+    "descargar-texturas": "node scripts/descargar-texturas.mjs",
+    "preparar-personajes": "node scripts/preparar-personajes.mjs",
+    "servir": "node scripts/servidor.mjs",
+    "test:fisica": "node --test test/fisica-plataformas.test.mjs",
+    "probar": "node scripts/probar-playwright.mjs"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.1.0",
+    "@gltf-transform/extensions": "^4.1.0",
+    "@gltf-transform/functions": "^4.1.0",
+    "playwright-core": "^1.52.0",
+    "sharp": "^0.33.5"
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "madera": {
+    "fuente": "weathered_brown_planks",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/madera/diff.webp",
+    "nor": "assets/texturas-ph/madera/nor.webp",
+    "rough": "assets/texturas-ph/madera/rough.webp"
+  },
+  "piedra": {
+    "fuente": "rock_boulder_dry",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/piedra/diff.webp",
+    "nor": "assets/texturas-ph/piedra/nor.webp",
+    "rough": "assets/texturas-ph/piedra/rough.webp"
+  },
+  "islote_templado": {
+    "fuente": "aerial_grass_rock",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/islote_templado/diff.webp",
+    "nor": "assets/texturas-ph/islote_templado/nor.webp",
+    "rough": "assets/texturas-ph/islote_templado/rough.webp"
+  },
+  "islote_otono": {
+    "fuente": "forest_leaves_02",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/islote_otono/diff.webp",
+    "nor": "assets/texturas-ph/islote_otono/nor.webp",
+    "rough": "assets/texturas-ph/islote_otono/rough.webp"
+  },
+  "islote_desierto": {
+    "fuente": "sand_01",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/islote_desierto/diff.webp",
+    "nor": "assets/texturas-ph/islote_desierto/nor.webp",
+    "rough": "assets/texturas-ph/islote_desierto/rough.webp"
+  },
+  "islote_nevado": {
+    "fuente": "snow_02",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/islote_nevado/diff.webp",
+    "nor": "assets/texturas-ph/islote_nevado/nor.webp",
+    "rough": "assets/texturas-ph/islote_nevado/rough.webp"
+  },
+  "islote_volcanico": {
+    "fuente": "rock_06",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/islote_volcanico/diff.webp",
+    "nor": "assets/texturas-ph/islote_volcanico/nor.webp",
+    "rough": "assets/texturas-ph/islote_volcanico/rough.webp"
+  },
+  "ropa_denim": {
+    "fuente": "denim_fabric",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/ropa_denim/diff.webp",
+    "nor": "assets/texturas-ph/ropa_denim/nor.webp",
+    "rough": "assets/texturas-ph/ropa_denim/rough.webp"
+  },
+  "ropa_algodon": {
+    "fuente": "cotton_jersey",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/ropa_algodon/diff.webp",
+    "nor": "assets/texturas-ph/ropa_algodon/nor.webp",
+    "rough": "assets/texturas-ph/ropa_algodon/rough.webp"
+  },
+  "ropa_punto": {
+    "fuente": "knitted_fleece",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/ropa_punto/diff.webp",
+    "nor": "assets/texturas-ph/ropa_punto/nor.webp",
+    "rough": "assets/texturas-ph/ropa_punto/rough.webp"
+  },
+  "ropa_cuero": {
+    "fuente": "brown_leather",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/ropa_cuero/diff.webp",
+    "nor": "assets/texturas-ph/ropa_cuero/nor.webp",
+    "rough": "assets/texturas-ph/ropa_cuero/rough.webp"
+  },
+  "ropa_guante": {
+    "fuente": "leather_white",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/ropa_guante/diff.webp",
+    "nor": "assets/texturas-ph/ropa_guante/nor.webp",
+    "rough": "assets/texturas-ph/ropa_guante/rough.webp"
+  }
+}
