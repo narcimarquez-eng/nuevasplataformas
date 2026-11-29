@@ -7,7 +7,8 @@ import {
   crearEstadoJugador,
   actualizarJugador,
   reaparecerJugador,
-  alturaSombraBajoJugador
+  alturaSombraBajoJugador,
+  calcularProgresoRuta
 } from './fisica-jugador.js';
 import { GestorPersonaje, CATALOGO_PERSONAJES } from './personaje-visual.js';
 import { CamaraTercera } from './camara-tercera.js';
@@ -141,6 +142,8 @@ async function iniciar() {
   const elMonedas = document.getElementById('hud-monedas');
   const elCombo = document.getElementById('hud-combo');
   const elControl = document.getElementById('hud-control');
+  const elAvanceRelleno = document.getElementById('hud-avance-relleno');
+  const elAvanceTxt = document.getElementById('hud-avance-txt');
   const elPoderes = document.getElementById('hud-poderes');
   const elFase = document.getElementById('hud-fase');
   const selCalidadInicio = document.getElementById('sel-calidad-inicio');
@@ -506,6 +509,7 @@ async function iniciar() {
     elJoystick: document.getElementById('joystick'),
     elPalanca: document.getElementById('palanca'),
     elBotonSalto: document.getElementById('btn-salto-movil'),
+    elBotonImpulso: document.getElementById('btn-impulso-movil'),
     alPausar: () => alternarPausa(),
     alReiniciar: () => {
       if (modoActual !== 'jugando') return;
@@ -591,13 +595,17 @@ async function iniciar() {
       const obj = escena3d.objetos.get(aro.id);
       if (obj) obj.visible = !!(estado && estado.modoContrarreloj && !aro.usado);
     }
+    for (const est of colisiones.estrellasAldea || []) {
+      const obj = escena3d.objetos.get(est.id);
+      if (obj) obj.visible = !est.recogida;
+    }
   }
 
   const ETIQUETAS_PODER = {
     turbo: ['⚡ ¡Turbo!', '#22d3ee'],
     supersalto: ['🦘 ¡Supersalto y doble salto!', '#4ade80'],
     iman: ['🧲 ¡Imán de monedas!', '#d8b4fe'],
-    escudo: ['🫧 ¡Escudo protector!', '#60a5fa']
+    escudo: ['🛡 ¡Escudo protector!', '#60a5fa']
   };
 
   function actualizarHudEstado() {
@@ -611,6 +619,11 @@ async function iniciar() {
     }
     elMonedas.textContent = `${estado.monedasRecogidas} / ${colisiones.monedas.length}`;
     elControl.textContent = estado.puntoControl.orden > 0 ? `Control ${estado.puntoControl.orden}` : 'Salida';
+    if (elAvanceRelleno && elAvanceTxt) {
+      const pct = Math.round(calcularProgresoRuta(estado, colisiones) * 100);
+      elAvanceRelleno.style.width = `${pct}%`;
+      elAvanceTxt.textContent = `${pct}%`;
+    }
     if (elCombo) {
       if (estado.comboMonedas >= 2) {
         elCombo.hidden = false;
@@ -624,7 +637,7 @@ async function iniciar() {
       if (estado.poderes.turbo > 0) activos.push(['turbo', `⚡ ${Math.ceil(estado.poderes.turbo)}s`]);
       if (estado.poderes.supersalto > 0) activos.push(['supersalto', `🦘 ${Math.ceil(estado.poderes.supersalto)}s`]);
       if (estado.poderes.iman > 0) activos.push(['iman', `🧲 ${Math.ceil(estado.poderes.iman)}s`]);
-      if (estado.poderes.escudo) activos.push(['escudo', '🫧 Escudo']);
+      if (estado.poderes.escudo) activos.push(['escudo', '🛡 Escudo']);
       const firma = activos.map(a => `${a[0]}:${a[1]}`).join('|');
       if (firma !== firmaPoderesHud) {
         firmaPoderesHud = firma;
@@ -644,6 +657,9 @@ async function iniciar() {
       } else if (ev === 'doble_salto') {
         sonido.dobleSalto();
         particulas.destello(estado.x, estado.y + 0.1, estado.z, '#4ade80', 10);
+      } else if (ev === 'impulso_dash') {
+        sonido.impulso();
+        particulas.destello(estado.x, estado.y + 0.55, estado.z, '#22d3ee', 12);
       } else if (ev && ev.tipo === 'trampolin') {
         animTrampolines.set(ev.id, 0.42);
         sonido.trampolin();
@@ -658,11 +674,24 @@ async function iniciar() {
         const [txt, col] = ETIQUETAS_PODER[ev.poder] || ['✨ ¡Potenciador!', '#fde047'];
         particulas.destello(estado.x, estado.y + 0.8, estado.z, col, 18);
         mostrarAviso(txt, 1700);
+      } else if (ev && ev.tipo === 'estrella_aldea') {
+        const obj = escena3d.objetos.get(ev.id);
+        if (obj) obj.visible = false;
+        sonido.estrellaAldea(ev.completada);
+        particulas.destello(estado.x, estado.y + 0.85, estado.z, '#fde047', ev.completada ? 24 : 14);
+        if (ev.completada) {
+          mostrarAviso(
+            estado.modoContrarreloj ? '⭐ ¡Plaza completada! Escudo + Turbo +6 s' : '⭐ ¡Plaza completada! Escudo + Turbo',
+            2200
+          );
+        } else {
+          mostrarAviso(`⭐ Estrella de aldea (${ev.cuenta}/${ev.total})`, 1500);
+        }
       } else if (ev === 'escudo_salva') {
         sonido.escudoSalva();
         particulas.destello(estado.x, estado.y + 0.8, estado.z, '#60a5fa', 20);
         camara.reiniciarA(estado);
-        mostrarAviso('🫧 ¡El escudo te salvó de caer!', 1800);
+        mostrarAviso('🛡 ¡El escudo te salvó de caer!', 1800);
       } else if (ev === 'golpe_obstaculo') {
         sonido.golpe();
         particulas.destello(estado.x, estado.y + 0.6, estado.z, '#f87171', 14);
@@ -691,7 +720,7 @@ async function iniciar() {
         if (obj) obj.visible = false;
         sonido.moneda();
         particulas.destello(estado.x, estado.y, estado.z, '#fde047', 10);
-        if (ev.combo >= 3) mostrarAviso(`🪙 Racha ×${ev.combo}`, 900);
+        if (ev.combo >= 3) mostrarAviso(`★ Racha ×${ev.combo}`, 900);
       } else if (ev && ev.tipo === 'checkpoint') {
         const obj = escena3d.objetos.get(ev.id);
         const matCp = obj && (obj.userData.matCheckpoint || obj.children[0]?.userData?.matCheckpoint);
@@ -827,7 +856,8 @@ async function iniciar() {
         {
           moverX: bloqueado ? 0 : mundoDir.moverX,
           moverZ: bloqueado ? 0 : mundoDir.moverZ,
-          saltar: bloqueado ? false : ent.saltar
+          saltar: bloqueado ? false : ent.saltar,
+          impulso: bloqueado ? false : ent.impulso
         },
         dt,
         esc,
@@ -836,6 +866,10 @@ async function iniciar() {
       );
       procesarEventos(eventos);
       sincronizarPlataformasDinamicas(dt);
+
+      if (estado.tImpulsoDash > 0) {
+        particulas.destello(estado.x, estado.y + 0.4, estado.z, '#22d3ee', 2);
+      }
 
       // Pasos y polvo al correr sobre el suelo
       const velH = Math.hypot(estado.vx, estado.vz);

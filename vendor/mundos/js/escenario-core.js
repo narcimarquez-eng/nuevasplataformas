@@ -251,8 +251,17 @@
     props: { subtipo: 'barra', radio: 4.2, vel: 1.65, fase: 0, alto: 0.75 },
     campos: [NUM('radio', 'Radio', 1.5, 12, 0.2), NUM('vel', 'Velocidad (rad/s)', -5, 5, 0.1), NUM('alto', 'Altura eje', 0.3, 4, 0.1)] });
   registrarTipo({ id: 'casita', nombre: 'Casita de aldea', icono: '🏠', grupo: 'rpg',
-    props: { estilo: 'andaluz', ancho: 5.5, fondo: 5.0, alto: 4.2, semilla: 1 },
-    campos: [NUM('ancho', 'Ancho', 3, 14, 0.5), NUM('fondo', 'Fondo', 3, 14, 0.5), NUM('alto', 'Alto', 2.5, 10, 0.5)] });
+    props: { modoCasa: 'glb', modeloGlb: 'casa_andaluza_5v', variante: 'cabana', ancho: 7.8, fondo: 6.8, alto: 5.2, escalaCasa: 1, semilla: 1 },
+    campos: [NUM('ancho', 'Ancho', 3, 16, 0.5), NUM('fondo', 'Fondo', 3, 16, 0.5), NUM('alto', 'Alto', 2.5, 12, 0.5)] });
+  registrarTipo({ id: 'pieza_pueblo', nombre: 'Pieza de pueblo', icono: '⛲', grupo: 'rpg',
+    props: { pieza: 'fuente', escala: 1 },
+    campos: [{ k: 'pieza', n: 'Pieza', t: 'texto' }, NUM('escala', 'Escala', 0.3, 3, 0.1)] });
+  registrarTipo({ id: 'puesto_mercado', nombre: 'Puesto de mercado', icono: '🎪', grupo: 'rpg',
+    props: { puesto: 'puesto_frutas', escala: 1 },
+    campos: [{ k: 'puesto', n: 'Puesto', t: 'texto' }, NUM('escala', 'Escala', 0.3, 3, 0.1)] });
+  registrarTipo({ id: 'estrella_aldea', nombre: 'Estrella de aldea', icono: '⭐', grupo: 'juego',
+    props: { aldeaId: 1, orden: 1 },
+    campos: [NUM('aldeaId', 'Aldea', 1, 20, 1), NUM('orden', 'Orden', 1, 10, 1)] });
   registrarTipo({ id: 'aro_tiempo', nombre: 'Aro de tiempo', icono: '⏱', grupo: 'juego',
     props: { segundos: 5, radio: 2.2 },
     campos: [NUM('segundos', 'Segundos extra', 1, 20, 1), NUM('radio', 'Radio', 1, 6, 0.2)] });
@@ -2084,9 +2093,9 @@
     const tobogan = (largo = 36, baja = 10.5) => {
       T.push({ tipo: 'tobogan', largo, baja, sube: -baja });
     };
-    // Aldea integrada en la ruta con casitas y plataforma bonus en altura
+    // Aldea integrada en la ruta con casas de Mundos-, plaza y reto de balcones
     const aldea = () => {
-      T.push({ tipo: 'aldea', largo: 44, sube: 0 });
+      T.push({ tipo: 'aldea', largo: 48, sube: 0 });
     };
     // Lago abierto con muelles, balsas flotantes y trampolín central
     const lagoSalto = (n = 5) => {
@@ -2259,8 +2268,8 @@
           const borde = Math.max(0, Math.abs(lat) - 3.7);
           return { h: hBaseT + Math.min(3.0, borde * 0.75), ancho: Math.max(ANCHO, 8.5), tobogan: true };
         }
-        case 'aldea': return { h: tr.h0, ancho: Math.max(ANCHO + 5, 14.5) };
-        case 'molinos': return { h: tr.h0, ancho: Math.max(ANCHO, 9.5) };
+        case 'aldea': return { h: tr.h0, ancho: Math.max(ANCHO + 9.5, 19.0), aldea: true };
+        case 'molinos': return { h: tr.h0, ancho: Math.max(ANCHO, 9.8), molinos: true };
         case 'lago_salto': {
           if (u < 2.2) return { h: tr.h0 };
           if (u > tr.largo - 2.2) return { h: tr.h1 };
@@ -2343,6 +2352,8 @@
       t.alturas[k] = lerp(pf.h, mz, w);
       if (dl < 1.4 && !pf.ancho && !pf.charca) sendero.add(k);
       if (pf.charca) t.materiales[k] = 9;
+      if (pf.aldea && dl < 6.5) t.materiales[k] = 13;
+      if (pf.molinos && dl < 4.8) t.materiales[k] = 13;
       if (pf.tobogan && dl < 3.6) t.materiales[k] = t.bioma === 'volcanico' ? 19 : (t.bioma === 'nevado' ? 6 : 9);
     }
     // los bordes de los tajos, rectos: el punto cuyo eje cae en el tajo pero está pegado a suelo transitable no se suaviza
@@ -2388,6 +2399,7 @@
       return el;
     };
     let nControl = 0;
+    let aldeaIdx = 0;
     const plataformas = [];
     const poderesCiclo = ['turbo', 'supersalto', 'iman', 'escudo'];
     let idxPoder = 0;
@@ -2399,7 +2411,7 @@
       if (tr.control) {
         const sc = tr.s0 + tr.largo / 2;
         const q = en(sc);
-        const el = crearElemento(esc, 'checkpoint', q.x, q.z, { orden: ++nControl, ancho: ANCHO * 2 - 2, alto: 5, nombre: 'Control ' + nControl });
+        const el = crearElemento(esc, 'checkpoint', q.x, q.z, { orden: ++nControl, ancho: ANCHO * 2 - 2, alto: 6.2, nombre: 'Control ' + nControl });
         el.rotY = rotEn(sc);
         tramosSalidaControl.push({ s: tr.s0 + 2.5, h: tr.h0 });
       }
@@ -2432,42 +2444,124 @@
         totalAros++;
       }
       if (tr.tipo === 'aldea') {
+        aldeaIdx++;
+        const idAldea = aldeaIdx;
         const listaArbAldea = estiloBioma.especies.filter(e => e !== 'mixto');
+        const modelosAndaluz = ['casa_andaluza_5v', 'casa_rustica', 'casa_dos_plantas', 'casa_andaluza_5v_b'];
+        const varsMadera = ['taller', 'cabana', 'piedra'];
         for (let k = 0; k < 3; k++) {
-          const sCasa = tr.s0 + 9 + k * 12;
+          const sCasa = tr.s0 + 9.5 + k * 13.5;
           for (const sg of [-1, 1]) {
-            const latC = sg * 10.6;
+            const latC = sg * 11.6;
             const qc = aMundo(sCasa, latC);
-            const estiloCasa = t.bioma === 'desierto' ? 'desierto' : t.bioma === 'nevado' ? 'nordico' : t.bioma === 'volcanico' ? 'enano' : 'andaluz';
-            const cas = crearElemento(esc, 'casita', Math.round(qc.x * 10) / 10, Math.round(qc.z * 10) / 10, {
-              estilo: estiloCasa, ancho: 5.2, fondo: 4.8, alto: 4.2, semilla: rng.int(1, 9999)
-            });
-            cas.rotY = rotEn(sCasa) + (sg > 0 ? -90 : 90);
+            let propsCasa;
+            if (t.bioma === 'templado' || t.bioma === 'desierto') {
+              const mod = modelosAndaluz[(k * 2 + (sg > 0 ? 1 : 0)) % modelosAndaluz.length];
+              propsCasa = {
+                modoCasa: t.bioma === 'desierto' ? 'glb_desierto' : 'glb',
+                modeloGlb: mod,
+                ancho: 7.6,
+                fondo: 6.6,
+                alto: mod === 'casa_dos_plantas' ? 6.4 : 4.6,
+                escalaCasa: mod === 'casa_dos_plantas' ? 0.72 : 0.92,
+                semilla: rng.int(1, 9999)
+              };
+            } else if (t.bioma === 'otono') {
+              const usarGlb = (k + (sg > 0 ? 1 : 0)) % 2 === 0;
+              propsCasa = usarGlb
+                ? { modoCasa: 'glb', modeloGlb: 'casa_entramado', ancho: 7.2, fondo: 6.6, alto: 6.8, escalaCasa: 0.95, semilla: rng.int(1, 9999) }
+                : { modoCasa: 'madera', variante: varsMadera[(k + (sg > 0 ? 1 : 0)) % varsMadera.length], ancho: 7.4, fondo: 6.0, alto: 4.8, escalaCasa: 1, semilla: rng.int(1, 9999) };
+            } else if (t.bioma === 'nevado') {
+              const usarGlb = (k + (sg > 0 ? 1 : 0)) % 2 === 0;
+              propsCasa = usarGlb
+                ? { modoCasa: 'glb', modeloGlb: 'cabana', ancho: 7.8, fondo: 6.8, alto: 5.2, escalaCasa: 0.92, semilla: rng.int(1, 9999) }
+                : { modoCasa: 'madera_nieve', variante: k % 2 ? 'piedra' : 'cabana', ancho: 7.4, fondo: 6.0, alto: 4.8, escalaCasa: 1, semilla: rng.int(1, 9999) };
+            } else {
+              const esRuina = k === 2 && sg === 1;
+              propsCasa = {
+                modoCasa: 'madera_oscura',
+                variante: esRuina ? 'ruina_muros' : (k % 2 ? 'piedra' : 'taller'),
+                ancho: 7.4,
+                fondo: 6.0,
+                alto: esRuina ? 2.6 : 4.8,
+                escalaCasa: 1,
+                semilla: rng.int(1, 9999)
+              };
+            }
+            const cas = crearElemento(esc, 'casita', Math.round(qc.x * 10) / 10, Math.round(qc.z * 10) / 10, propsCasa);
+            // +Z local de las casas mira a su fachada: desde +lat mira al centro con +90° y desde -lat con -90°
+            cas.rotY = rotEn(sCasa) + (sg > 0 ? 90 : -90);
             ponerY(cas, tr.h0 - 0.05);
           }
         }
         if (listaArbAldea.length) {
-          for (const [sA, latA] of [[tr.s0 + 15, 7.6], [tr.s0 + 29, -8.2]]) {
+          for (const [sA, latA] of [[tr.s0 + 16.5, 8.2], [tr.s0 + 36.5, -8.4]]) {
             const qa = aMundo(sA, latA);
             const arb = crearElemento(esc, 'arbol', Math.round(qa.x * 10) / 10, Math.round(qa.z * 10) / 10, {
-              especie: rng.pick(listaArbAldea), alto: 9
+              especie: rng.pick(listaArbAldea), alto: 9.5
             });
             ponerY(arb, tr.h0 - 0.1);
           }
         }
-        // Recorrido opcional sobre tarima elevada con trampolín en un lateral de la plaza
-        const trmp = plataforma(tr.s0 + 13, -5.0, tr.h0 + 0.45, 3.0, { estilo: 'trampolin', rebote: 15.6, grosor: 0.45, textura: '' });
-        plataformas.push({ el: trmp, h: tr.h0 + 0.45, tam: 3.0, ancho: 3.0, largoS: 3.0, s: tr.s0 + 13, lat: -5.0, rebote: 15.6, tramo: tr });
-        const tarima = plataforma(tr.s0 + 20, -5.0, tr.h0 + 4.1, 4.2, { estilo: 'madera', ancho: 4.2, fondo: 4.4, grosor: 0.8, textura: '' });
-        plataformas.push({ el: tarima, h: tr.h0 + 4.1, tam: 4.2, ancho: 4.2, largoS: 4.4, s: tr.s0 + 20, lat: -5.0, tramo: tr });
-        moneda(tr.s0 + 18.5, -5.0, tr.h0 + 4.2);
-        moneda(tr.s0 + 21.5, -5.0, tr.h0 + 4.2);
-        potenciador(tr.s0 + 20, -5.0, tr.h0 + 4.2, poderesCiclo[idxPoder++ % poderesCiclo.length], 10);
+        // Piezas de mobiliario real de Mundos- y puesto de mercado sin invadir el carril central (|lat| < 3.6)
+        const ponerPieza = (pieza, sP, latP, rotExtra = 0, escala = 1) => {
+          const qp = aMundo(sP, latP);
+          const el = ponerY(crearElemento(esc, 'pieza_pueblo', Math.round(qp.x * 10) / 10, Math.round(qp.z * 10) / 10, { pieza, escala }), tr.h0 - 0.04);
+          el.rotY = rotEn(sP) + rotExtra;
+          return el;
+        };
+        ponerPieza('fuente', tr.s0 + 24, 4.6, 0, 1.0);
+        const puestos = ['puesto_frutas', 'puesto_libros', 'puesto_armas', 'puesto_pescado'];
+        const qpM = aMundo(tr.s0 + 14.5, -5.4);
+        const puestoEl = ponerY(crearElemento(esc, 'puesto_mercado', Math.round(qpM.x * 10) / 10, Math.round(qpM.z * 10) / 10, {
+          puesto: puestos[idAldea % puestos.length], escala: 1.0
+        }), tr.h0 - 0.04);
+        puestoEl.rotY = rotEn(tr.s0 + 14.5) - 90;
+
+        ponerPieza('farol', tr.s0 + 6, 6.6, 90, 1.0);
+        ponerPieza('farol', tr.s0 + 6, -6.6, -90, 1.0);
+        ponerPieza('farol', tr.s0 + 41, 6.6, 90, 1.0);
+        ponerPieza('farol', tr.s0 + 41, -6.6, -90, 1.0);
+        ponerPieza('banco', tr.s0 + 18, 6.2, 90, 1.0);
+        ponerPieza('banco', tr.s0 + 31, -6.2, -90, 1.0);
+        ponerPieza('jardinera', tr.s0 + 30, 5.8, 0, 1.0);
+        ponerPieza('jardinera_arbol', tr.s0 + 36, -6.0, 0, 0.95);
+        ponerPieza('barril', tr.s0 + 17.2, -5.6, 20, 1.0);
+
+        // Recorrido opcional sobre tarimas laterales con trampolín en plaza + 3 Estrellas de la Aldea
+        const trmp = plataforma(tr.s0 + 10.6, -5.4, tr.h0 + 0.45, 2.8, { estilo: 'trampolin', rebote: 14.2, grosor: 0.45, textura: '' });
+        plataformas.push({ el: trmp, h: tr.h0 + 0.45, tam: 2.8, ancho: 2.8, largoS: 2.8, s: tr.s0 + 10.6, lat: -5.4, rebote: 14.2, tramo: tr });
+        const tarima1 = plataforma(tr.s0 + 18.4, -5.6, tr.h0 + 2.95, 3.8, { estilo: 'madera', ancho: 3.8, fondo: 4.2, grosor: 0.55, textura: '' });
+        plataformas.push({ el: tarima1, h: tr.h0 + 2.95, tam: 3.8, ancho: 3.8, largoS: 4.2, s: tr.s0 + 18.4, lat: -5.6, tramo: tr });
+        const tarima2 = plataforma(tr.s0 + 24.8, -5.6, tr.h0 + 4.35, 4.2, { estilo: 'madera', ancho: 4.2, fondo: 5.0, grosor: 0.65, textura: '' });
+        plataformas.push({ el: tarima2, h: tr.h0 + 4.35, tam: 4.2, ancho: 4.2, largoS: 5.0, s: tr.s0 + 24.8, lat: -5.6, tramo: tr });
+
+        const estrella = (sE, latE, hAbs, orden) => {
+          const qe = aMundo(sE, latE);
+          return ponerY(crearElemento(esc, 'estrella_aldea', qe.x, qe.z, { aldeaId: idAldea, orden }), hAbs);
+        };
+        estrella(tr.s0 + 24, 4.6, tr.h0 + 2.1, 1);
+        estrella(tr.s0 + 18.4, -5.6, tr.h0 + 3.4, 2);
+        estrella(tr.s0 + 24.8, -5.6, tr.h0 + 4.9, 3);
+
+        moneda(tr.s0 + 23.0, -5.6, tr.h0 + 4.4);
+        moneda(tr.s0 + 26.6, -5.6, tr.h0 + 4.4);
+        potenciador(tr.s0 + 24.8, -5.6, tr.h0 + 4.4, poderesCiclo[idxPoder++ % poderesCiclo.length], 10);
         totalPotenciadores++;
-        aroTiempo(tr.s0 + tr.largo * 0.68, 0, tr.h0, 5);
+        aroTiempo(tr.s0 + tr.largo * 0.72, 0, tr.h0, 5);
         totalAros++;
       }
       if (tr.tipo === 'lago_salto') {
+        // Embarcaderos de entrada y salida flanqueados por farol y barril
+        for (const [sM, hM] of [[tr.s0 + 1.4, tr.h0], [tr.s1 - 1.4, tr.h1]]) {
+          const muelle = plataforma(sM, 0, hM + 0.08, 4.8, { estilo: 'madera', ancho: 4.8, fondo: 2.8, grosor: 0.22, textura: '' });
+          plataformas.push({ el: muelle, h: hM + 0.08, tam: 4.8, ancho: 4.8, largoS: 2.8, s: sM, lat: 0, tramo: tr });
+          const qF = aMundo(sM, 3.2);
+          const fEl = ponerY(crearElemento(esc, 'pieza_pueblo', Math.round(qF.x * 10) / 10, Math.round(qF.z * 10) / 10, { pieza: 'farol', escala: 1 }), hM - 0.02);
+          fEl.rotY = rotEn(sM) + 90;
+          const qB = aMundo(sM, -3.1);
+          ponerY(crearElemento(esc, 'pieza_pueblo', Math.round(qB.x * 10) / 10, Math.round(qB.z * 10) / 10, { pieza: 'barril', escala: 1 }), hM - 0.02);
+        }
         const sm = tr.s0 + tr.largo / 2, q = en(sm);
         const nivelAgua = tr.h0 - 0.85;
         const ag = crearElemento(esc, 'agua', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, {
@@ -2831,7 +2925,8 @@
         toboganes: tramosResumen.filter(t => t.tipo === 'tobogan').map(t => ({ s0: t.s0, s1: t.s1, h0: t.h0, h1: t.h1, baja: t.baja })),
         potenciadores: esc.elementos.filter(e => e.tipo === 'potenciador').map(e => ({ id: e.id, poder: e.props.poder })),
         obstaculos: esc.elementos.filter(e => e.tipo === 'obstaculo').map(e => ({ id: e.id, subtipo: e.props.subtipo })),
-        arosTiempo: esc.elementos.filter(e => e.tipo === 'aro_tiempo').map(e => ({ id: e.id, segundos: e.props.segundos })) };
+        arosTiempo: esc.elementos.filter(e => e.tipo === 'aro_tiempo').map(e => ({ id: e.id, segundos: e.props.segundos })),
+        estrellasAldea: esc.elementos.filter(e => e.tipo === 'estrella_aldea').map(e => ({ id: e.id, aldeaId: e.props.aldeaId, orden: e.props.orden })) };
     } });
 
   // Alrededores del nivel de plataformas, separados por un barranco infranqueable en huecos (d > 44 m)
@@ -2961,7 +3056,11 @@
     }
     if (sP) {
       const cfg = cfgPuebloPorDefecto(rng.int(1, 99999), 1);
-      if (t.bioma === 'desierto' || (t.bioma === 'templado' && rng.next() < 0.5)) Object.assign(cfg, { style: 'andaluz', casas: 'andaluza', trazado: 'adosadas', hasWalls: false, hasMagic: false });
+      if (t.bioma === 'templado') Object.assign(cfg, { style: 'andaluz', casas: 'andaluza', trazado: 'adosadas', hasWalls: false, hasMagic: false });
+      else if (t.bioma === 'desierto') Object.assign(cfg, { style: 'desert', casas: 'andaluza', hasWalls: false, hasMagic: false });
+      else if (t.bioma === 'otono') Object.assign(cfg, { style: 'european', casas: 'variada', hasWalls: false, hasMagic: false });
+      else if (t.bioma === 'nevado') Object.assign(cfg, { style: 'nordic', casas: 'cabana', hasWalls: false, hasMagic: false });
+      else if (t.bioma === 'volcanico') Object.assign(cfg, { style: 'dwarven', casas: 'original', hasWalls: true, hasMagic: false });
       else Object.assign(cfg, { hasWalls: false, hasMagic: false });
       const pu = crearElemento(esc, 'pueblo', Math.round(sP.x), Math.round(sP.z), { nombre: rng.pick(['Valdehondo', 'Peñaclara', 'Riofrío', 'Villarriscos', 'Fuenteroca']), nivel: 1, cfg });
       if (hPueblo != null) allanarArea(esc, pu.x, pu.z, rPueblo * 0.85, hPueblo, 16);

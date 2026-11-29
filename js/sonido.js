@@ -187,4 +187,17 @@ export class SistemaSonido {
     this._tono(320, 140, 0.24, 'sawtooth', 0.12, 0);
     this._tono(240, 98, 0.36, 'sawtooth', 0.12, 0.22);
   }
+
+  impulso() {
+    this._tono(320, 740, 0.14, 'triangle', 0.11);
+    this._ruido(0.08, 1250, 0.06, 0.9);
+  }
+
+  estrellaAldea(completada = false) {
+    this._tono(587.33, 880, 0.12, 'triangle', 0.14, 0);
+    if (completada) {
+      this._tono(783.99, 1174.66, 0.16, 'sine', 0.14, 0.08);
+      this._tono(1046.5, 1567.98, 0.26, 'triangle', 0.15, 0.16);
+    }
+  }
 }

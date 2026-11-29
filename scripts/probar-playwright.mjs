@@ -102,33 +102,72 @@ async function main() {
     await page.waitForSelector('#hud:not([hidden])');
     await page.waitForTimeout(1000);
 
-    // Activar escudo + imán para verificar pastillas en #hud-poderes y aura en personaje
+    // Verificar librerías de casas/puestos de Mundos- y barra de progreso en HUD
+    const libs = await page.evaluate(() => ({
+      CasasGLBLib: !!window.CasasGLBLib,
+      CasaMaderaLib: !!window.CasaMaderaLib,
+      PuestosDatos: !!window.PuestosDatos
+    }));
+    if (!libs.CasasGLBLib || !libs.CasaMaderaLib || !libs.PuestosDatos) {
+      throw new Error(`Faltan librerías de pueblo de Mundos-: ${JSON.stringify(libs)}`);
+    }
+
+    // Activar escudo + turbo para verificar pastillas en #hud-poderes y barra de avance
     await page.evaluate(() => {
       const j = window.__JUEGO__;
       j.estado.poderes.escudo = true;
       j.estado.poderes.turbo = 8;
     });
 
-    // Captura 1: Aldea integrada en Fase 1-1 con casitas, árboles cercanos y pastillas de poder
+    // Captura 1: Aldea andaluza en Fase 1-1 con casas .glb, fuente, puesto de mercado y estrellas de aldea
     await situarEnTramo(page, 'aldea', 6.5, 0.34);
-    const numPoderes = await page.locator('#hud-poderes .pill-poder').count();
-    if (numPoderes < 2) throw new Error(`Faltan pastillas en #hud-poderes (${numPoderes})`);
-    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'nuevo_aldea_potenciador.png') });
-    console.log('Captura: nuevo_aldea_potenciador.png');
+    await page.waitForTimeout(1600); // dar margen a que terminen de instanciarse los .glb de casas y piezas
+    const infoAldea = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      let casitas = 0, piezas = 0, puestos = 0, mallasEnCasas = 0, mallasEnPuestos = 0;
+      for (const el of j.esc.elementos) {
+        const obj = j.escena3d.objetos.get(el.id);
+        if (!obj) continue;
+        let mallas = 0;
+        obj.traverse(o => { if (o.isMesh && (o.count == null || o.count > 0)) mallas++; });
+        if (el.tipo === 'casita') { casitas++; mallasEnCasas += mallas; }
+        if (el.tipo === 'pieza_pueblo') piezas++;
+        if (el.tipo === 'puesto_mercado') { puestos++; mallasEnPuestos += mallas; }
+      }
+      return {
+        casitas,
+        piezas,
+        puestos,
+        mallasEnCasas,
+        mallasEnPuestos,
+        avanceTxt: document.getElementById('hud-avance-txt')?.textContent,
+        numPoderes: document.querySelectorAll('#hud-poderes .pill-poder').length
+      };
+    });
+    console.log('Info Aldea 1-1:', infoAldea);
+    if (infoAldea.casitas < 6 || infoAldea.piezas < 5 || infoAldea.puestos < 1 || infoAldea.mallasEnCasas < 6
+      || infoAldea.mallasEnPuestos < 1 || infoAldea.numPoderes < 2 || !/^\d+%$/.test(infoAldea.avanceTxt || '')) {
+      throw new Error(`Faltan elementos reales en aldea 1-1: ${JSON.stringify(infoAldea)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_aldea_andaluza.png') });
+    console.log('Captura: mejora_aldea_andaluza.png');
 
-    // Captura 2: Tobogán rápido en Fase 1-1 con flechas turbo y paisaje cercano
-    await situarEnTramo(page, 'tobogan', -0.5, 0.25);
-    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'nuevo_tobogan_turbo.png') });
-    console.log('Captura: nuevo_tobogan_turbo.png');
+    // Captura 2: Lago del salto con embarcadero de madera, farol, barril e iconos 3D de potenciadores
+    await situarEnTramo(page, 'lago_salto', -0.4, 0.3);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_lago_muelle_potenciadores.png') });
+    console.log('Captura: mejora_lago_muelle_potenciadores.png');
 
-    // Captura 3: Lago del salto abierto en Fase 1-1 con balsas, trampolín central y árboles en orillas
-    await situarEnTramo(page, 'lago_salto', -1.0, 0.32);
-    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'nuevo_lago_salto.png') });
-    console.log('Captura: nuevo_lago_salto.png');
+    // Captura 3: Fase 2-3 (Otoño) en aldea con casas entramado GLB + cabañas artesanales de CasaMaderaLib
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('2-3', { contrarreloj: false }); });
+    await page.waitForTimeout(1800);
+    await situarEnTramo(page, 'aldea', 6.5, 0.34);
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_aldea_otono_madera.png') });
+    console.log('Captura: mejora_aldea_otono_madera.png');
 
-    // Captura 4: Fase 1-2 en modo Contrarreloj frente a molinos con barras giratorias y aros +5 s
+    // Captura 4: Fase 1-2 en modo Contrarreloj frente a molinos empedrados + arcos detallados
     await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-2', { contrarreloj: true }); });
-    await page.waitForTimeout(1100);
+    await page.waitForTimeout(1200);
     const infoContra = await page.evaluate(() => {
       const j = window.__JUEGO__;
       const arosVisibles = (j.colisiones.arosTiempo || []).filter(a => {
@@ -145,13 +184,13 @@ async function main() {
     if (!infoContra.modoContra || infoContra.arosVisibles < 3) {
       throw new Error(`Contrarreloj mal inicializado en 1-2: ${JSON.stringify(infoContra)}`);
     }
-    await situarEnTramo(page, 'molinos', -1.5, 0.36);
-    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'nuevo_molinos_contrarreloj.png') });
-    console.log('Captura: nuevo_molinos_contrarreloj.png');
+    await situarEnTramo(page, 'molinos', -0.5, 0.34);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_molinos_arcos.png') });
+    console.log('Captura: mejora_molinos_arcos.png');
 
     await ctxPc.close();
 
-    // 2. Móvil horizontal (844x390, táctil) en Fase 1-1 Contrarreloj comprobando HUD + controles
+    // 2. Móvil horizontal (844x390, táctil) en Fase 1-1 Contrarreloj comprobando HUD + botón impulso + salto
     const ctxMovil = await browser.newContext({
       viewport: { width: 844, height: 390 },
       hasTouch: true,
@@ -167,34 +206,35 @@ async function main() {
       j.estado.poderes.escudo = true;
       j.estado.poderes.supersalto = 8;
     });
-    await situarEnTramo(pageMovil, 'lago_salto', -1.5, 0.25);
+    await situarEnTramo(pageMovil, 'lago_salto', -0.4, 0.25);
 
     const uiMovil = await pageMovil.evaluate(() => {
       const cm = document.getElementById('controles-movil');
       const joy = document.getElementById('joystick').getBoundingClientRect();
+      const imp = document.getElementById('btn-impulso-movil').getBoundingClientRect();
       const btn = document.getElementById('btn-salto-movil').getBoundingClientRect();
       const pillT = document.getElementById('pill-tiempo').getBoundingClientRect();
       const poderes = document.getElementById('hud-poderes').getBoundingClientRect();
-      const solapaJoyHud = Math.max(joy.top, Math.max(pillT.bottom, poderes.bottom)) < Math.min(joy.bottom, Math.max(pillT.bottom, poderes.bottom));
       return {
         controlesVisibles: !cm.hidden,
         joyRight: joy.right,
+        impLeft: imp.left,
+        impRight: imp.right,
         btnLeft: btn.x,
         pillTiempoBottom: pillT.bottom,
         poderesBottom: poderes.bottom,
         joyTop: joy.top,
-        solapaJoyHud,
         vw: window.innerWidth,
         vh: window.innerHeight
       };
     });
     console.log('UI Móvil:', uiMovil);
-    if (!uiMovil.controlesVisibles || uiMovil.joyRight >= uiMovil.btnLeft || uiMovil.poderesBottom >= uiMovil.joyTop) {
+    if (!uiMovil.controlesVisibles || uiMovil.joyRight >= uiMovil.impLeft || uiMovil.impRight >= uiMovil.btnLeft || uiMovil.poderesBottom >= uiMovil.joyTop) {
       throw new Error(`Controles móviles o HUD mal dispuestos: ${JSON.stringify(uiMovil)}`);
     }
 
-    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'nuevo_movil_horizontal.png') });
-    console.log('Captura: nuevo_movil_horizontal.png');
+    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_movil_impulso.png') });
+    console.log('Captura: mejora_movil_impulso.png');
     await ctxMovil.close();
 
     if (erroresPagina.length || erroresConsola.length || fallosRed.length) {

@@ -92,6 +92,11 @@
         <span class="icono">🚩</span>
         <span id="hud-control">Salida</span>
       </div>
+      <div class="pill pill-avance" title="Progreso hacia la cumbre">
+        <span class="icono">🏁</span>
+        <div class="barra-avance"><div id="hud-avance-relleno" class="barra-avance-relleno"></div></div>
+        <span id="hud-avance-txt">0%</span>
+      </div>
       <div id="hud-poderes" class="hud-poderes"></div>
     </div>
 
@@ -112,6 +117,7 @@
   <div id="ayuda-pc" class="ayuda-pc" hidden>
     <span>WASD / Flechas: mover</span>
     <span>Espacio: saltar</span>
+    <span>Shift: impulso</span>
     <span>Ratón o Q/E: cámara</span>
     <span>1–5: cambiar personaje</span>
     <span>R: control</span>
@@ -122,6 +128,7 @@
     <div id="joystick" class="joystick" aria-label="Palanca de movimiento">
       <div id="palanca" class="palanca"></div>
     </div>
+    <button id="btn-impulso-movil" class="btn-impulso-movil" type="button">⚡ IMPULSO</button>
     <button id="btn-salto-movil" class="btn-salto-movil" type="button">SALTAR</button>
   </div>
 
@@ -212,6 +219,9 @@
   <script src="vendor/mundos/js/pradera-atlas.js"></script>
   <script src="vendor/mundos/js/texturas-lib.js"></script>
   <script src="vendor/mundos/js/catalogo-rpg.js"></script>
+  <script src="vendor/mundos/js/casa-madera.js"></script>
+  <script src="vendor/mundos/js/casas-glb.js"></script>
+  <script src="vendor/mundos/js/puestos-datos.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

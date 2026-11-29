@@ -1016,10 +1016,10 @@ export class GestorPersonaje {
     if (pod.escudo) {
       this.burbujaEscudo.scale.setScalar(1 + Math.sin(this.reloj * 4.5) * 0.04);
     }
-    const hayAura = (pod.turbo > 0) || (pod.supersalto > 0) || (pod.iman > 0) || (estado.tTurboPad > 0);
+    const hayAura = (pod.turbo > 0) || (pod.supersalto > 0) || (pod.iman > 0) || (estado.tTurboPad > 0) || (estado.tImpulsoDash > 0);
     this.aroPoder.visible = hayAura;
     if (hayAura) {
-      const colAura = (pod.turbo > 0 || estado.tTurboPad > 0)
+      const colAura = (pod.turbo > 0 || estado.tTurboPad > 0 || estado.tImpulsoDash > 0)
         ? '#06b6d4'
         : pod.supersalto > 0
           ? '#22c55e'
@@ -1059,6 +1059,18 @@ export class GestorPersonaje {
         baseBufandaX = 0.28;
         ampOndaBufanda = 0.24;
         velOndaBufanda = 12;
+      } else if (estado.tImpulsoDash > 0) {
+        m.cuerpoPivote.position.y = 0.04;
+        m.cuerpoPivote.rotation.x = 0.36;
+        m.cabeza.rotation.x = -0.22;
+        m.cabeza.rotation.y = inclinacionGiro * 0.4;
+        m.brazoIzq.rotation.x = 0.9;
+        m.brazoDer.rotation.x = 0.9;
+        m.piernaIzq.rotation.x = 0.45;
+        m.piernaDer.rotation.x = -0.35;
+        baseBufandaX = 0.48;
+        ampOndaBufanda = 0.3;
+        velOndaBufanda = 20;
       } else if (!estado.enSuelo) {
         m.cuerpoPivote.position.y = 0;
         const subiendo = estado.vy > 0;

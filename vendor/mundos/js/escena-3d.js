@@ -16,6 +16,10 @@ import { materialAgua, ponerHondura, EntornoAgua } from './agua.js';
 import { CieloFoto } from './cielo-foto.js';
 import { cargarSuelos, crearMezcla, actualizarMezcla, materialTerreno, materialCamino, escalaCamino, uvEnMetros } from './suelos.js';
 
+if (typeof window !== 'undefined' && !window.THREE) {
+  window.THREE = Object.assign({}, THREE, { GLTFLoader, MeshoptDecoder });
+}
+
 const E = window.Escenario;
 const DEG = Math.PI / 180;
 
@@ -744,25 +748,50 @@ registrarDibujo('inicio', (el) => {
   aro.position.y = 0.08;
   g.add(poste, bandera, flecha, aro); return g;
 });
-function arco(ancho, alto, materialBanda, colorPoste) {
+function arco(ancho, alto, materialBanda, colorPoste, matPiedra) {
   const g = new THREE.Group();
-  for (const s of [-1, 1]) { const p = malla(new THREE.BoxGeometry(0.5, alto, 0.5), mat(colorPoste)); p.position.set(s * ancho / 2, alto / 2, 0); g.add(p); }
-  const banda = malla(new THREE.BoxGeometry(ancho + 0.5, 1.1, 0.3), materialBanda); banda.position.y = alto;
-  g.add(banda); return g;
+  const mPoste = mat(colorPoste, { roughness: 0.45, metalness: 0.25 });
+  const mBase = matPiedra || mat('#64748b', { roughness: 0.85 });
+  const mOrbe = mat('#fbbf24', { emissive: '#d97706', emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.7 });
+  for (const s of [-1, 1]) {
+    const base = malla(new THREE.BoxGeometry(1.15, 0.75, 1.15), mBase);
+    base.position.set(s * ancho / 2, 0.375, 0);
+    const p = malla(new THREE.BoxGeometry(0.54, alto, 0.54), mPoste);
+    p.position.set(s * ancho / 2, alto / 2, 0);
+    const remate = malla(new THREE.SphereGeometry(0.42, 12, 10), mOrbe);
+    remate.position.set(s * ancho / 2, alto + 0.78, 0);
+    g.add(base, p, remate);
+  }
+  const banda = malla(new THREE.BoxGeometry(ancho + 0.7, 1.12, 0.34), materialBanda);
+  banda.position.y = alto;
+  g.add(banda);
+
+  // Banderines triangulares decorativos bajo el dintel
+  const colsBand = ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#f97316'];
+  const nBand = Math.max(6, Math.floor(ancho / 1.35));
+  const geoTri = new THREE.ConeGeometry(0.18, 0.34, 3).rotateX(Math.PI);
+  for (let k = 0; k < nBand; k++) {
+    const xb = -ancho * 0.44 + ((k + 0.5) / nBand) * (ancho * 0.88);
+    const tri = malla(geoTri, mat(colsBand[k % colsBand.length], { roughness: 0.45 }));
+    tri.scale.set(1, 1, 0.25);
+    tri.position.set(xb, alto - 0.62, 0);
+    g.add(tri);
+  }
+  return g;
 }
 let TEX_AJEDREZ = null;
 registrarDibujo('meta', (el) => {
   if (!TEX_AJEDREZ) TEX_AJEDREZ = texturaAjedrez();
   const t = TEX_AJEDREZ.clone(); t.wrapS = THREE.RepeatWrapping; t.repeat.set(Math.max(1, el.props.ancho / 8), 1); t.needsUpdate = true;
-  const g = arco(el.props.ancho, el.props.alto, new THREE.MeshStandardMaterial({ map: t }), '#eeeeee');
-  const linea = new THREE.Mesh(new THREE.PlaneGeometry(el.props.ancho, 1.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -4 }));
+  const g = arco(el.props.ancho, el.props.alto, new THREE.MeshStandardMaterial({ map: t }), '#f1f5f9', matPolyHaven('piedra', '#d6d3d1'));
+  const linea = new THREE.Mesh(new THREE.PlaneGeometry(el.props.ancho, 1.35).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -4 }));
   linea.position.y = 0.12; g.add(linea);
   return g;
 });
 registrarDibujo('checkpoint', (el) => {
   const matBanda = new THREE.MeshStandardMaterial({ color: el.props.color || '#f59e0b', emissive: el.props.color || '#f59e0b', emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.3 });
-  const g = arco(el.props.ancho, el.props.alto, matBanda, '#e2e8f0');
-  const et = crearEtiqueta(String(el.props.orden), { alto: 1.6, fondo: 'rgba(0,0,0,0)' }); et.position.y = el.props.alto + 1.3; g.add(et);
+  const g = arco(el.props.ancho, el.props.alto, matBanda, '#e2e8f0', matPolyHaven('piedra', '#cbd5e1'));
+  const et = crearEtiqueta(String(el.props.orden), { alto: 1.6, fondo: 'rgba(0,0,0,0)' }); et.position.y = el.props.alto + 1.35; g.add(et);
   g.userData.matCheckpoint = matBanda;
   return g;
 });
@@ -781,6 +810,70 @@ registrarDibujo('moneda', (el) => {
   g.add(pivote);
   return g;
 });
+
+function iconoPotenciador3D(poder, col) {
+  const grp = new THREE.Group();
+  const matIcono = new THREE.MeshStandardMaterial({
+    color: col, emissive: col, emissiveIntensity: 0.65, roughness: 0.2, metalness: 0.5
+  });
+  if (poder === 'turbo') {
+    const sh = new THREE.Shape();
+    sh.moveTo(0.12, 0.72);
+    sh.lineTo(-0.34, 0.04);
+    sh.lineTo(0.02, 0.04);
+    sh.lineTo(-0.18, -0.72);
+    sh.lineTo(0.36, -0.02);
+    sh.lineTo(0.0, -0.02);
+    sh.closePath();
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2 });
+    geo.center();
+    grp.add(malla(geo, new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#06b6d4', emissiveIntensity: 0.65, roughness: 0.2, metalness: 0.4 })));
+  } else if (poder === 'supersalto') {
+    for (const dy of [-0.24, 0.22]) {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 0.34);
+      sh.lineTo(0.42, -0.1);
+      sh.lineTo(0.22, -0.22);
+      sh.lineTo(0, 0.04);
+      sh.lineTo(-0.22, -0.22);
+      sh.lineTo(-0.42, -0.1);
+      sh.closePath();
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1 });
+      geo.center();
+      const m = malla(geo, matIcono);
+      m.position.y = dy;
+      grp.add(m);
+    }
+  } else if (poder === 'iman') {
+    const torus = malla(
+      new THREE.TorusGeometry(0.36, 0.13, 10, 22, Math.PI),
+      new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#b91c1c', emissiveIntensity: 0.4, roughness: 0.25, metalness: 0.35 })
+    );
+    torus.rotation.z = Math.PI;
+    torus.position.y = 0.05;
+    grp.add(torus);
+    const matPolo = mat('#e2e8f0', { roughness: 0.2, metalness: 0.8 });
+    for (const sx of [-1, 1]) {
+      const polo = malla(new THREE.BoxGeometry(0.24, 0.28, 0.24), matPolo);
+      polo.position.set(sx * 0.36, 0.2, 0);
+      grp.add(polo);
+    }
+  } else {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, 0.62);
+    sh.lineTo(0.44, 0.38);
+    sh.lineTo(0.36, -0.22);
+    sh.lineTo(0, -0.64);
+    sh.lineTo(-0.36, -0.22);
+    sh.lineTo(-0.44, 0.38);
+    sh.closePath();
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2 });
+    geo.center();
+    grp.add(malla(geo, matIcono));
+  }
+  return grp;
+}
+
 registrarDibujo('potenciador', (el) => {
   const g = new THREE.Group();
   const colores = {
@@ -791,19 +884,9 @@ registrarDibujo('potenciador', (el) => {
   };
   const col = colores[el.props.poder] || '#06b6d4';
   const pivote = new THREE.Group();
-  const cristal = malla(
-    new THREE.OctahedronGeometry(0.58, 0),
-    new THREE.MeshStandardMaterial({
-      color: col,
-      emissive: col,
-      emissiveIntensity: 0.65,
-      roughness: 0.18,
-      metalness: 0.45
-    })
-  );
-  cristal.scale.set(0.85, 1.25, 0.85);
+  const icono = iconoPotenciador3D(el.props.poder, col);
   const aroOrb = new THREE.Mesh(
-    new THREE.TorusGeometry(0.84, 0.065, 10, 28),
+    new THREE.TorusGeometry(0.86, 0.06, 10, 28),
     new THREE.MeshStandardMaterial({
       color: '#ffffff',
       emissive: col,
@@ -812,121 +895,233 @@ registrarDibujo('potenciador', (el) => {
     })
   );
   aroOrb.rotation.x = Math.PI * 0.36;
-  pivote.add(cristal, aroOrb);
-  pivote.position.y = 1.1;
+  pivote.add(icono, aroOrb);
+  pivote.position.y = 1.15;
   pivote.userData.girar = true;
   pivote.userData.flotar = true;
-  pivote.userData.baseY = 1.1;
+  pivote.userData.baseY = 1.15;
   g.add(pivote);
   return g;
 });
+
 registrarDibujo('obstaculo', (el) => {
   const g = new THREE.Group();
   const p = el.props;
   const r = p.radio || 4.1;
   const alto = p.alto || 0.72;
-  const poste = malla(
-    new THREE.CylinderGeometry(0.45, 0.62, alto + 0.65, 14),
-    mat('#334155', { roughness: 0.4, metalness: 0.75 })
-  );
-  poste.position.y = (alto + 0.65) * 0.5;
+  const matPiedra = matPolyHaven('piedra', '#94a3b8');
+  const matHierro = mat('#334155', { roughness: 0.38, metalness: 0.82 });
+  const base = malla(new THREE.CylinderGeometry(0.68, 0.86, 0.34, 12), matPiedra);
+  base.position.y = 0.17;
+  const poste = malla(new THREE.CylinderGeometry(0.42, 0.56, alto + 0.58, 12), matPiedra);
+  poste.position.y = (alto + 0.58) * 0.5;
+  const cuello = malla(new THREE.TorusGeometry(0.46, 0.07, 8, 18).rotateX(Math.PI / 2), matHierro);
+  cuello.position.y = alto;
   const capitel = malla(
-    new THREE.SphereGeometry(0.52, 12, 10),
-    mat('#facc15', { roughness: 0.3, metalness: 0.7 })
+    new THREE.SphereGeometry(0.48, 12, 10),
+    mat('#facc15', { emissive: '#a16207', emissiveIntensity: 0.25, roughness: 0.28, metalness: 0.75 })
   );
   capitel.position.y = alto + 0.68;
-  g.add(poste, capitel);
+  g.add(base, poste, cuello, capitel);
 
   const pivote = new THREE.Group();
   pivote.position.y = alto;
-  const barra = malla(
-    new THREE.CylinderGeometry(0.24, 0.24, r * 2, 12).rotateZ(Math.PI / 2),
-    mat('#ef4444', { emissive: '#991b1b', emissiveIntensity: 0.25, roughness: 0.35 })
-  );
+  const matMadera = matPolyHaven('madera', '#cbd5e1');
+  const barra = malla(new THREE.CylinderGeometry(0.22, 0.22, r * 2, 12).rotateZ(Math.PI / 2), matMadera);
   pivote.add(barra);
   for (const sx of [-1, 1]) {
     const tope = malla(
       new THREE.SphereGeometry(0.36, 10, 8),
-      mat('#facc15', { emissive: '#ca8a04', emissiveIntensity: 0.35, roughness: 0.25 })
+      mat('#facc15', { emissive: '#ca8a04', emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.7 })
     );
     tope.position.x = sx * r;
     pivote.add(tope);
-    const banda = malla(
-      new THREE.CylinderGeometry(0.26, 0.26, 0.7, 10).rotateZ(Math.PI / 2),
+    for (const frac of [0.32, 0.78]) {
+      const bandaRoja = malla(
+        new THREE.CylinderGeometry(0.245, 0.245, 0.62, 10).rotateZ(Math.PI / 2),
+        mat('#ef4444', { emissive: '#991b1b', emissiveIntensity: 0.22, roughness: 0.35 })
+      );
+      bandaRoja.position.x = sx * (r * frac);
+      pivote.add(bandaRoja);
+    }
+    const bandaBlanca = malla(
+      new THREE.CylinderGeometry(0.245, 0.245, 0.58, 10).rotateZ(Math.PI / 2),
       mat('#f8fafc', { roughness: 0.3 })
     );
-    banda.position.x = sx * (r * 0.55);
-    pivote.add(banda);
+    bandaBlanca.position.x = sx * (r * 0.55);
+    pivote.add(bandaBlanca);
   }
   g.add(pivote);
   g.userData.pivoteBarra = pivote;
   return g;
 });
+
+function construirCasaMaderaMundos(p, bioma) {
+  const C = window.CasaMaderaLib;
+  if (!C) {
+    const m = malla(new THREE.BoxGeometry(p.ancho || 7.4, p.alto || 4.8, p.fondo || 6.0), mat('#d6c7b2', { roughness: 0.85 }));
+    m.position.y = (p.alto || 4.8) * 0.5;
+    return m;
+  }
+  const grp = new THREE.Group();
+  const ancho = p.ancho || 7.4;
+  const fondo = p.fondo || 6.0;
+  const sem = p.semilla || 1;
+  let tv = C.varianteTextura ? C.varianteTextura((sem * 0.618) % 1, (sem * 0.381) % 1) : null;
+  if (p.modoCasa === 'madera_nieve' || bioma === 'nevado') {
+    tv = Object.assign({}, tv || {}, { madera: 't06', teja: 't02', oscura: 't05', troncos: 't02' });
+  } else if (p.modoCasa === 'madera_oscura' || bioma === 'volcanico') {
+    tv = Object.assign({}, tv || {}, { madera: 't10', teja: 't02', oscura: 't10', puerta: 't05', troncos: 't10' });
+  }
+  const parts = p.variante === 'ruina_muros'
+    ? C.partesRuina(THREE, { tipo: 'muros', ancho, fondo, semilla: sem })
+    : C.partes(THREE, { variante: p.variante || 'cabana', ancho, fondo, hundir: 0.25, semilla: sem });
+  const mats = C.materiales(THREE, tv || undefined);
+  for (const [clave, geo] of Object.entries(parts)) {
+    if (!geo || !mats[clave]) continue;
+    const mesh = new THREE.Mesh(geo, mats[clave]);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    grp.add(mesh);
+  }
+  return grp;
+}
+
 registrarDibujo('casita', (el, ctx) => {
   const g = new THREE.Group();
   const p = el.props;
-  const w = p.ancho || 5.4;
-  const f = p.fondo || 4.8;
-  const h = p.alto || 4.2;
   const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
 
-  let colPared = '#f4efe6';
-  let colTejado = '#b4532a';
-  let planoTecho = false;
-  if (p.estilo === 'desierto' || bioma === 'desierto') {
-    colPared = '#e7c99d';
-    colTejado = '#c28b52';
-    planoTecho = true;
-  } else if (p.estilo === 'nordico' || bioma === 'nevado') {
-    colPared = '#785a3c';
-    colTejado = '#e2e8f0';
-  } else if (p.estilo === 'enano' || bioma === 'volcanico') {
-    colPared = '#57534e';
-    colTejado = '#7f1d1d';
-  } else if (bioma === 'otono') {
-    colPared = '#efe6d5';
-    colTejado = '#9a3412';
+  if ((p.modoCasa === 'glb' || p.modoCasa === 'glb_desierto') && window.CasasGLBLib && p.modeloGlb) {
+    const L = window.CasasGLBLib;
+    const respaldo = construirCasaMaderaMundos(p, bioma);
+    g.add(respaldo);
+    L.cargar(THREE, undefined, [p.modeloGlb]).then(() => {
+      const r = L.construir(THREE, [{ x: 0, y: -0.05, z: 0, rot: 0, modelo: p.modeloGlb }], {
+        ancho: p.ancho || 7.6,
+        fondo: p.fondo || 6.6,
+        casaVar: 'alineada',
+        adosadas: true,
+        modelos: [p.modeloGlb],
+        semilla: p.semilla || 1
+      });
+      if (p.modoCasa === 'glb_desierto') {
+        r.grupo.traverse(o => {
+          if (!o.isMesh || !o.material) return;
+          const m = o.material.clone();
+          if (m.color) m.color.multiply(new THREE.Color(1.0, 0.87, 0.62));
+          o.material = m;
+        });
+      }
+      if (respaldo.parent) g.remove(respaldo);
+      g.add(r.grupo);
+      ctx.alCambiar && ctx.alCambiar();
+    }).catch(() => {});
+    return g;
   }
 
-  const cuerpo = malla(new THREE.BoxGeometry(w, h, f), mat(colPared, { roughness: 0.85 }));
-  cuerpo.position.y = h * 0.5;
-  g.add(cuerpo);
+  g.add(construirCasaMaderaMundos(p, bioma));
+  return g;
+});
 
-  const zocalo = malla(new THREE.BoxGeometry(w + 0.14, 0.55, f + 0.14), mat('#64748b', { roughness: 0.9 }));
-  zocalo.position.y = 0.275;
-  g.add(zocalo);
-
-  if (planoTecho) {
-    const cornisa = malla(new THREE.BoxGeometry(w + 0.5, 0.38, f + 0.5), mat(colTejado, { roughness: 0.85 }));
-    cornisa.position.y = h + 0.15;
-    g.add(cornisa);
-  } else {
-    const altTej = h * 0.52;
-    const tejado = malla(
-      new THREE.ConeGeometry(Math.hypot(w, f) * 0.56, altTej, 4).rotateY(Math.PI / 4),
-      mat(colTejado, { roughness: 0.78 })
-    );
-    tejado.position.y = h + altTej * 0.5 - 0.05;
-    g.add(tejado);
-
-    const chimenea = malla(new THREE.BoxGeometry(0.55, 1.1, 0.55), mat('#78716c'));
-    chimenea.position.set(w * 0.25, h + altTej * 0.55, -f * 0.18);
-    g.add(chimenea);
-  }
-
-  // Puerta y ventanas mirando hacia +Z (hacia la plaza)
-  const puerta = malla(new THREE.BoxGeometry(1.15, 2.05, 0.12), mat('#6d4423', { roughness: 0.75 }));
-  puerta.position.set(0, 1.02, f * 0.5 + 0.04);
-  g.add(puerta);
-
-  const matVentana = mat('#fde68a', { emissive: '#f59e0b', emissiveIntensity: 0.45, roughness: 0.25 });
-  for (const sx of [-1, 1]) {
-    const vent = malla(new THREE.BoxGeometry(0.85, 0.95, 0.12), matVentana);
-    vent.position.set(sx * (w * 0.29), h * 0.58, f * 0.5 + 0.04);
-    g.add(vent);
+registrarDibujo('pieza_pueblo', (el, ctx) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const esc = p.escala || 1;
+  if (window.CasasGLBLib && p.pieza) {
+    window.CasasGLBLib.cargarPieza(THREE, p.pieza).then(proto => {
+      for (const pr of proto) {
+        const mesh = new THREE.Mesh(pr.geometria, pr.material);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        g.add(mesh);
+      }
+      if (p.pieza === 'farol') {
+        const halo = new THREE.Mesh(
+          new THREE.SphereGeometry(0.16, 10, 8),
+          mat('#fef08a', { emissive: '#f59e0b', emissiveIntensity: 1.5, roughness: 0.2 })
+        );
+        halo.position.set(0, 1.82, 0);
+        g.add(halo);
+      }
+      g.scale.setScalar(esc);
+      ctx.alCambiar && ctx.alCambiar();
+    }).catch(() => {});
   }
   return g;
 });
+
+const CACHE_PUESTOS = new Map();
+let loaderPuesto = null;
+function cargarPuestoBase64(clave) {
+  if (CACHE_PUESTOS.has(clave)) return CACHE_PUESTOS.get(clave);
+  const b64 = typeof window !== 'undefined' && window.PuestosDatos && window.PuestosDatos[clave];
+  if (!b64) return Promise.resolve(null);
+  if (!loaderPuesto) {
+    loaderPuesto = new GLTFLoader();
+    loaderPuesto.setMeshoptDecoder(MeshoptDecoder);
+  }
+  const pr = (async () => {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const gltf = await loaderPuesto.parseAsync(bytes.buffer, '');
+    gltf.scene.traverse(o => {
+      if (o.isMesh && o.geometry) o.geometry.userData.compartida = true;
+    });
+    return gltf.scene;
+  })();
+  CACHE_PUESTOS.set(clave, pr);
+  return pr;
+}
+
+registrarDibujo('puesto_mercado', (el, ctx) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const esc = p.escala || 1;
+  cargarPuestoBase64(p.puesto || 'puesto_frutas').then(modelo => {
+    if (!modelo) return;
+    const clon = SkeletonUtils.clone(modelo);
+    const box = new THREE.Box3().setFromObject(clon);
+    const c = box.getCenter(new THREE.Vector3());
+    clon.position.set(-c.x * esc, -box.min.y * esc, -c.z * esc);
+    clon.scale.setScalar(esc);
+    clon.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.add(clon);
+    ctx.alCambiar && ctx.alCambiar();
+  }).catch(() => {});
+  return g;
+});
+
+registrarDibujo('estrella_aldea', () => {
+  const g = new THREE.Group();
+  const sh = new THREE.Shape();
+  for (let k = 0; k < 10; k++) {
+    const ang = (k / 10) * Math.PI * 2 - Math.PI / 2;
+    const r = k % 2 === 0 ? 0.62 : 0.27;
+    const px = Math.cos(ang) * r;
+    const py = Math.sin(ang) * r;
+    if (k === 0) sh.moveTo(px, py); else sh.lineTo(px, py);
+  }
+  sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2 });
+  geo.center();
+  const piv = new THREE.Group();
+  const estrella = malla(geo, mat('#fde047', { emissive: '#f59e0b', emissiveIntensity: 0.72, roughness: 0.18, metalness: 0.55 }));
+  const aro = new THREE.Mesh(
+    new THREE.TorusGeometry(0.84, 0.05, 8, 28),
+    mat('#fef08a', { emissive: '#eab308', emissiveIntensity: 0.7, roughness: 0.25 })
+  );
+  aro.rotation.x = Math.PI * 0.42;
+  piv.add(estrella, aro);
+  piv.position.y = 0.95;
+  piv.userData.girar = true;
+  piv.userData.flotar = true;
+  piv.userData.baseY = 0.95;
+  g.add(piv);
+  return g;
+});
+
 registrarDibujo('aro_tiempo', (el) => {
   const g = new THREE.Group();
   const r = el.props.radio || 2.3;
@@ -1818,7 +2013,12 @@ export class Escena3D {
     g.traverse(o => { if (o.userData.alQuitar) o.userData.alQuitar(); });
     if (g.userData.aro) { this.gAreas.remove(g.userData.aro); g.userData.aro.geometry.dispose(); }
     this.mezcladores = this.mezcladores.filter(m => { let dentroG = false; m.raiz.traverseAncestors(a => { if (a === g) dentroG = true; }); return !dentroG; });
-    g.traverse(o => { if (o.geometry && !Object.values(GEO_ARBOL).includes(o.geometry) && !GEO_ROCA.includes(o.geometry)) o.geometry.dispose(); });
+    g.traverse(o => {
+      if (o.geometry && !o.geometry.userData?.casasGLB && !o.geometry.userData?.compartida
+        && !Object.values(GEO_ARBOL).includes(o.geometry) && !GEO_ROCA.includes(o.geometry)) {
+        o.geometry.dispose();
+      }
+    });
     this.objetos.delete(id);
   }
   _aro(x, z, r, color) {

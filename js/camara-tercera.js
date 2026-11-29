@@ -110,8 +110,8 @@ export class CamaraTercera {
     this.camera.position.copy(this.posicionActual);
     this.camera.lookAt(this.objetivo.x, this.objetivo.y + 0.15, this.objetivo.z);
 
-    // Sensación de velocidad suavizando el FOV en tobogán o turbo
-    const rapido = !!(estado.enTobogan || estado.tTurboPad > 0 || (estado.poderes && estado.poderes.turbo > 0));
+    // Sensación de velocidad suavizando el FOV en tobogán, turbo o impulso
+    const rapido = !!(estado.enTobogan || estado.tTurboPad > 0 || estado.tImpulsoDash > 0 || (estado.poderes && estado.poderes.turbo > 0));
     const fovObj = rapido ? 68 : 60;
     const nuevoFov = this.camera.fov + (fovObj - this.camera.fov) * Math.min(1, dt * 6);
     if (Math.abs(nuevoFov - this.camera.fov) > 0.05) {

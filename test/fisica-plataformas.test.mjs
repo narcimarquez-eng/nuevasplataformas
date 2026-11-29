@@ -170,6 +170,13 @@ test('Las 20 fases oficiales (5 mundos) son jugables, variadas y tienen entorno 
     assert.ok((esc.juego.arosTiempo?.length || 0) >= 3, `Fase ${fase.id}: debe incluir >= 3 aros de tiempo`);
     assert.ok((fase.tiempoContra || 0) > 0, `Fase ${fase.id}: debe definir tiempoContra`);
 
+    if (esc.juego.tramos.some(t => t.tipo === 'aldea')) {
+      for (const reqTipo of ['casita', 'pieza_pueblo', 'puesto_mercado', 'estrella_aldea']) {
+        assert.ok(esc.elementos.some(e => e.tipo === reqTipo), `Fase ${fase.id} con aldea: falta elemento '${reqTipo}'`);
+      }
+      assert.ok((esc.juego.estrellasAldea?.length || 0) >= 3, `Fase ${fase.id}: deben existir >= 3 estrellas de aldea`);
+    }
+
     for (const tr of esc.juego.tramos) tiposUsados.add(tr.tipo);
     const firma = esc.juego.tramos
       .filter(t => t.tipo !== 'llano')
@@ -252,8 +259,8 @@ test('Mecánicas de plataformas: salto variable, coyote, buffer, agua, trampolí
   const evAgua = actualizarJugador(estAgua, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc, col, Escenario);
   assert.ok(evAgua.includes('agua') && estAgua.reapariciones === 1, 'Caer al agua debe devolver al punto de control');
 
-  // Trampolín (de fase 1-1)
-  const plTramp = col.plataformas.find(q => q.rebote > 0);
+  // Trampolín principal (de fase 1-1)
+  const plTramp = col.plataformas.find(q => q.rebote >= 15.8);
   assert.ok(plTramp, 'Fase 1-1 debe tener al menos un trampolín');
   const estTramp = crearEstadoJugador(col);
   estTramp.x = plTramp.x;
@@ -448,6 +455,46 @@ test('Potenciadores, tobogán, obstáculos giratorios y modo Contrarreloj', () =
     }
   }
   assert.ok(agoto && estContra.tiempoAgotado === true, 'Al llegar a 0 s debe emitir tiempo_agotado');
+
+  // 8. Impulso / Dash en suelo y límite único en aire
+  const estDash = crearEstadoJugador(col2);
+  let vioDash = false;
+  let velMaxDash = 0;
+  for (let i = 0; i < 12; i++) {
+    const ev = actualizarJugador(estDash, { moverX: 1, moverZ: 0, saltar: false, impulso: i === 0 }, 1 / 60, esc2, col2, Escenario);
+    if (ev.includes('impulso_dash')) vioDash = true;
+    velMaxDash = Math.max(velMaxDash, Math.hypot(estDash.vx, estDash.vz));
+  }
+  assert.ok(vioDash && velMaxDash > 12.5, `El impulso debe superar 12.5 m/s (vel=${velMaxDash.toFixed(2)})`);
+  estDash.enSuelo = false;
+  estDash.vy = 4;
+  estDash.tRecargaImpulso = 0;
+  const evAire1 = actualizarJugador(estDash, { moverX: 1, moverZ: 0, saltar: false, impulso: true }, 1 / 60, esc2, col2, Escenario);
+  assert.ok(evAire1.includes('impulso_dash') && estDash.impulsoAereoUsado === true, 'Primer impulso aéreo debe ejecutarse');
+  estDash.tRecargaImpulso = 0;
+  actualizarJugador(estDash, { moverX: 1, moverZ: 0, saltar: false, impulso: false }, 1 / 60, esc2, col2, Escenario);
+  const evAire2 = actualizarJugador(estDash, { moverX: 1, moverZ: 0, saltar: false, impulso: true }, 1 / 60, esc2, col2, Escenario);
+  assert.ok(!evAire2.includes('impulso_dash'), 'No debe permitir un segundo impulso aéreo sin tocar suelo');
+
+  // 9. Estrellas de la Aldea (3 -> Escudo + Turbo + +6 s en Contrarreloj)
+  const colEst = prepararColisionesNivel(esc, Escenario);
+  assert.ok(colEst.estrellasAldea.length >= 3, 'Fase 1-1 debe tener 3 estrellas de aldea');
+  const estAld = crearEstadoJugador(colEst, { contrarreloj: true, tiempoLimite: 30 });
+  let evUltima = null;
+  for (let k = 0; k < 3; k++) {
+    const s = colEst.estrellasAldea[k];
+    estAld.x = s.x; estAld.z = s.z; estAld.y = s.y - 0.8;
+    const tAntes = estAld.tiempoRestante;
+    const ev = actualizarJugador(estAld, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc, colEst, Escenario);
+    const evStar = ev.find(e => e && e.tipo === 'estrella_aldea');
+    assert.ok(evStar && evStar.cuenta === k + 1, `Debe recoger estrella ${k + 1}/3`);
+    if (k === 2) {
+      evUltima = evStar;
+      assert.ok(estAld.tiempoRestante > tAntes + 5.5, 'La 3.ª estrella debe añadir +6 s en Contrarreloj');
+    }
+  }
+  assert.ok(evUltima.completada && estAld.poderes.escudo && estAld.poderes.turbo >= 7.5,
+    'Completar las 3 estrellas de aldea debe otorgar Escudo y Turbo');
 });
 
 test('Simulación física real supera todos los obstáculos en 10 fases (2 por mundo)', () => {

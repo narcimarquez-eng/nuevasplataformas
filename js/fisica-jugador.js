@@ -50,6 +50,7 @@ export function prepararColisionesNivel(esc, Escenario) {
   const potenciadores = [];
   const obstaculos = [];
   const arosTiempo = [];
+  const estrellasAldea = [];
   const checkpoints = [];
   let inicio = { x: 0, z: 0, y: Escenario.alturaEn(esc, 0, 0), rotY: 0 };
   let meta = null;
@@ -106,9 +107,9 @@ export function prepararColisionesNivel(esc, Escenario) {
         duracionRespawn: 2.8
       });
     } else if (el.tipo === 'casita') {
-      const alto = p.alto || 4.2;
-      const semiancho = (p.ancho || 5.5) * 0.5;
-      const semifondo = (p.fondo || 5.0) * 0.5;
+      const alto = p.alto || 4.8;
+      const semiancho = (p.ancho || 7.6) * 0.44;
+      const semifondo = (p.fondo || 6.6) * 0.44;
       plataformas.push({
         id: el.id,
         x: el.x,
@@ -137,6 +138,80 @@ export function prepararColisionesNivel(esc, Escenario) {
         tFragil: 0,
         duracionTemblor: 0.85,
         duracionRespawn: 2.8
+      });
+    } else if (el.tipo === 'pieza_pueblo' && p.pieza === 'fuente') {
+      const alto = 1.05 * (p.escala || 1);
+      const radioF = 1.65 * (p.escala || 1);
+      plataformas.push({
+        id: el.id,
+        x: el.x,
+        z: el.z,
+        baseX: el.x,
+        baseZ: el.z,
+        prevX: el.x,
+        prevZ: el.z,
+        rotY: el.rotY || 0,
+        cos,
+        sin,
+        semiancho: radioF,
+        semifondo: radioF,
+        grosor: alto,
+        yTop: yBase + alto,
+        yBot: yBase,
+        baseYTop: yBase + alto,
+        baseYBot: yBase,
+        prevYTop: yBase + alto,
+        estilo: 'piedra',
+        esTurboSuelo: false,
+        rebote: 0,
+        movil: null,
+        fragil: false,
+        estadoFragil: 'firme',
+        tFragil: 0,
+        duracionTemblor: 0.85,
+        duracionRespawn: 2.8
+      });
+    } else if (el.tipo === 'puesto_mercado') {
+      const escP = p.escala || 1;
+      const alto = 1.25 * escP;
+      plataformas.push({
+        id: el.id,
+        x: el.x,
+        z: el.z,
+        baseX: el.x,
+        baseZ: el.z,
+        prevX: el.x,
+        prevZ: el.z,
+        rotY: el.rotY || 0,
+        cos,
+        sin,
+        semiancho: 2.0 * escP,
+        semifondo: 1.35 * escP,
+        grosor: alto,
+        yTop: yBase + alto,
+        yBot: yBase,
+        baseYTop: yBase + alto,
+        baseYBot: yBase,
+        prevYTop: yBase + alto,
+        estilo: 'madera',
+        esTurboSuelo: false,
+        rebote: 0,
+        movil: null,
+        fragil: false,
+        estadoFragil: 'firme',
+        tFragil: 0,
+        duracionTemblor: 0.85,
+        duracionRespawn: 2.8
+      });
+    } else if (el.tipo === 'estrella_aldea') {
+      estrellasAldea.push({
+        id: el.id,
+        aldeaId: p.aldeaId || 1,
+        orden: p.orden || 1,
+        x: el.x,
+        y: yBase + 0.9,
+        z: el.z,
+        recogida: false
       });
     } else if (el.tipo === 'agua') {
       aguas.push({
@@ -259,6 +334,7 @@ export function prepararColisionesNivel(esc, Escenario) {
     potenciadores,
     obstaculos,
     arosTiempo,
+    estrellasAldea,
     toboganesPuntos,
     checkpoints,
     inicio,
@@ -290,6 +366,12 @@ export function crearEstadoJugador(colisiones, opts = {}) {
     enTobogan: false,
     tInvulnGolpe: 0,
     tTurboPad: 0,
+    tImpulsoDash: 0,
+    tRecargaImpulso: 0,
+    impulsoPrevio: false,
+    impulsoAereoUsado: false,
+    dirImpulsoX: 0,
+    dirImpulsoZ: 1,
     poderes: {
       turbo: 0,
       supersalto: 0,
@@ -312,6 +394,8 @@ export function crearEstadoJugador(colisiones, opts = {}) {
     comboMonedas: 0,
     tCombo: 0,
     monedasRecogidas: 0,
+    estrellasAldeaPorId: {},
+    aldeasCompletadas: 0,
     metaAlcanzada: false,
     reapariciones: 0
   };
@@ -454,6 +538,8 @@ export function reaparecerJugador(estado, colisiones = null) {
   estado.dobleSaltoDisp = false;
   estado.enTobogan = false;
   estado.tTurboPad = 0;
+  estado.tImpulsoDash = 0;
+  estado.impulsoAereoUsado = false;
   estado.tInvulnGolpe = 0.5;
   estado.tCoyote = PARAMETROS_FISICA.coyoteTime;
   estado.tBufferSalto = 0;
@@ -499,6 +585,8 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
   }
   estado.tInvulnGolpe = Math.max(0, (estado.tInvulnGolpe || 0) - clampedDt);
   estado.tTurboPad = Math.max(0, (estado.tTurboPad || 0) - clampedDt);
+  estado.tImpulsoDash = Math.max(0, (estado.tImpulsoDash || 0) - clampedDt);
+  estado.tRecargaImpulso = Math.max(0, (estado.tRecargaImpulso || 0) - clampedDt);
   if (estado.tCombo > 0) {
     estado.tCombo = Math.max(0, estado.tCombo - clampedDt);
     if (estado.tCombo === 0) estado.comboMonedas = 0;
@@ -513,6 +601,25 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
   const dirX = magEntrada > 0.01 ? (entrada.moverX || 0) / Math.max(1, magEntrada) : 0;
   const dirZ = magEntrada > 0.01 ? (entrada.moverZ || 0) / Math.max(1, magEntrada) : 0;
   const intensidad = Math.min(1, magEntrada);
+
+  // Impulso / Dash (1 aéreo máximo hasta volver a pisar suelo)
+  const pulsoImpulso = !!entrada.impulso && !estado.impulsoPrevio;
+  estado.impulsoPrevio = !!entrada.impulso;
+  if (pulsoImpulso && estado.tRecargaImpulso <= 0 && !estado.metaAlcanzada && !estado.tiempoAgotado
+    && (estado.enSuelo || !estado.impulsoAereoUsado)) {
+    const dxDash = magEntrada > 0.1 ? dirX : Math.sin(estado.yaw);
+    const dzDash = magEntrada > 0.1 ? dirZ : Math.cos(estado.yaw);
+    const nDash = Math.hypot(dxDash, dzDash) || 1;
+    estado.dirImpulsoX = dxDash / nDash;
+    estado.dirImpulsoZ = dzDash / nDash;
+    estado.tImpulsoDash = 0.22;
+    estado.tRecargaImpulso = 1.2;
+    if (!estado.enSuelo) {
+      estado.impulsoAereoUsado = true;
+      estado.vy = Math.max(estado.vy, 2.5);
+    }
+    eventos.push('impulso_dash');
+  }
 
   const P = PARAMETROS_FISICA;
   const pasos = Math.max(1, Math.ceil(clampedDt / (1 / 120)));
@@ -588,13 +695,19 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
       const velTob = 14.2 * (estado.poderes?.turbo > 0 ? 1.15 : 1);
       objetivoVx = tob.tx * velTob + dirX * 4.5 * intensidad;
       objetivoVz = tob.tz * velTob + dirZ * 4.5 * intensidad;
+    } else if (estado.tImpulsoDash > 0) {
+      const velDash = 13.8;
+      objetivoVx = estado.dirImpulsoX * velDash;
+      objetivoVz = estado.dirImpulsoZ * velDash;
     }
 
-    const acel = tob
-      ? 26
-      : (estado.enSuelo
-        ? (intensidad > 0.05 ? P.acelSuelo * Math.max(1, multTurbo * 0.9) : (estado.tTurboPad > 0 ? 14 : P.frenoSuelo))
-        : (intensidad > 0.05 ? P.acelAire : P.frenoAire));
+    const acel = estado.tImpulsoDash > 0
+      ? 85
+      : tob
+        ? 26
+        : (estado.enSuelo
+          ? (intensidad > 0.05 ? P.acelSuelo * Math.max(1, multTurbo * 0.9) : (estado.tTurboPad > 0 ? 14 : P.frenoSuelo))
+          : (intensidad > 0.05 ? P.acelAire : P.frenoAire));
 
     const dvx = objetivoVx - estado.vx;
     const dvz = objetivoVz - estado.vz;
@@ -627,6 +740,7 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
     if (estado.enSuelo) {
       estado.tCoyote = P.coyoteTime;
       estado.dobleSaltoDisp = (estado.poderes?.supersalto || 0) > 0;
+      estado.impulsoAereoUsado = false;
     } else {
       estado.tCoyote = Math.max(0, estado.tCoyote - hDt);
     }
@@ -882,7 +996,27 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
       }
     }
 
-    // 7c. Aros de tiempo extra (solo en Contrarreloj)
+    // 7c. Estrellas de la Aldea (3 por plaza -> escudo + turbo + +6 s en Contrarreloj)
+    for (const est of colisiones.estrellasAldea || []) {
+      if (est.recogida) continue;
+      const d = Math.hypot(estado.x - est.x, (estado.y + 0.85) - est.y, estado.z - est.z);
+      if (d <= 1.55) {
+        est.recogida = true;
+        const idA = est.aldeaId || 1;
+        const cuenta = (estado.estrellasAldeaPorId[idA] || 0) + 1;
+        estado.estrellasAldeaPorId[idA] = cuenta;
+        const completada = cuenta === 3;
+        if (completada) {
+          estado.aldeasCompletadas = (estado.aldeasCompletadas || 0) + 1;
+          estado.poderes.escudo = true;
+          estado.poderes.turbo = Math.max(estado.poderes.turbo, 8);
+          if (estado.modoContrarreloj) estado.tiempoRestante += 6;
+        }
+        eventos.push({ tipo: 'estrella_aldea', id: est.id, aldeaId: idA, cuenta, total: 3, completada });
+      }
+    }
+
+    // 7d. Aros de tiempo extra (solo en Contrarreloj)
     if (estado.modoContrarreloj) {
       for (const aro of colisiones.arosTiempo || []) {
         if (aro.usado) continue;
@@ -1015,4 +1149,25 @@ export function alturaSombraBajoJugador(estado, esc, colisiones, Escenario) {
     }
   }
   return hMax;
+}
+
+/**
+ * Calcula el porcentaje aproximado [0..1] de avance del jugador sobre el eje hasta la meta.
+ */
+export function calcularProgresoRuta(estado, colisiones) {
+  const eje = colisiones && colisiones.eje;
+  if (!eje || eje.length < 2) return 0;
+  const ultTramo = colisiones.tramos && colisiones.tramos[colisiones.tramos.length - 1];
+  const sMeta = Math.max(1, ultTramo ? (ultTramo.s0 + (ultTramo.s1 - ultTramo.s0) * 0.6) : eje[eje.length - 1].s);
+  let mejorD2 = Infinity;
+  let mejorS = 0;
+  for (const q of eje) {
+    const d2 = (q.x - estado.x) ** 2 + (q.z - estado.z) ** 2;
+    if (d2 < mejorD2) {
+      mejorD2 = d2;
+      mejorS = q.s;
+    }
+  }
+  if (estado.metaAlcanzada) return 1;
+  return Math.max(0, Math.min(1, mejorS / sMeta));
 }
