@@ -161,6 +161,7 @@ test('Las 20 fases oficiales (5 mundos) son jugables, variadas y tienen entorno 
   const todas = todasLasFases();
   assert.equal(todas.length, 20);
   const tiposUsados = new Set();
+  const modosAldeaUsados = new Set();
   const firmas = new Set();
 
   for (const { mundo, fase } of todas) {
@@ -173,10 +174,16 @@ test('Las 20 fases oficiales (5 mundos) son jugables, variadas y tienen entorno 
     assert.ok((fase.tiempoContra || 0) > 0, `Fase ${fase.id}: debe definir tiempoContra`);
 
     if (esc.juego.tramos.some(t => t.tipo === 'aldea')) {
-      for (const reqTipo of ['casita', 'pieza_pueblo', 'puesto_mercado', 'estrella_aldea']) {
+      for (const reqTipo of ['casita', 'pieza_pueblo', 'puesto_mercado', 'estrella_aldea', 'puerta_ciudad', 'torre_campanario', 'guirnalda_calle']) {
         assert.ok(esc.elementos.some(e => e.tipo === reqTipo), `Fase ${fase.id} con aldea: falta elemento '${reqTipo}'`);
       }
+      assert.ok(esc.elementos.filter(e => e.tipo === 'casita').length >= 10, `Fase ${fase.id}: el pueblo debe tener tejido urbano de >= 10 casas`);
+      assert.ok(esc.elementos.some(e => e.tipo === 'plataforma' && e.props.estilo === 'toldo_rebote'), `Fase ${fase.id}: falta toldo elástico de mercado`);
+      assert.ok(esc.elementos.some(e => e.tipo === 'plataforma' && e.props.estilo === 'pasarela_tejado'), `Fase ${fase.id}: falta pasarela entre tejados`);
       assert.ok((esc.juego.estrellasAldea?.length || 0) >= 3, `Fase ${fase.id}: deben existir >= 3 estrellas de aldea`);
+      for (const trA of esc.juego.tramos.filter(t => t.tipo === 'aldea')) {
+        if (trA.modoAldea) modosAldeaUsados.add(trA.modoAldea);
+      }
     }
 
     for (const tr of esc.juego.tramos) tiposUsados.add(tr.tipo);
@@ -209,6 +216,7 @@ test('Las 20 fases oficiales (5 mundos) son jugables, variadas y tienen entorno 
     assert.ok(tiposUsados.has(requerido), `Falta el tipo de tramo '${requerido}' en el catálogo`);
   }
   assert.ok(tiposUsados.size >= 12, `Se esperaban al menos 12 tipos de tramo distintos, obtenidos: ${[...tiposUsados].join(', ')}`);
+  assert.equal(modosAldeaUsados.size, 3, `Deben usarse los 3 diseños urbanos de pueblo ('canal', 'alcazaba', 'muralla_tejados'), obtenidos: ${[...modosAldeaUsados].join(', ')}`);
   assert.ok(firmas.size >= 15, `Se esperaban secuencias distintas por fase, únicas=${firmas.size}`);
 });
 
@@ -740,14 +748,54 @@ test('Simulación física real supera todos los obstáculos en 10 fases (2 por m
       }
 
       if (tr.tipo === 'aldea') {
-        const est = crearEstadoJugador(col);
         const p0 = aMundo(eje, tr.s0 - 1.5, 0);
-        const p1 = aMundo(eje, tr.s1 + 1.5, 0);
-        est.x = p0.x; est.z = p0.z; est.y = Escenario.alturaEn(esc, p0.x, p0.z); est.ultimoSueloY = est.y;
-        const r = simularTramoHacia(est, esc, col, { x: p1.x, z: p1.z, yMin: tr.h1 - 0.5 }, {
-          saltarEnBorde: false, tolerancia: 1.8, exigirSuelo: true, maxPasos: 420
+        const pSalida = aMundo(eje, tr.s1 + 1.5, 0);
+
+        // 1) Comprobar que NO basta con caminar recto por el suelo sin saltar (el pueblo exige interacción real)
+        const estRecto = crearEstadoJugador(col);
+        estRecto.x = p0.x; estRecto.z = p0.z; estRecto.y = Escenario.alturaEn(esc, p0.x, p0.z); estRecto.ultimoSueloY = estRecto.y;
+        const rRecto = simularTramoHacia(estRecto, esc, col, { x: pSalida.x, z: pSalida.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: false, tolerancia: 1.8, exigirSuelo: true, maxPasos: 460
         });
-        assert.ok(r.ok, `Fase ${fase.id}: falló aldea: ${r.motivo}`);
+        assert.equal(rRecto.ok, false, `Fase ${fase.id} (${tr.modoAldea}): el pueblo no debe cruzarse andando recto sin interactuar`);
+
+        // 2) Simular el recorrido urbano real (puerta amurallada -> puentes/escalinatas/balcones/pasarelas -> plaza alta -> salida)
+        const est = crearEstadoJugador(col);
+        est.x = p0.x; est.z = p0.z; est.y = Escenario.alturaEn(esc, p0.x, p0.z); est.ultimoSueloY = est.y;
+        const pEntrada = aMundo(eje, tr.s0 + 12.5, 0);
+        const rEnt = simularTramoHacia(est, esc, col, { x: pEntrada.x, z: pEntrada.z, yMin: tr.h0 - 0.4 }, {
+          saltarEnBorde: false, tolerancia: 1.5, exigirSuelo: true, maxPasos: 180
+        });
+        assert.ok(rEnt.ok, `Fase ${fase.id}: falló entrada bajo puerta_ciudad: ${rEnt.motivo}`);
+
+        const wps = tr.rutaPrincipal || [];
+        for (let idxW = 0; idxW < wps.length; idxW++) {
+          const wp = wps[idxW];
+          if (tr.modoAldea === 'alcazaba' && idxW === 2) {
+            const ladoA = tr.ladoAldea || 1;
+            const pRodeo = aMundo(eje, tr.s0 + 30.8, -4.2 * ladoA);
+            const rRod = simularTramoHacia(est, esc, col, { x: pRodeo.x, z: pRodeo.z, yMin: tr.h0 + 1.8 }, {
+              saltarEnBorde: false, tolerancia: 1.5, exigirSuelo: true, maxPasos: 220
+            });
+            assert.ok(rRod.ok, `Fase ${fase.id}: falló patio central en alcazaba: ${rRod.motivo}`);
+          }
+          const dest = wp.movil
+            ? { pl: col.plataformas.find(p => p.id === wp.id) }
+            : Object.assign(aMundo(eje, wp.s, wp.lat), { yMin: wp.h - 0.35 });
+          const rWp = simularTramoHacia(est, esc, col, dest, {
+            saltarEnBorde: true,
+            saltarSiCerca: 3.6,
+            tolerancia: Math.min(wp.ancho || 3.8, wp.largoS || 3.8) * 0.42,
+            exigirSuelo: true,
+            maxPasos: 260
+          });
+          assert.ok(rWp.ok, `Fase ${fase.id} (${tr.modoAldea}): falló tramo urbano wp#${idxW}: ${rWp.motivo}`);
+        }
+
+        const rFin = simularTramoHacia(est, esc, col, { x: pSalida.x, z: pSalida.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: true, tolerancia: 1.8, exigirSuelo: true, maxPasos: 300
+        });
+        assert.ok(rFin.ok && est.reapariciones === 0, `Fase ${fase.id} (${tr.modoAldea}): falló salida del pueblo: ${rFin.motivo}`);
       }
 
       if (tr.tipo === 'tobogan') {

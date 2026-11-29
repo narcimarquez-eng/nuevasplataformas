@@ -104,11 +104,11 @@ export const TIPOS_FASE_ALEATORIA = [
     icono: '🏘',
     nombre: 'Ruta de Aldeas',
     nombreCorto: 'Aldeas',
-    etiqueta: 'Plazas y 3 estrellas',
-    descripcion: 'Pueblos variados en herradura o islas con fuentes, mercados y el reto de 3 estrellas.',
+    etiqueta: 'Canales, tejados y campanarios',
+    descripcion: 'Ciudades amuralladas con canales, terrazas escalonadas, toldos elásticos, pasarelas de tejados y campanarios.',
     recorridosPref: ['herradura', 'islas', 'zigzag', 'espiral'],
     intros: ['directo', 'pasarela', 'islas_inicio', 'trampolin'],
-    bloques: ['aldea', 'doble_puente', 'lago_salto', 'tobogan', 'zigzag_islas', 'slalom_molinos'],
+    bloques: ['aldea', 'doble_puente', 'aldea', 'lago_salto', 'tobogan', 'zigzag_islas', 'slalom_molinos'],
     finales: ['pasarela', 'trampolines', 'moviles']
   },
   {

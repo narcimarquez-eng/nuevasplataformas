@@ -172,12 +172,12 @@ async function main() {
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'dorada_salida_viva.png') });
     console.log('Captura: dorada_salida_viva.png');
 
-    // Captura 1: Aldea andaluza en Fase 1-1 con casas .glb, fuente, puesto de mercado y estrellas de aldea
-    await situarEnTramo(page, 'aldea', 6.5, 0.34);
-    await page.waitForTimeout(1600); // dar margen a que terminen de instanciarse los .glb de casas y piezas
+    // Captura 1: Villa del Canal en Fase 1-1 con puertas amuralladas, canal urbano, puentes, gabarra, toldos, pasarela de tejados y campanario
+    await situarEnTramo(page, 'aldea', 14.5, 0.18);
+    await page.waitForTimeout(1600);
     const infoAldea = await page.evaluate(() => {
       const j = window.__JUEGO__;
-      let casitas = 0, piezas = 0, puestos = 0, mallasEnCasas = 0, mallasEnPuestos = 0;
+      let casitas = 0, piezas = 0, puestos = 0, puertas = 0, campanarios = 0, toldos = 0, pasarelas = 0, mallasEnCasas = 0, mallasEnPuestos = 0;
       for (const el of j.esc.elementos) {
         const obj = j.escena3d.objetos.get(el.id);
         if (!obj) continue;
@@ -186,24 +186,31 @@ async function main() {
         if (el.tipo === 'casita') { casitas++; mallasEnCasas += mallas; }
         if (el.tipo === 'pieza_pueblo') piezas++;
         if (el.tipo === 'puesto_mercado') { puestos++; mallasEnPuestos += mallas; }
+        if (el.tipo === 'puerta_ciudad') puertas++;
+        if (el.tipo === 'torre_campanario') campanarios++;
+        if (el.tipo === 'plataforma' && el.props.estilo === 'toldo_rebote') toldos++;
+        if (el.tipo === 'plataforma' && el.props.estilo === 'pasarela_tejado') pasarelas++;
       }
+      j.camara.distBase = 8.4;
+      j.camara.distActual = 8.4;
+      j.camara.reiniciarA(j.estado);
+      j.camara.ajustarAngulo(0.22, 0.11);
       return {
-        casitas,
-        piezas,
-        puestos,
-        mallasEnCasas,
-        mallasEnPuestos,
+        casitas, piezas, puestos, puertas, campanarios, toldos, pasarelas,
+        mallasEnCasas, mallasEnPuestos,
         avanceTxt: document.getElementById('hud-avance-txt')?.textContent,
         numPoderes: document.querySelectorAll('#hud-poderes .pill-poder').length
       };
     });
-    console.log('Info Aldea 1-1:', infoAldea);
-    if (infoAldea.casitas < 6 || infoAldea.piezas < 5 || infoAldea.puestos < 1 || infoAldea.mallasEnCasas < 6
-      || infoAldea.mallasEnPuestos < 1 || infoAldea.numPoderes < 2 || !/^\d+%$/.test(infoAldea.avanceTxt || '')) {
-      throw new Error(`Faltan elementos reales en aldea 1-1: ${JSON.stringify(infoAldea)}`);
+    console.log('Info Villa Canal 1-1:', infoAldea);
+    if (infoAldea.casitas < 10 || infoAldea.puestos < 2 || infoAldea.puertas < 2 || infoAldea.campanarios < 1
+      || infoAldea.toldos < 2 || infoAldea.pasarelas < 1 || infoAldea.mallasEnCasas < 10
+      || infoAldea.mallasEnPuestos < 2 || !/^\d+%$/.test(infoAldea.avanceTxt || '')) {
+      throw new Error(`Faltan elementos urbanos integrados en 1-1: ${JSON.stringify(infoAldea)}`);
     }
-    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_aldea_andaluza.png') });
-    console.log('Captura: mejora_aldea_andaluza.png');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'pueblo_canal_puentes.png') });
+    console.log('Captura: pueblo_canal_puentes.png');
 
     // Captura 2: Lago del salto con embarcadero de madera, reflejos Fresnel y destello solar en el agua
     await situarEnTramo(page, 'lago_salto', -0.4, 0.3);
@@ -232,13 +239,40 @@ async function main() {
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'dorada_cumbre_aldeanos.png') });
     console.log('Captura: dorada_cumbre_aldeanos.png');
 
-    // Captura 3: Fase 2-3 (Otoño) en aldea con casas entramado GLB + cabañas artesanales de CasaMaderaLib
+    // Captura 3: Fase 2-3 (Otoño · Burgo de Tejados y Foso) subido en las galerías y pasarelas aéreas hacia el campanario
     await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('2-3', { contrarreloj: false }); });
     await page.waitForTimeout(1800);
-    await situarEnTramo(page, 'aldea', 6.5, 0.34);
-    await page.waitForTimeout(1200);
-    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_aldea_otono_madera.png') });
-    console.log('Captura: mejora_aldea_otono_madera.png');
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const trA = j.esc.juego.tramos.find(t => t.tipo === 'aldea');
+      const wp = trA && trA.rutaPrincipal && trA.rutaPrincipal[1];
+      if (wp) {
+        const plB = j.colisiones.plataformas.find(p => p.id === wp.id);
+        if (plB) {
+          j.estado.x = plB.x; j.estado.z = plB.z; j.estado.y = plB.yTop + 0.04;
+          j.estado.enSuelo = true; j.estado.enPlataforma = plB;
+          j.camara.distBase = 8.2; j.camara.distActual = 8.2;
+          j.camara.reiniciarA(j.estado);
+          j.camara.ajustarAngulo(-0.24, 0.10);
+        }
+      }
+    });
+    await page.waitForTimeout(1100);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'pueblo_tejados_campanario.png') });
+    console.log('Captura: pueblo_tejados_campanario.png');
+
+    // Captura 3B: Fase 3-1 (Desierto · Kasbah Escalonada de 3 Terrazas y Patios)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('3-1', { contrarreloj: false }); });
+    await page.waitForTimeout(1600);
+    await situarEnTramo(page, 'aldea', 11.5, -0.22);
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.camara.distBase = 8.6; j.camara.distActual = 8.6;
+      j.camara.ajustarAngulo(-0.18, 0.09);
+    });
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'pueblo_alcazaba_terrazas.png') });
+    console.log('Captura: pueblo_alcazaba_terrazas.png');
 
     // Captura 4: Fase 1-2 en modo Contrarreloj frente a molinos empedrados + arcos detallados
     await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-2', { contrarreloj: true }); });

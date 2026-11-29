@@ -271,6 +271,15 @@
   registrarTipo({ id: 'aldeano_npc', nombre: 'Aldeano animado', icono: '🧑', grupo: 'rpg',
     props: { variante: 0, gesto: 'reposo', alto: 1.72, archivo: '' },
     campos: [NUM('variante', 'Variante', 0, 10, 1), { k: 'gesto', n: 'Gesto', t: 'texto' }, NUM('alto', 'Altura', 1, 2.5, 0.05)] });
+  registrarTipo({ id: 'puerta_ciudad', nombre: 'Puerta amurallada de ciudad', icono: '🏰', grupo: 'rpg',
+    props: { vano: 13.6, alto: 5.6 },
+    campos: [NUM('vano', 'Vano del arco', 8, 24, 0.2), NUM('alto', 'Altura del adarve', 4, 10, 0.2)] });
+  registrarTipo({ id: 'torre_campanario', nombre: 'Torre del campanario', icono: '🔔', grupo: 'rpg',
+    props: { ancho: 3.8, alto: 6.4 },
+    campos: [NUM('ancho', 'Ancho base', 2.5, 7, 0.2), NUM('alto', 'Altura terraza', 4, 12, 0.2)] });
+  registrarTipo({ id: 'guirnalda_calle', nombre: 'Guirnalda de calle', icono: '🎏', grupo: 'rpg',
+    props: { ancho: 15, alto: 5.4 },
+    campos: [NUM('ancho', 'Ancho', 6, 30, 0.5), NUM('alto', 'Altura', 3, 10, 0.2)] });
   registrarTipo({ id: 'luz', nombre: 'Luz', icono: '💡', grupo: 'juego', props: { color: '#ffd38a', intensidad: 40, alcance: 30 },
     campos: [COLOR('color'), NUM('intensidad', 'Intensidad', 0, 2000, 1), NUM('alcance', 'Alcance (m)', 1, 300, 1)] });
   registrarTipo({ id: 'cartel', nombre: 'Cartel', icono: '🪧', grupo: 'juego', props: { texto: 'Cartel', color: '#8b5a2b' }, campos: [{ k: 'texto', n: 'Texto', t: 'texto' }, COLOR('color')] });
@@ -2172,16 +2181,36 @@
       const patronMonedas = varB ? rng.int(0, 2) : 0;
       T.push({ tipo: 'tobogan', largo, baja, sube: -baja, patronMonedas });
     };
-    // Aldea integrada en la ruta con casas de Mundos-, plaza y reto de balcones
-    const aldea = () => {
-      if (!varB) {
-        T.push({ tipo: 'aldea', largo: 48, sube: 0 });
-        return;
+    // Pueblo integrado en la ruta con 3 urbanismos jugables distintos:
+    // 'canal' (puentes + gabarra + pasarela de tejados), 'alcazaba' (3 terrazas escalonadas + patios) y 'muralla_tejados' (foso + galerías y balcones)
+    let cuentaAldeasTramo = 0;
+    let ultimoModoAldea = '';
+    const MODOS_ALDEA = ['canal', 'alcazaba', 'muralla_tejados'];
+    const MAPA_SEMILLA_ALDEA = {
+      4242: 'canal',
+      1414: 'alcazaba',
+      2222: 'muralla_tejados',
+      404: 'alcazaba',
+      707: 'canal',
+      5555: 'muralla_tejados'
+    };
+    const aldea = (modoForzado) => {
+      cuentaAldeasTramo++;
+      let modoAldea = modoForzado || opts.modoAldea || '';
+      if (!modoAldea) {
+        if (!varB) {
+          modoAldea = MAPA_SEMILLA_ALDEA[opts.semilla] || MODOS_ALDEA[Math.abs((opts.semilla || 0) + cuentaAldeasTramo) % MODOS_ALDEA.length];
+        } else {
+          const dispM = ultimoModoAldea ? MODOS_ALDEA.filter(m => m !== ultimoModoAldea) : MODOS_ALDEA;
+          modoAldea = rng.pick(dispM);
+        }
       }
-      const nPares = rng.next() < 0.45 ? 2 : 3;
-      const ladoAldea = rng.next() < 0.5 ? -1 : 1;
-      const offsetPuesto = rng.int(0, 3);
-      T.push({ tipo: 'aldea', largo: nPares === 2 ? 36 : 48, nPares, ladoAldea, offsetPuesto, sube: 0 });
+      ultimoModoAldea = modoAldea;
+      const ladoAldea = varB ? (rng.next() < 0.5 ? -1 : 1) : (((opts.semilla || 1) + cuentaAldeasTramo) % 2 === 0 ? 1 : -1);
+      const offsetPuesto = varB ? rng.int(0, 3) : ((opts.semilla || 0) % 4);
+      const largo = modoAldea === 'alcazaba' ? 64 : 62;
+      const sube = modoAldea === 'canal' ? 1.6 : (modoAldea === 'alcazaba' ? 4.4 : 0);
+      T.push({ tipo: 'aldea', modoAldea, largo, nPares: 3, ladoAldea, offsetPuesto, sube });
     };
     // Lago abierto con muelles, balsas flotantes y trampolín central
     const lagoSalto = (n = 5) => {
@@ -2449,7 +2478,7 @@
     for (const tr of tramos) {
       if (tr.tipo === 'rampa' || tr.tipo === 'abismo' || tr.tipo === 'pilares' || tr.tipo === 'rio'
         || tr.tipo === 'pasarela' || tr.tipo === 'moviles' || tr.tipo === 'fragiles'
-        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan') {
+        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan' || tr.tipo === 'aldea') {
         Hrel += (tr.sube || 0);
       } else if (tr.tipo === 'escalones') Hrel += tr.n * tr.alto;
       else if (tr.tipo === 'descenso') Hrel -= tr.n * tr.alto;
@@ -2466,7 +2495,7 @@
       tr.h0 = H;
       if (tr.tipo === 'rampa' || tr.tipo === 'abismo' || tr.tipo === 'pilares' || tr.tipo === 'rio'
         || tr.tipo === 'pasarela' || tr.tipo === 'moviles' || tr.tipo === 'fragiles'
-        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan') {
+        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan' || tr.tipo === 'aldea') {
         H += (tr.sube || 0);
       } else if (tr.tipo === 'escalones') H += tr.n * tr.alto;
       else if (tr.tipo === 'descenso') H -= tr.n * tr.alto;
@@ -2486,7 +2515,31 @@
           const borde = Math.max(0, Math.abs(lat) - 3.7);
           return { h: hBaseT + Math.min(3.0, borde * 0.75), ancho: Math.max(ANCHO, 8.5), tobogan: true };
         }
-        case 'aldea': return { h: tr.h0, ancho: Math.max(ANCHO + 9.5, 19.0), aldea: true };
+        case 'aldea': {
+          const anchoUrb = Math.max(ANCHO + 15.5, 24.5);
+          const modoA = tr.modoAldea || 'canal';
+          if (modoA === 'canal') {
+            if (u >= 22.5 && u <= 38.5) {
+              if (Math.abs(lat) >= 16.2) return { h: tr.h0 + 4.8, pared: true, ancho: anchoUrb };
+              return { h: tr.h0 - 4.4, charca: true, ancho: 16.2 };
+            }
+            const hPlaza = u > 38.5 ? tr.h1 : tr.h0;
+            const extraBarrio = Math.abs(lat) > 15.0 ? 0.9 : 0;
+            return { h: hPlaza + extraBarrio, ancho: anchoUrb, aldea: true };
+          }
+          if (modoA === 'alcazaba') {
+            const hT = u < 20.8 ? tr.h0 : (u < 41.8 ? tr.h0 + 2.2 : tr.h1);
+            const extraBarrio = Math.abs(lat) > 15.2 ? 0.85 : 0;
+            return { h: hT + extraBarrio, ancho: anchoUrb, aldea: true };
+          }
+          // 'muralla_tejados': foso urbano central que obliga a subir por balcones, azoteas y puentes de tejado
+          if (u >= 24.5 && u <= 37.5) {
+            if (Math.abs(lat) >= 16.2) return { h: tr.h0 + 4.8, pared: true, ancho: anchoUrb };
+            return { h: tr.h0 - 4.2, charca: true, ancho: 16.2 };
+          }
+          const extraB = Math.abs(lat) > 15.0 ? 0.85 : 0;
+          return { h: tr.h0 + extraB, ancho: anchoUrb, aldea: true };
+        }
         case 'molinos': return { h: tr.h0, ancho: Math.max(ANCHO, 9.8), molinos: true };
         case 'lago_salto': {
           if (u < 2.2) return { h: tr.h0 };
@@ -2506,7 +2559,7 @@
           }
           return { h: hAct };
         }
-        case 'muro': return { h: u < tr.largo - 2 + Nv.ruido(lat / 6, tr.s0) * 0.8 ? tr.h0 : tr.h1 };
+        case 'muro': return { h: u < tr.largo - 1.5 + Nv.ruido(lat / 6, tr.s0) * 0.35 ? tr.h0 : tr.h1 };
         case 'lago': {
           if (u < p * 0.8 || u > tr.largo - p * 0.8) return { h: u < tr.largo / 2 ? tr.h0 : tr.h1 };
           const dl = Math.abs(lat);
@@ -2572,7 +2625,7 @@
       t.alturas[k] = lerp(pf.h, mz, w);
       if (dl < 1.4 && !pf.ancho && !pf.charca) sendero.add(k);
       if (pf.charca) t.materiales[k] = 9;
-      if (pf.aldea && dl < 6.5) t.materiales[k] = 13;
+      if (pf.aldea && dl < 12.5) t.materiales[k] = 13;
       if (pf.molinos && dl < 4.8) t.materiales[k] = 13;
       if (pf.tobogan && dl < 3.6) t.materiales[k] = t.bioma === 'volcanico' ? 19 : (t.bioma === 'nevado' ? 6 : 9);
     }
@@ -2675,119 +2728,288 @@
       if (tr.tipo === 'aldea') {
         aldeaIdx++;
         const idAldea = aldeaIdx;
-        const nPares = tr.nPares || 3;
+        const modoA = tr.modoAldea || 'canal';
         const ladoA = tr.ladoAldea || 1;
-        const escS = tr.largo / 48;
         const offPuesto = tr.offsetPuesto || 0;
         const listaArbAldea = estiloBioma.especies.filter(e => e !== 'mixto');
         const modelosAndaluz = ['casa_andaluza_5v', 'casa_rustica', 'casa_dos_plantas', 'casa_andaluza_5v_b'];
         const varsMadera = ['taller', 'cabana', 'piedra'];
-        for (let k = 0; k < nPares; k++) {
-          const sCasa = nPares === 2 ? (tr.s0 + 10.5 + k * 15.0) : (tr.s0 + 9.5 + k * 13.5);
-          for (const sg of [-1, 1]) {
-            const latC = sg * 11.6;
-            const qc = aMundo(sCasa, latC);
-            let propsCasa;
-            if (t.bioma === 'templado' || t.bioma === 'desierto') {
-              const mod = modelosAndaluz[(k * 2 + (sg > 0 ? 1 : 0) + offPuesto) % modelosAndaluz.length];
-              propsCasa = {
-                modoCasa: t.bioma === 'desierto' ? 'glb_desierto' : 'glb',
-                modeloGlb: mod,
-                ancho: 7.6,
-                fondo: 6.6,
-                alto: mod === 'casa_dos_plantas' ? 6.4 : 4.6,
-                escalaCasa: mod === 'casa_dos_plantas' ? 0.72 : 0.92,
-                semilla: rng.int(1, 9999)
-              };
-            } else if (t.bioma === 'otono') {
-              const usarGlb = (k + (sg > 0 ? 1 : 0) + offPuesto) % 2 === 0;
-              propsCasa = usarGlb
-                ? { modoCasa: 'glb', modeloGlb: 'casa_entramado', ancho: 7.2, fondo: 6.6, alto: 6.8, escalaCasa: 0.95, semilla: rng.int(1, 9999) }
-                : { modoCasa: 'madera', variante: varsMadera[(k + (sg > 0 ? 1 : 0)) % varsMadera.length], ancho: 7.4, fondo: 6.0, alto: 4.8, escalaCasa: 1, semilla: rng.int(1, 9999) };
-            } else if (t.bioma === 'nevado') {
-              const usarGlb = (k + (sg > 0 ? 1 : 0) + offPuesto) % 2 === 0;
-              propsCasa = usarGlb
-                ? { modoCasa: 'glb', modeloGlb: 'cabana', ancho: 7.8, fondo: 6.8, alto: 5.2, escalaCasa: 0.92, semilla: rng.int(1, 9999) }
-                : { modoCasa: 'madera_nieve', variante: k % 2 ? 'piedra' : 'cabana', ancho: 7.4, fondo: 6.0, alto: 4.8, escalaCasa: 1, semilla: rng.int(1, 9999) };
-            } else {
-              const esRuina = k === nPares - 1 && sg === ladoA;
-              propsCasa = {
-                modoCasa: 'madera_oscura',
-                variante: esRuina ? 'ruina_muros' : (k % 2 ? 'piedra' : 'taller'),
-                ancho: 7.4,
-                fondo: 6.0,
-                alto: esRuina ? 2.6 : 4.8,
-                escalaCasa: 1,
-                semilla: rng.int(1, 9999)
-              };
-            }
-            const cas = crearElemento(esc, 'casita', Math.round(qc.x * 10) / 10, Math.round(qc.z * 10) / 10, propsCasa);
-            // +Z local de las casas mira a su fachada: desde +lat mira al centro con +90° y desde -lat con -90°
-            cas.rotY = rotEn(sCasa) + (sg > 0 ? 90 : -90);
-            ponerY(cas, tr.h0 - 0.05);
-          }
-        }
-        if (listaArbAldea.length) {
-          for (const [sA, latA] of [[tr.s0 + 16.5 * escS, 8.2 * ladoA], [tr.s0 + 36.5 * escS, -8.4 * ladoA]]) {
-            const qa = aMundo(sA, latA);
-            const arb = crearElemento(esc, 'arbol', Math.round(qa.x * 10) / 10, Math.round(qa.z * 10) / 10, {
-              especie: rng.pick(listaArbAldea), alto: 9.5
-            });
-            ponerY(arb, tr.h0 - 0.1);
-          }
-        }
-        // Piezas de mobiliario real de Mundos- y puesto de mercado sin invadir el carril central (|lat| < 3.6)
-        const ponerPieza = (pieza, sP, latP, rotExtra = 0, escala = 1) => {
-          const qp = aMundo(sP, latP);
-          const el = ponerY(crearElemento(esc, 'pieza_pueblo', Math.round(qp.x * 10) / 10, Math.round(qp.z * 10) / 10, { pieza, escala }), tr.h0 - 0.04);
-          el.rotY = rotEn(sP) + rotExtra;
+
+        const ponerExacto = (el, hBaseAbs) => { el.y = hBaseAbs - alturaEn(esc, el.x, el.z); return el; };
+        const cotaPlazaEn = (uLocal) => {
+          if (modoA === 'canal') return uLocal > 38.5 ? tr.h1 : tr.h0;
+          if (modoA === 'alcazaba') return uLocal < 20.8 ? tr.h0 : (uLocal < 41.8 ? tr.h0 + 2.2 : tr.h1);
+          return tr.h0;
+        };
+        const platUrbana = (uLocal, latP, hTopAbs, anchoP, fondoP, grosorP, propsExtra, rutaTag) => {
+          const sAbs = tr.s0 + uLocal;
+          const q = aMundo(sAbs, latP);
+          const el = ponerExacto(crearElemento(esc, 'plataforma', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10,
+            Object.assign({ ancho: anchoP, fondo: fondoP, grosor: grosorP, color: '#8c7a6b', borde: '#7bc96f', textura: '' }, propsExtra || {})),
+            hTopAbs - grosorP);
+          el.rotY = rotEn(sAbs);
+          const reg = {
+            el, h: hTopAbs, tam: anchoP, ancho: anchoP, largoS: fondoP,
+            s: sAbs, lat: latP, rebote: (propsExtra && propsExtra.rebote) || (propsExtra && propsExtra.estilo === 'toldo_rebote' ? 15.2 : 0),
+            movil: (propsExtra && propsExtra.movil) || undefined, ruta: rutaTag || 'principal', tramo: tr
+          };
+          plataformas.push(reg);
+          return reg;
+        };
+        const ponerPieza = (pieza, uLocal, latP, hBaseAbs, rotExtra = 0, escala = 1, alinearRuta = false) => {
+          const sAbs = tr.s0 + uLocal;
+          const qp = aMundo(sAbs, latP);
+          const el = ponerExacto(crearElemento(esc, 'pieza_pueblo', Math.round(qp.x * 10) / 10, Math.round(qp.z * 10) / 10,
+            { pieza, escala, alinearRuta }), hBaseAbs - 0.04);
+          el.rotY = rotEn(sAbs) + rotExtra;
           return el;
         };
-        const sFuente = tr.s0 + 24 * escS;
-        ponerPieza('fuente', sFuente, 4.6 * ladoA, 0, 1.0);
-        const puestos = ['puesto_frutas', 'puesto_libros', 'puesto_armas', 'puesto_pescado'];
-        const sPuesto = tr.s0 + 14.5 * escS;
-        const qpM = aMundo(sPuesto, -5.4 * ladoA);
-        const puestoEl = ponerY(crearElemento(esc, 'puesto_mercado', Math.round(qpM.x * 10) / 10, Math.round(qpM.z * 10) / 10, {
-          puesto: puestos[(idAldea + offPuesto) % puestos.length], escala: 1.0
-        }), tr.h0 - 0.04);
-        puestoEl.rotY = rotEn(sPuesto) + (ladoA > 0 ? -90 : 90);
-
-        ponerPieza('farol', tr.s0 + 5.5, 6.6, 90, 1.0);
-        ponerPieza('farol', tr.s0 + 5.5, -6.6, -90, 1.0);
-        ponerPieza('farol', tr.s1 - 6.5, 6.6, 90, 1.0);
-        ponerPieza('farol', tr.s1 - 6.5, -6.6, -90, 1.0);
-        ponerPieza('banco', tr.s0 + 18 * escS, 6.2 * ladoA, ladoA > 0 ? 90 : -90, 1.0);
-        ponerPieza('banco', tr.s0 + 31 * escS, -6.2 * ladoA, ladoA > 0 ? -90 : 90, 1.0);
-        ponerPieza('jardinera', tr.s0 + 30 * escS, 5.8 * ladoA, 0, 1.0);
-        ponerPieza('jardinera_arbol', tr.s0 + 34 * escS, -6.0 * ladoA, 0, 0.95);
-        ponerPieza('barril', tr.s0 + 17.2 * escS, -5.6 * ladoA, 20, 1.0);
-
-        // Recorrido opcional sobre tarimas laterales con trampolín en plaza + 3 Estrellas de la Aldea
-        const sTrmp = tr.s0 + 9.2 * escS;
-        const sTar1 = tr.s0 + 16.4 * escS;
-        const sTar2 = tr.s0 + 22.8 * escS;
-        const trmp = plataforma(sTrmp, -5.4 * ladoA, tr.h0 + 0.45, 2.8, { estilo: 'trampolin', rebote: 14.2, grosor: 0.45, textura: '' });
-        plataformas.push({ el: trmp, h: tr.h0 + 0.45, tam: 2.8, ancho: 2.8, largoS: 2.8, s: sTrmp, lat: -5.4 * ladoA, rebote: 14.2, tramo: tr });
-        const tarima1 = plataforma(sTar1, -5.6 * ladoA, tr.h0 + 2.95, 3.8, { estilo: 'madera', ancho: 3.8, fondo: 4.2, grosor: 0.55, textura: '' });
-        plataformas.push({ el: tarima1, h: tr.h0 + 2.95, tam: 3.8, ancho: 3.8, largoS: 4.2, s: sTar1, lat: -5.6 * ladoA, tramo: tr });
-        const tarima2 = plataforma(sTar2, -5.6 * ladoA, tr.h0 + 4.35, 4.2, { estilo: 'madera', ancho: 4.2, fondo: 5.0, grosor: 0.65, textura: '' });
-        plataformas.push({ el: tarima2, h: tr.h0 + 4.35, tam: 4.2, ancho: 4.2, largoS: 5.0, s: sTar2, lat: -5.6 * ladoA, tramo: tr });
-
-        const estrella = (sE, latE, hAbs, orden) => {
-          const qe = aMundo(sE, latE);
-          return ponerY(crearElemento(esc, 'estrella_aldea', qe.x, qe.z, { aldeaId: idAldea, orden }), hAbs);
+        const crearPropsCasa = (idxVar, esRuina = false, azarRef = rng) => {
+          if (t.bioma === 'templado' || t.bioma === 'desierto') {
+            const mod = modelosAndaluz[(idxVar + offPuesto) % modelosAndaluz.length];
+            return {
+              modoCasa: t.bioma === 'desierto' ? 'glb_desierto' : 'glb',
+              modeloGlb: mod,
+              ancho: 7.4,
+              fondo: 6.4,
+              alto: mod === 'casa_dos_plantas' ? 6.2 : 4.5,
+              escalaCasa: mod === 'casa_dos_plantas' ? 0.70 : 0.90,
+              semilla: azarRef.int(1, 9999)
+            };
+          }
+          if (t.bioma === 'otono') {
+            return (idxVar + offPuesto) % 2 === 0
+              ? { modoCasa: 'glb', modeloGlb: 'casa_entramado', ancho: 7.2, fondo: 6.4, alto: 6.5, escalaCasa: 0.92, semilla: azarRef.int(1, 9999) }
+              : { modoCasa: 'madera', variante: varsMadera[idxVar % varsMadera.length], ancho: 7.2, fondo: 5.8, alto: 4.7, escalaCasa: 1, semilla: azarRef.int(1, 9999) };
+          }
+          if (t.bioma === 'nevado') {
+            return (idxVar + offPuesto) % 2 === 0
+              ? { modoCasa: 'glb', modeloGlb: 'cabana', ancho: 7.6, fondo: 6.6, alto: 5.1, escalaCasa: 0.90, semilla: azarRef.int(1, 9999) }
+              : { modoCasa: 'madera_nieve', variante: idxVar % 2 ? 'piedra' : 'cabana', ancho: 7.2, fondo: 5.8, alto: 4.7, escalaCasa: 1, semilla: azarRef.int(1, 9999) };
+          }
+          return {
+            modoCasa: 'madera_oscura',
+            variante: esRuina ? 'ruina_muros' : (idxVar % 2 ? 'piedra' : 'taller'),
+            ancho: 7.2,
+            fondo: 5.8,
+            alto: esRuina ? 2.6 : 4.7,
+            escalaCasa: 1,
+            semilla: azarRef.int(1, 9999)
+          };
         };
-        estrella(sFuente, 4.6 * ladoA, tr.h0 + 2.1, 1);
-        estrella(sTar1, -5.6 * ladoA, tr.h0 + 3.4, 2);
-        estrella(sTar2, -5.6 * ladoA, tr.h0 + 4.9, 3);
 
-        moneda(sTar2 - 1.6, -5.6 * ladoA, tr.h0 + 4.4);
-        moneda(sTar2 + 1.6, -5.6 * ladoA, tr.h0 + 4.4);
-        potenciador(sTar2, -5.6 * ladoA, tr.h0 + 4.4, poderesCiclo[idxPoder++ % poderesCiclo.length], 10);
+        // 1. Puertas amuralladas de entrada y salida + guirnaldas festivas entre fachadas
+        for (const [uG, hG] of [[3.2, tr.h0], [tr.largo - 3.2, tr.h1]]) {
+          const qG = en(tr.s0 + uG);
+          const pG = ponerExacto(crearElemento(esc, 'puerta_ciudad', Math.round(qG.x * 10) / 10, Math.round(qG.z * 10) / 10,
+            { vano: 13.8, alto: 5.6 }), hG - 0.05);
+          pG.rotY = rotEn(tr.s0 + uG);
+        }
+        for (const uGuir of [12.5, tr.largo - 13.5]) {
+          const qB = en(tr.s0 + uGuir);
+          const elB = ponerExacto(crearElemento(esc, 'guirnalda_calle', Math.round(qB.x * 10) / 10, Math.round(qB.z * 10) / 10,
+            { ancho: 17.5, alto: 5.5 }), cotaPlazaEn(uGuir));
+          elB.rotY = rotEn(tr.s0 + uGuir);
+        }
+
+        // 2. Tejido urbano en dos anillos: calle principal (|lat|=11.4) + barrio exterior con muros de patio (|lat|=19.2)
+        const uCasasCalle = modoA === 'alcazaba' ? [12.0, 31.2, 51.5] : [13.0, 31.0, 49.0];
+        uCasasCalle.forEach((uC, k) => {
+          for (const sg of [-1, 1]) {
+            // En 'canal' y 'muralla_tejados', k===1 cae sobre el canal/foso: colocar las casas sobre los malecones altos exteriores
+            const enCanalMedio = (modoA === 'canal' || modoA === 'muralla_tejados') && k === 1;
+            const latC = sg * (enCanalMedio ? 19.6 : 11.4);
+            const hC = enCanalMedio ? (tr.h0 + 4.8) : cotaPlazaEn(uC);
+            const qc = aMundo(tr.s0 + uC, latC);
+            const cas = ponerExacto(crearElemento(esc, 'casita', Math.round(qc.x * 10) / 10, Math.round(qc.z * 10) / 10,
+              crearPropsCasa(k * 2 + (sg > 0 ? 1 : 0))), hC - 0.06);
+            cas.rotY = rotEn(tr.s0 + uC) + (sg > 0 ? 90 : -90);
+          }
+        });
+        const rngUrb = crearAzar((((opts.semilla || 1) * 1597334677) + idAldea * 381201) >>> 0);
+        for (const [iB, uB] of [[0, 18.0], [1, 44.5]]) {
+          for (const sg of [-1, 1]) {
+            const latB = sg * 19.2;
+            const hB = cotaPlazaEn(uB) + 0.85;
+            const qb = aMundo(tr.s0 + uB, latB);
+            if (!dentro(esc, qb.x, qb.z)) continue;
+            const propsExt = crearPropsCasa(6 + iB * 2 + (sg > 0 ? 1 : 0), iB === 1 && sg === ladoA && t.bioma === 'volcanico', rngUrb);
+            const casB = ponerExacto(crearElemento(esc, 'casita', Math.round(qb.x * 10) / 10, Math.round(qb.z * 10) / 10, propsExt), hB - 0.06);
+            casB.rotY = rotEn(tr.s0 + uB) + (sg > 0 ? 95 : -95);
+            ponerPieza('muro_patio', uB, sg * 15.0, cotaPlazaEn(uB), 0, 1.0, true);
+          }
+        }
+
+        if (listaArbAldea.length) {
+          for (const [idxA, [uA, latA]] of [[10.0, 8.2 * ladoA], [53.0, -8.2 * ladoA], [46.0, 15.6 * ladoA]].entries()) {
+            const qa = aMundo(tr.s0 + uA, latA);
+            if (!dentro(esc, qa.x, qa.z)) continue;
+            const arb = crearElemento(esc, 'arbol', Math.round(qa.x * 10) / 10, Math.round(qa.z * 10) / 10, {
+              especie: (idxA < 2 ? rng : rngUrb).pick(listaArbAldea), alto: 9.2
+            });
+            ponerExacto(arb, cotaPlazaEn(uA) - 0.12);
+          }
+        }
+
+        // 3. Dos puestos de mercado, fuente de plaza y mobiliario urbano
+        const puestos = ['puesto_frutas', 'puesto_libros', 'puesto_armas', 'puesto_pescado'];
+        const ponerPuesto = (uM, latM, idxM) => {
+          const qpM = aMundo(tr.s0 + uM, latM);
+          const elP = ponerExacto(crearElemento(esc, 'puesto_mercado', Math.round(qpM.x * 10) / 10, Math.round(qpM.z * 10) / 10, {
+            puesto: puestos[(idAldea + offPuesto + idxM) % puestos.length], escala: 1.0
+          }), cotaPlazaEn(uM) - 0.04);
+          elP.rotY = rotEn(tr.s0 + uM) + (latM > 0 ? 90 : -90);
+        };
+        ponerPuesto(11.2, -6.2 * ladoA, 0);
+        ponerPuesto(modoA === 'alcazaba' ? 28.5 : 46.5, 6.2 * ladoA, 1);
+
+        const uFuente = modoA === 'alcazaba' ? 50.5 : 47.5;
+        ponerPieza('fuente', uFuente, -4.4 * ladoA, cotaPlazaEn(uFuente), 0, 1.0);
+        ponerPieza('farol', 6.8, 6.4, tr.h0, 90, 1.0);
+        ponerPieza('farol', 6.8, -6.4, tr.h0, -90, 1.0);
+        ponerPieza('farol', tr.largo - 7.0, 6.4, tr.h1, 90, 1.0);
+        ponerPieza('farol', tr.largo - 7.0, -6.4, tr.h1, -90, 1.0);
+        ponerPieza('banco', 14.8, 6.4 * ladoA, tr.h0, ladoA > 0 ? 90 : -90, 1.0);
+        ponerPieza('banco', tr.largo - 11.5, -6.2 * ladoA, tr.h1, ladoA > 0 ? -90 : 90, 1.0);
+        ponerPieza('jardinera', 9.2, 6.2 * ladoA, tr.h0, 0, 1.0);
+        ponerPieza('jardinera_arbol', tr.largo - 9.5, 6.0 * ladoA, tr.h1, 0, 0.95);
+        ponerPieza('barril', 14.5, -6.6 * ladoA, tr.h0, 22, 1.0);
+
+        const estrella = (uE, latE, hBaseStar, orden) => {
+          const qe = aMundo(tr.s0 + uE, latE);
+          return ponerExacto(crearElemento(esc, 'estrella_aldea', qe.x, qe.z, { aldeaId: idAldea, orden }), hBaseStar);
+        };
+
+        // 4. Torre del Campanario en la plaza final (transitable en su terraza superior + balcón intermedio desde la plaza)
+        const uTorre = modoA === 'alcazaba' ? 51.0 : 48.2;
+        const latTorre = 5.8 * ladoA;
+        const hBaseTorre = cotaPlazaEn(uTorre);
+        const altoTorre = modoA === 'alcazaba' ? 4.6 : 5.0;
+        const qTorre = aMundo(tr.s0 + uTorre, latTorre);
+        const elTorre = ponerExacto(crearElemento(esc, 'torre_campanario', Math.round(qTorre.x * 10) / 10, Math.round(qTorre.z * 10) / 10,
+          { ancho: 3.8, alto: altoTorre }), hBaseTorre - 0.05);
+        elTorre.rotY = rotEn(tr.s0 + uTorre);
+        // Balcón lateral con toldo bajo el campanario para poder subir también desde la propia plaza final
+        platUrbana(uTorre - 4.4, 3.6 * ladoA, hBaseTorre + 0.78, 3.0, 3.0, 0.78, { estilo: 'toldo_rebote', rebote: 15.0 }, 'bonus');
+        platUrbana(uTorre - 1.2, 3.2 * ladoA, hBaseTorre + 2.75, 3.2, 3.4, 0.55, { estilo: 'balcon' }, 'bonus');
+
+        tr.rutaPrincipal = [];
+
+        // 5. Mecánica urbana específica del pueblo (ruta principal integrada + circuito alto de azoteas y 3 estrellas)
+        if (modoA === 'canal') {
+          const uCanal = 30.5, qCan = en(tr.s0 + uCanal);
+          const nivelAgua = tr.h0 - 0.85;
+          const ag = crearElemento(esc, 'agua', Math.round(qCan.x * 10) / 10, Math.round(qCan.z * 10) / 10, {
+            ancho: 32, largo: 16.4,
+            color: t.bioma === 'volcanico' ? '#e85a1c' : '#25708b',
+            corriente: 0.45, nombre: t.bioma === 'volcanico' ? 'Canal de magma' : 'Canal de la villa'
+          });
+          ag.rotY = rotEn(tr.s0 + uCanal);
+          ag.y = nivelAgua - alturaEn(esc, ag.x, ag.z);
+          tr.nivelAgua = nivelAgua;
+
+          // Ruta principal por malecones, arcos de puente urbano y gabarra móvil en el canal
+          const m1 = platUrbana(21.8, 0, tr.h0 + 0.14, 5.6, 2.8, 1.1, { estilo: 'azotea' }, 'principal');
+          const p1 = platUrbana(26.2, -1.0 * ladoA, tr.h0 + 0.85, 3.8, 4.2, 0.42, { estilo: 'puente_urbano' }, 'principal');
+          const gb = platUrbana(30.8, 0, tr.h0 + 0.65, 3.8, 3.8, 0.55, {
+            estilo: 'balsa', movil: { ejeLocal: 'x', amp: 1.35, vel: 1.12, fase: 0.5 }
+          }, 'principal');
+          const p2 = platUrbana(35.4, 1.0 * ladoA, tr.h0 + 1.35, 3.8, 4.2, 0.42, { estilo: 'puente_urbano' }, 'principal');
+          const m2 = platUrbana(39.6, 0, tr.h1 + 0.12, 5.6, 2.8, 1.1, { estilo: 'azotea' }, 'principal');
+          tr.rutaPrincipal.push(m1, p1, gb, p2, m2);
+          moneda(tr.s0 + 26.2, -1.0 * ladoA, tr.h0 + 0.95);
+          moneda(tr.s0 + 30.8, 0, tr.h0 + 0.85);
+          moneda(tr.s0 + 35.4, 1.0 * ladoA, tr.h0 + 1.45);
+
+          // Circuito alto por toldos de mercado -> balcón -> azotea -> pasarela aérea sobre el canal -> campanario
+          platUrbana(11.8, -4.4 * ladoA, tr.h0 + 0.82, 3.2, 3.2, 0.82, { estilo: 'toldo_rebote', rebote: 15.2 }, 'bonus');
+          platUrbana(16.8, -5.8 * ladoA, tr.h0 + 2.85, 3.8, 4.2, 0.55, { estilo: 'balcon' }, 'bonus');
+          platUrbana(22.2, -5.8 * ladoA, tr.h0 + 4.25, 4.2, 4.6, 4.25, { estilo: 'azotea' }, 'bonus');
+          platUrbana(30.5, -0.6 * ladoA, tr.h0 + 4.65, 3.4, 8.6, 0.5, { estilo: 'pasarela_tejado' }, 'bonus');
+          platUrbana(39.2, 4.8 * ladoA, tr.h0 + 5.15, 4.2, 4.6, 3.6, { estilo: 'azotea' }, 'bonus');
+
+          estrella(16.8, -5.8 * ladoA, tr.h0 + 3.25, 1);
+          estrella(30.5, -0.6 * ladoA, tr.h0 + 5.05, 2);
+          estrella(uTorre, latTorre, hBaseTorre + altoTorre + 0.45, 3);
+          aroTiempo(tr.s0 + 43.5, 0, tr.h1, 5);
+          totalAros++;
+        } else if (modoA === 'alcazaba') {
+          // Muretes de contención decorativos en los saltos de terraza + escalinatas de piedra y toldos de bazar
+          for (const sgM of [-1, 1]) {
+            ponerPieza('muro_patio', 20.8, sgM * 9.8, tr.h0 + 0.2, 0, 1.0);
+            ponerPieza('muro_patio', 41.8, sgM * 9.8, tr.h0 + 2.4, 0, 1.0);
+          }
+          const e1a = platUrbana(18.0, -2.8 * ladoA, tr.h0 + 1.15, 4.0, 3.4, 1.15, { estilo: 'azotea' }, 'principal');
+          const e1b = platUrbana(21.8, -2.8 * ladoA, tr.h0 + 2.28, 4.2, 3.6, 2.28, { estilo: 'azotea' }, 'principal');
+          const e2a = platUrbana(39.0, 2.8 * ladoA, tr.h0 + 3.35, 4.0, 3.4, 1.15, { estilo: 'azotea' }, 'principal');
+          const e2b = platUrbana(42.8, 2.8 * ladoA, tr.h1 + 0.08, 4.2, 3.6, 2.28, { estilo: 'azotea' }, 'principal');
+          tr.rutaPrincipal.push(e1a, e1b, e2a, e2b);
+
+          // Aspa de molino urbano en el patio central (Terraza 2), esquivable por el lateral o saltable
+          const sAspa = tr.s0 + 30.8, qAspa = en(sAspa);
+          const obAldea = ponerExacto(crearElemento(esc, 'obstaculo', Math.round(qAspa.x * 10) / 10, Math.round(qAspa.z * 10) / 10, {
+            subtipo: 'barra', radio: 3.3, vel: 1.42 * ladoA, fase: 0.4, alto: 0.72
+          }), tr.h0 + 2.2);
+          obAldea.rotY = rotEn(sAspa);
+          tr.obstaculos = [{ id: obAldea.id, s: sAspa, radio: 3.3, vel: 1.42 * ladoA, fase: 0.4, alto: 0.72 }];
+          moneda(tr.s0 + 18.0, -2.8 * ladoA, tr.h0 + 1.25);
+          moneda(tr.s0 + 30.8, -4.1 * ladoA, tr.h0 + 2.3);
+          moneda(tr.s0 + 39.0, 2.8 * ladoA, tr.h0 + 3.45);
+
+          // Circuito de azoteas escalonadas desde el bazar hasta el campanario alto
+          platUrbana(14.5, 4.4 * ladoA, tr.h0 + 0.82, 3.2, 3.2, 0.82, { estilo: 'toldo_rebote', rebote: 15.4 }, 'bonus');
+          platUrbana(21.2, 5.8 * ladoA, tr.h0 + 4.15, 4.2, 4.4, 4.2, { estilo: 'azotea' }, 'bonus');
+          platUrbana(30.8, 1.2 * ladoA, tr.h0 + 5.25, 3.4, 7.6, 0.5, { estilo: 'pasarela_tejado' }, 'bonus');
+          platUrbana(40.5, 5.4 * ladoA, tr.h0 + 6.35, 4.2, 4.4, 4.15, { estilo: 'azotea' }, 'bonus');
+
+          estrella(21.2, 5.4 * ladoA, tr.h0 + 4.55, 1);
+          estrella(30.8, 1.2 * ladoA, tr.h0 + 5.65, 2);
+          estrella(uTorre, latTorre, hBaseTorre + altoTorre + 0.45, 3);
+          aroTiempo(tr.s0 + 47.0, -1.5 * ladoA, tr.h1, 5);
+          totalAros++;
+        } else {
+          // 'muralla_tejados': foso central con agua/lava que obliga a cruzar por los balcones y pasarelas aéreas de las casas
+          const uFoso = 31.0, qFoso = en(tr.s0 + uFoso);
+          const nivelAgua = tr.h0 - 0.85;
+          const ag = crearElemento(esc, 'agua', Math.round(qFoso.x * 10) / 10, Math.round(qFoso.z * 10) / 10, {
+            ancho: 32, largo: 13.4,
+            color: t.bioma === 'volcanico' ? '#e85a1c' : '#266d86',
+            corriente: 0.3, nombre: t.bioma === 'volcanico' ? 'Foso de magma' : 'Foso de la villa'
+          });
+          ag.rotY = rotEn(tr.s0 + uFoso);
+          ag.y = nivelAgua - alturaEn(esc, ag.x, ag.z);
+          tr.nivelAgua = nivelAgua;
+
+          // Ruta principal por porche escalonado -> balcón de fachada -> puente aéreo sobre el foso -> balcón de bajada
+          platUrbana(23.8, 0, tr.h0 + 0.14, 10.5, 2.2, 1.1, { estilo: 'azotea' }, 'bonus');
+          platUrbana(38.2, 0, tr.h0 + 0.14, 10.5, 2.2, 1.1, { estilo: 'azotea' }, 'bonus');
+          const b0 = platUrbana(19.2, -3.4 * ladoA, tr.h0 + 1.35, 4.0, 3.6, 1.35, { estilo: 'azotea' }, 'principal');
+          const b1 = platUrbana(23.8, -3.6 * ladoA, tr.h0 + 2.75, 4.0, 4.0, 0.55, { estilo: 'balcon' }, 'principal');
+          const pt = platUrbana(31.0, -3.2 * ladoA, tr.h0 + 2.95, 3.8, 8.0, 0.5, { estilo: 'pasarela_tejado' }, 'principal');
+          const b2 = platUrbana(38.2, -2.6 * ladoA, tr.h0 + 1.65, 4.0, 4.0, 0.55, { estilo: 'balcon' }, 'principal');
+          tr.rutaPrincipal.push(b0, b1, pt, b2);
+          moneda(tr.s0 + 23.8, -3.6 * ladoA, tr.h0 + 2.85);
+          moneda(tr.s0 + 31.0, -3.2 * ladoA, tr.h0 + 3.05);
+          moneda(tr.s0 + 38.2, -2.6 * ladoA, tr.h0 + 1.75);
+
+          // Circuito alto opuesto por toldo elástico -> azotea alta -> pasarela de tejados -> campanario
+          platUrbana(15.2, 4.6 * ladoA, tr.h0 + 0.82, 3.2, 3.2, 0.82, { estilo: 'toldo_rebote', rebote: 15.4 }, 'bonus');
+          platUrbana(21.8, 5.4 * ladoA, tr.h0 + 4.25, 4.2, 4.4, 4.25, { estilo: 'azotea' }, 'bonus');
+          platUrbana(31.0, 4.8 * ladoA, tr.h0 + 4.65, 3.4, 8.4, 0.5, { estilo: 'pasarela_tejado' }, 'bonus');
+          platUrbana(40.2, 5.4 * ladoA, tr.h0 + 4.85, 4.2, 4.4, 4.85, { estilo: 'azotea' }, 'bonus');
+
+          estrella(21.8, 5.4 * ladoA, tr.h0 + 4.65, 1);
+          estrella(31.0, 4.8 * ladoA, tr.h0 + 5.05, 2);
+          estrella(uTorre, latTorre, hBaseTorre + altoTorre + 0.45, 3);
+          aroTiempo(tr.s0 + 44.5, 0, tr.h0, 5);
+          totalAros++;
+        }
+
+        // Recompensa en lo alto de la Torre del Campanario
+        moneda(tr.s0 + uTorre - 1.1, latTorre, hBaseTorre + altoTorre + 0.1);
+        moneda(tr.s0 + uTorre + 1.1, latTorre, hBaseTorre + altoTorre + 0.1);
+        potenciador(tr.s0 + uTorre, latTorre - 1.1 * ladoA, hBaseTorre + altoTorre + 0.1, poderesCiclo[idxPoder++ % poderesCiclo.length], 10);
         totalPotenciadores++;
-        aroTiempo(tr.s0 + tr.largo * 0.72, 0, tr.h0, 5);
-        totalAros++;
       }
       if (tr.tipo === 'lago_salto') {
         // Embarcaderos de entrada y salida flanqueados por farol y barril
@@ -3016,9 +3238,18 @@
     for (let i = 0; i < eje.length; i += 4) for (let j = i + 60; j < eje.length; j += 4) if (Math.hypot(eje[i].x - eje[j].x, eje[i].z - eje[j].z) < 40) { mal.push('la ruta pasa cerca de sí misma'); i = eje.length; break; }
     for (const tr of tramos) {
       if (tr.tipo === 'llano' || tr.tipo === 'rampa' || tr.tipo === 'escalones' || tr.tipo === 'descenso'
-        || tr.tipo === 'tobogan' || tr.tipo === 'aldea' || tr.tipo === 'molinos') {
+        || tr.tipo === 'tobogan' || tr.tipo === 'molinos') {
         let prev = suelo(tr.s0 + 1, 0);
         for (let s = tr.s0 + 1.5; s < tr.s1 - 1; s += 0.5) { const h = suelo(s, 0); if (h - prev >= salto.alto) { mal.push(tr.tipo + ': escalón demasiado alto'); break; } prev = h; }
+      }
+      if (tr.tipo === 'aldea') {
+        const rutaA = (tr.rutaPrincipal || []).slice().sort((a, b) => a.s - b.s);
+        let hPrev = tr.h0;
+        for (const wp of rutaA) {
+          if (wp.h - hPrev > salto.alto + 0.05) mal.push('aldea: escalón urbano fuera de alcance');
+          hPrev = wp.h;
+        }
+        if (tr.h1 - hPrev > salto.alto + 0.05) mal.push('aldea: salida urbana fuera de alcance');
       }
       if (tr.tipo === 'lago_salto') {
         const lista = plataformas.filter(q => q.tramo === tr).sort((a, b) => a.s - b.s);
@@ -3177,6 +3408,17 @@
       const tramosResumen = nivel.tramos.map(tr => ({
         tipo: tr.tipo,
         modo: tr.modo || undefined,
+        modoAldea: tr.modoAldea || undefined,
+        ladoAldea: tr.ladoAldea || undefined,
+        rutaPrincipal: tr.rutaPrincipal ? tr.rutaPrincipal.map(wp => ({
+          id: wp.el ? wp.el.id : undefined,
+          s: Math.round(wp.s * 100) / 100,
+          lat: Math.round(wp.lat * 100) / 100,
+          h: Math.round(wp.h * 100) / 100,
+          ancho: wp.ancho,
+          largoS: wp.largoS,
+          movil: !!wp.movil
+        })) : undefined,
         s0: Math.round(tr.s0 * 100) / 100,
         s1: Math.round(tr.s1 * 100) / 100,
         h0: Math.round(tr.h0 * 100) / 100,
@@ -3339,12 +3581,17 @@
       }
 
       if (tr.tipo === 'aldea') {
-        const escS = largo / 48;
         const ladoA = tr.ladoAldea || 1;
-        ponerAldeano(tr.s0 + 15.8 * escS, -4.45 * ladoA, tr.h0, ladoA > 0 ? -85 : 85, 'reposo');
-        ponerAldeano(tr.s0 + 26.2 * escS, 5.35 * ladoA, tr.h0, ladoA > 0 ? 95 : -95, 'victoria');
-        ponerPieza('lenera', tr.s0 + 12.0 * escS, 7.2 * ladoA, tr.h0, ladoA > 0 ? 90 : -90, 0.95);
-        ponerPieza('tocon', tr.s0 + 35.5 * escS, 6.8 * ladoA, tr.h0, 0, 1.0);
+        const modoA = tr.modoAldea || 'canal';
+        ponerAldeano(tr.s0 + 8.4, -4.6 * ladoA, tr.h0, ladoA > 0 ? -85 : 85, 'reposo');
+        ponerAldeano(tr.s0 + 17.8, 6.4 * ladoA, tr.h0, ladoA > 0 ? 95 : -95, 'victoria');
+        ponerAldeano(tr.s1 - 14.5, -6.2 * ladoA, tr.h1, ladoA > 0 ? -90 : 90, 'victoria');
+        ponerAldeano(tr.s1 - 8.6, 4.8 * ladoA, tr.h1, ladoA > 0 ? 105 : -105, 'reposo');
+        if (modoA === 'alcazaba') {
+          ponerAldeano(tr.s0 + 29.0, 5.4 * ladoA, tr.h0 + 2.2, ladoA > 0 ? 90 : -90, 'victoria');
+        }
+        ponerPieza('lenera', tr.s0 + 9.5, 7.6 * ladoA, tr.h0, ladoA > 0 ? 90 : -90, 0.95);
+        ponerPieza('tocon', tr.s1 - 10.5, -7.2 * ladoA, tr.h1, 0, 1.0);
         continue;
       }
 

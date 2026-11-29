@@ -379,6 +379,186 @@ function plataformaNatural(el, ctx) {
     return g;
   }
 
+  if (p.estilo === 'toldo_rebote') {
+    const paletasToldo = bioma === 'nevado' ? [['#0284c7', '#f8fafc'], ['#0f766e', '#f1f5f9']]
+      : bioma === 'desierto' ? [['#c2410c', '#fef3c7'], ['#b45309', '#fde68a']]
+      : bioma === 'volcanico' ? [['#b91c1c', '#fcd34d'], ['#9a3412', '#fed7aa']]
+      : [['#dc2626', '#fef9c3'], ['#2563eb', '#f8fafc'], ['#15803d', '#fef3c7']];
+    const [colA, colB] = paletasToldo[h % paletasToldo.length];
+    const texToldo = texturaRayas(colA, colB, 5);
+    texToldo.wrapS = texToldo.wrapT = THREE.RepeatWrapping;
+    texToldo.repeat.set(Math.max(1, p.ancho / 2.2), 1);
+    const matLona = new THREE.MeshStandardMaterial({
+      map: texToldo,
+      roughness: 0.62,
+      metalness: 0.04,
+      emissive: colA,
+      emissiveIntensity: 0.08
+    });
+    const matEstructura = matPolyHaven('madera', '#8c6239');
+    const lona = malla(new THREE.BoxGeometry(p.ancho, 0.16, p.fondo), matLona);
+    lona.position.y = top - 0.08;
+    g.add(lona);
+    // Faldones laterales y frontales del toldo
+    for (const sz of [-1, 1]) {
+      const faldon = malla(new THREE.BoxGeometry(p.ancho + 0.06, 0.28, 0.06), matLona);
+      faldon.position.set(0, top - 0.22, sz * (p.fondo * 0.5));
+      g.add(faldon);
+    }
+    for (const sx of [-1, 1]) {
+      const faldonX = malla(new THREE.BoxGeometry(0.06, 0.24, p.fondo), matLona);
+      faldonX.position.set(sx * (p.ancho * 0.5), top - 0.2, 0);
+      g.add(faldonX);
+    }
+    // Puntales de madera hasta el suelo o fachada
+    const altoPoste = Math.max(0.55, top - 0.14);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const poste = malla(new THREE.CylinderGeometry(0.075, 0.085, altoPoste, 8), matEstructura);
+        poste.position.set(sx * (p.ancho * 0.44), altoPoste * 0.5, sz * (p.fondo * 0.43));
+        g.add(poste);
+      }
+    }
+    if (p.movil) agregarGuiasMovil(g, p, top);
+    return g;
+  }
+
+  if (p.estilo === 'balcon') {
+    const matTab = matPolyHaven('madera', '#d4b48c');
+    const matViga = matPolyHaven('madera', '#7c5836');
+    const matForja = mat('#1e293b', { roughness: 0.38, metalness: 0.82 });
+    const nT = Math.max(3, Math.round(p.ancho / 0.48));
+    for (let k = 0; k < nT; k++) {
+      const tb = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho / nT - 0.03, 0.16, p.fondo), 1.4), matTab);
+      tb.position.set(-p.ancho * 0.5 + (k + 0.5) * (p.ancho / nT), top - 0.08, 0);
+      g.add(tb);
+    }
+    const bastidor = malla(new THREE.BoxGeometry(p.ancho + 0.08, 0.18, p.fondo + 0.08), matViga);
+    bastidor.position.y = top - 0.22;
+    g.add(bastidor);
+    // Ménsulas diagonales de madera bajo el balcón
+    for (const sz of [-0.36, 0.36]) {
+      const mensula = malla(new THREE.BoxGeometry(p.ancho * 0.76, 0.16, 0.18), matViga);
+      mensula.position.set(0, top - 0.52, sz * p.fondo);
+      mensula.rotation.z = 0.28;
+      g.add(mensula);
+    }
+    // Barandilla de forja baja en un lateral exterior decorativo sin estorbar el salto longitudinal
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const balaustre = malla(new THREE.CylinderGeometry(0.045, 0.05, 0.42, 6), matForja);
+        balaustre.position.set(sx * (p.ancho * 0.46), top + 0.21, sz * (p.fondo * 0.46));
+        g.add(balaustre);
+      }
+    }
+    if (p.movil) agregarGuiasMovil(g, p, top);
+    return g;
+  }
+
+  if (p.estilo === 'azotea') {
+    const esBlanca = bioma === 'templado';
+    const esAdobe = bioma === 'desierto';
+    const colorMuro = esBlanca ? '#f5f2eb' : esAdobe ? '#dfc39d' : bioma === 'volcanico' ? '#57534e' : '#e2dcd0';
+    const colorRemate = esBlanca ? '#b4532a' : esAdobe ? '#b45309' : bioma === 'volcanico' ? '#ea580c' : '#64748b';
+    const matMuro = esBlanca || esAdobe
+      ? mat(colorMuro, { roughness: 0.86 })
+      : matPolyHaven('piedra', colorMuro);
+    const matZocalo = matPolyHaven('piedra', bioma === 'volcanico' ? '#44403c' : '#94a3b8');
+    const matLosa = matPolyHaven('piedra', esAdobe ? '#e7cfa8' : '#e2dcd0');
+    const matCarp = matPolyHaven('madera', '#6b4423');
+    const cuerpo = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho, Math.max(0.3, top - 0.16), p.fondo), 2.2), matMuro);
+    cuerpo.position.y = Math.max(0.15, (top - 0.16) * 0.5);
+    const losa = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho + 0.16, 0.18, p.fondo + 0.16), 1.8), matLosa);
+    losa.position.y = top - 0.09;
+    const cornisa = malla(new THREE.BoxGeometry(p.ancho + 0.26, 0.12, p.fondo + 0.26), mat(colorRemate, { roughness: 0.65 }));
+    cornisa.position.y = top - 0.22;
+    g.add(cuerpo, losa, cornisa);
+
+    // Si es una casa-torre alta (>= 2,6 m), añadir zócalo de mampostería, ventanas con alféizar y puerta
+    if (top >= 2.6) {
+      const hZoc = Math.min(0.95, top * 0.28);
+      const zocalo = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho + 0.08, hZoc, p.fondo + 0.08), 1.8), matZocalo);
+      zocalo.position.y = hZoc * 0.5;
+      g.add(zocalo);
+      const matCristal = mat('#fef3c7', { emissive: '#f59e0b', emissiveIntensity: 0.28, roughness: 0.25 });
+      const yVent = top - 1.15;
+      for (const ang of [0, Math.PI * 0.5, Math.PI, -Math.PI * 0.5]) {
+        const esEjeZ = Math.abs(Math.cos(ang)) > 0.5;
+        const distCara = (esEjeZ ? p.fondo : p.ancho) * 0.5 + 0.03;
+        const marco = malla(new THREE.BoxGeometry(0.86, 1.05, 0.08), matCarp);
+        const vidrio = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.8, 0.1), matCristal);
+        const alfeizar = malla(new THREE.BoxGeometry(1.02, 0.12, 0.18), matZocalo);
+        const grpV = new THREE.Group();
+        alfeizar.position.set(0, -0.54, 0.04);
+        grpV.add(marco, vidrio, alfeizar);
+        grpV.rotation.y = ang;
+        grpV.position.set(Math.sin(ang) * distCara, yVent, Math.cos(ang) * distCara);
+        g.add(grpV);
+      }
+    }
+    if (p.movil) agregarGuiasMovil(g, p, top);
+    return g;
+  }
+
+  if (p.estilo === 'pasarela_tejado') {
+    const matTab = matPolyHaven('madera', '#deb887');
+    const matViga = matPolyHaven('madera', '#78502b');
+    const matCuerda = mat('#92400e', { roughness: 0.85 });
+    const nP = Math.max(4, Math.round(p.fondo / 0.52));
+    for (let k = 0; k < nP; k++) {
+      const tb = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho, 0.14, p.fondo / nP - 0.04), 1.4), matTab);
+      tb.position.set(0, top - 0.07, -p.fondo * 0.5 + (k + 0.5) * (p.fondo / nP));
+      g.add(tb);
+    }
+    for (const sx of [-1, 1]) {
+      const larguero = malla(new THREE.BoxGeometry(0.18, 0.2, p.fondo), matViga);
+      larguero.position.set(sx * (p.ancho * 0.45), top - 0.22, 0);
+      g.add(larguero);
+      for (const sz of [-0.46, 0, 0.46]) {
+        const poste = malla(new THREE.BoxGeometry(0.13, 0.58, 0.13), matViga);
+        poste.position.set(sx * (p.ancho * 0.46), top + 0.24, sz * p.fondo);
+        g.add(poste);
+      }
+      const pasamanos = malla(new THREE.CylinderGeometry(0.035, 0.035, p.fondo, 6).rotateX(Math.PI / 2), matCuerda);
+      pasamanos.position.set(sx * (p.ancho * 0.46), top + 0.46, 0);
+      g.add(pasamanos);
+    }
+    // Banderines de feria colgando bajo los largueros
+    const colsB = ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#f97316'];
+    const geoB = new THREE.ConeGeometry(0.15, 0.3, 3).rotateX(Math.PI);
+    const nB = Math.max(4, Math.floor(p.fondo / 0.95));
+    for (let k = 0; k < nB; k++) {
+      const zb = -p.fondo * 0.44 + ((k + 0.5) / nB) * (p.fondo * 0.88);
+      const tri = malla(geoB, mat(colsB[k % colsB.length], { roughness: 0.5 }));
+      tri.scale.set(0.3, 1, 1);
+      tri.position.set(p.ancho * 0.45, top - 0.44, zb);
+      g.add(tri);
+    }
+    if (p.movil) agregarGuiasMovil(g, p, top);
+    return g;
+  }
+
+  if (p.estilo === 'puente_urbano') {
+    const matSillar = matPolyHaven('piedra', bioma === 'volcanico' ? '#78716c' : '#d6d3d1');
+    const matCalzada = matPolyHaven('madera', '#ccb08e');
+    const tablero = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho, 0.32, p.fondo), 1.8), matCalzada);
+    tablero.position.y = top - 0.16;
+    g.add(tablero);
+    for (const sx of [-1, 1]) {
+      const pretil = malla(uvEnMetros(new THREE.BoxGeometry(0.32, 0.56, p.fondo), 1.8), matSillar);
+      pretil.position.set(sx * (p.ancho * 0.5 - 0.14), top + 0.12, 0);
+      g.add(pretil);
+      // Pilares de mampostería que bajan hasta el lecho del canal
+      for (const sz of [-0.42, 0.42]) {
+        const pilar = malla(uvEnMetros(new THREE.BoxGeometry(0.52, 4.4, 0.62), 2.0), matSillar);
+        pilar.position.set(sx * (p.ancho * 0.42), top - 2.35, sz * p.fondo);
+        g.add(pilar);
+      }
+    }
+    if (p.movil) agregarGuiasMovil(g, p, top);
+    return g;
+  }
+
   if (p.estilo === 'turbo_suelo') {
     const matPlaca = mat('#0f172a', { roughness: 0.35, metalness: 0.78 });
     const placa = malla(new THREE.BoxGeometry(p.ancho, top, p.fondo), matPlaca);
@@ -1208,6 +1388,131 @@ registrarDibujo('aldeano_npc', (el, ctx) => {
     if (res.animaciones && res.animaciones.length) ctx.animar(obj, res.animaciones, clipPref);
     ctx.alCambiar && ctx.alCambiar();
   }).catch(() => {});
+  return g;
+});
+
+registrarDibujo('puerta_ciudad', (el, ctx) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
+  const vano = p.vano || 13.6;
+  const altoArco = p.alto || 5.6;
+  const matPiedra = matPolyHaven('piedra', bioma === 'templado' ? '#efeae1' : bioma === 'desierto' ? '#dfc198' : bioma === 'volcanico' ? '#57534e' : '#cbd5e1');
+  const matTeja = mat(bioma === 'nevado' ? '#475569' : bioma === 'volcanico' ? '#9a3412' : '#b4532a', { roughness: 0.65 });
+  const matMadera = matPolyHaven('madera', '#78502b');
+  const matLuz = mat('#fef08a', { emissive: '#f59e0b', emissiveIntensity: 1.5, roughness: 0.2 });
+
+  // Dos torreones laterales con almenas + lienzos cortos de muralla exterior
+  for (const sx of [-1, 1]) {
+    const xT = sx * (vano * 0.5 + 1.85);
+    const torre = malla(uvEnMetros(new THREE.CylinderGeometry(1.95, 2.2, 7.6, 12), 2.2), matPiedra);
+    torre.position.set(xT, 3.8, 0);
+    const chapitel = malla(new THREE.ConeGeometry(2.35, 2.4, 12), matTeja);
+    chapitel.position.set(xT, 8.75, 0);
+    g.add(torre, chapitel);
+
+    // Lienzo de muralla hacia los solares exteriores
+    const lienzo = malla(uvEnMetros(new THREE.BoxGeometry(7.2, 4.5, 1.35), 2.2), matPiedra);
+    lienzo.position.set(sx * (vano * 0.5 + 6.8), 2.25, 0);
+    g.add(lienzo);
+    for (let a = 0; a < 4; a++) {
+      const almena = malla(new THREE.BoxGeometry(0.95, 0.65, 1.42), matPiedra);
+      almena.position.set(sx * (vano * 0.5 + 4.1 + a * 1.8), 4.82, 0);
+      g.add(almena);
+    }
+    // Faroles cálidos en la cara interior del arco
+    for (const sz of [-1, 1]) {
+      const farol = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), matLuz);
+      farol.position.set(sx * (vano * 0.5 - 0.15), 3.7, sz * 1.05);
+      g.add(farol);
+    }
+  }
+
+  // Adarve transitable sobre el dintel de la puerta
+  const dintel = malla(uvEnMetros(new THREE.BoxGeometry(vano + 3.6, 0.9, 2.4), 2.2), matPiedra);
+  dintel.position.set(0, altoArco - 0.45, 0);
+  const vigaBajo = malla(new THREE.BoxGeometry(vano + 0.4, 0.26, 2.52), matMadera);
+  vigaBajo.position.set(0, altoArco - 0.96, 0);
+  g.add(dintel, vigaBajo);
+  for (const sz of [-1, 1]) {
+    for (let k = -3; k <= 3; k++) {
+      const almenaD = malla(new THREE.BoxGeometry(1.05, 0.52, 0.28), matPiedra);
+      almenaD.position.set(k * 1.85, altoArco + 0.26, sz * 1.06);
+      g.add(almenaD);
+    }
+  }
+  return g;
+});
+
+registrarDibujo('torre_campanario', (el, ctx) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
+  const ancho = p.ancho || 3.8;
+  const alto = p.alto || 6.4;
+  const matPiedra = matPolyHaven('piedra', bioma === 'templado' ? '#f5f1e8' : bioma === 'desierto' ? '#e2c499' : bioma === 'volcanico' ? '#57534e' : '#d6d3d1');
+  const matEsquina = matPolyHaven('piedra', '#94a3b8');
+  const matTeja = mat(bioma === 'nevado' ? '#334155' : bioma === 'volcanico' ? '#ea580c' : '#b4532a', { roughness: 0.55 });
+  const matOro = mat('#fbbf24', { emissive: '#d97706', emissiveIntensity: 0.48, roughness: 0.22, metalness: 0.85 });
+
+  // Cuerpo macizo hasta la terraza del campanario (y = alto)
+  const fuste = malla(uvEnMetros(new THREE.BoxGeometry(ancho, alto, ancho), 2.0), matPiedra);
+  fuste.position.y = alto * 0.5;
+  const cornisa = malla(new THREE.BoxGeometry(ancho + 0.44, 0.28, ancho + 0.44), matEsquina);
+  cornisa.position.y = alto - 0.14;
+  g.add(fuste, cornisa);
+
+  // Esfera de reloj iluminada en las 4 caras
+  const matEsfera = mat('#fefce8', { emissive: '#fde68a', emissiveIntensity: 0.35, roughness: 0.3 });
+  for (let c = 0; c < 4; c++) {
+    const esfera = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.08, 18).rotateX(Math.PI / 2), matEsfera);
+    const ang = c * Math.PI * 0.5;
+    esfera.rotation.y = ang;
+    esfera.position.set(Math.sin(ang) * (ancho * 0.5 + 0.03), alto * 0.72, Math.cos(ang) * (ancho * 0.5 + 0.03));
+    g.add(esfera);
+  }
+
+  // Cuerpo abierto de campanas arriba (deja 2,6 m libres para estar de pie en y = alto)
+  const altoCamp = 2.85;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const pilar = malla(new THREE.BoxGeometry(0.42, altoCamp, 0.42), matEsquina);
+      pilar.position.set(sx * (ancho * 0.42), alto + altoCamp * 0.5, sz * (ancho * 0.42));
+      g.add(pilar);
+    }
+  }
+  const tejado = malla(new THREE.ConeGeometry(ancho * 0.78, 2.2, 4).rotateY(Math.PI * 0.25), matTeja);
+  tejado.position.y = alto + altoCamp + 1.1;
+  const campana = malla(new THREE.CylinderGeometry(0.24, 0.54, 0.68, 14), matOro);
+  campana.position.y = alto + altoCamp - 0.52;
+  g.add(tejado, campana);
+  return g;
+});
+
+registrarDibujo('guirnalda_calle', (el) => {
+  const g = new THREE.Group();
+  const largo = el.props.ancho || 15;
+  const alto = el.props.alto || 5.4;
+  const cols = ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#f97316', '#ec4899'];
+  const geoTri = new THREE.ConeGeometry(0.2, 0.4, 3).rotateX(Math.PI);
+  const matFarolillo = mat('#fef08a', { emissive: '#f59e0b', emissiveIntensity: 1.35, roughness: 0.25 });
+  const n = Math.max(8, Math.floor(largo / 1.1));
+  for (let k = 0; k < n; k++) {
+    const f = (k + 0.5) / n;
+    const x = (f - 0.5) * largo;
+    const pandeo = Math.sin(f * Math.PI) * 0.75;
+    const y = alto - pandeo;
+    if (k % 3 === 1) {
+      const farolillo = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), matFarolillo);
+      farolillo.position.set(x, y - 0.08, 0);
+      g.add(farolillo);
+    } else {
+      const band = malla(geoTri, mat(cols[k % cols.length], { roughness: 0.45 }));
+      band.scale.set(1, 1, 0.25);
+      band.position.set(x, y - 0.14, 0);
+      g.add(band);
+    }
+  }
   return g;
 });
 registrarDibujo('luz', (el, ctx) => {

@@ -68,8 +68,10 @@ export function prepararColisionesNivel(esc, Escenario) {
       const semiancho = (p.ancho || 4) * 0.5;
       const semifondo = (p.fondo || 4) * 0.5;
       const yTop = yBase + grosor;
-      const yBot = yBase + (p.estilo === 'madera' ? grosor - 0.45 : 0);
-      const rebote = p.rebote || (p.estilo === 'trampolin' ? 16.5 : 0);
+      const esTableroFino = p.estilo === 'madera' || p.estilo === 'balcon'
+        || p.estilo === 'pasarela_tejado' || p.estilo === 'toldo_rebote' || p.estilo === 'puente_urbano';
+      const yBot = yBase + (esTableroFino ? Math.max(0, grosor - 0.42) : 0);
+      const rebote = p.rebote || (p.estilo === 'trampolin' ? 16.5 : (p.estilo === 'toldo_rebote' ? 15.2 : 0));
       const fragil = !!(p.fragil || p.estilo === 'fragil');
       const movil = p.movil ? {
         ejeLocal: p.movil.ejeLocal || 'x',
@@ -139,6 +141,104 @@ export function prepararColisionesNivel(esc, Escenario) {
         duracionTemblor: 0.85,
         duracionRespawn: 2.8
       });
+    } else if (el.tipo === 'torre_campanario') {
+      const alto = p.alto || 6.4;
+      const semilado = (p.ancho || 3.8) * 0.5;
+      plataformas.push({
+        id: el.id,
+        x: el.x,
+        z: el.z,
+        baseX: el.x,
+        baseZ: el.z,
+        prevX: el.x,
+        prevZ: el.z,
+        rotY: el.rotY || 0,
+        cos,
+        sin,
+        semiancho: semilado,
+        semifondo: semilado,
+        grosor: alto,
+        yTop: yBase + alto,
+        yBot: yBase,
+        baseYTop: yBase + alto,
+        baseYBot: yBase,
+        prevYTop: yBase + alto,
+        estilo: 'piedra',
+        esTurboSuelo: false,
+        rebote: 0,
+        movil: null,
+        fragil: false,
+        estadoFragil: 'firme',
+        tFragil: 0,
+        duracionTemblor: 0.85,
+        duracionRespawn: 2.8
+      });
+    } else if (el.tipo === 'puerta_ciudad') {
+      const vano = p.vano || 13.6;
+      const altoArco = p.alto || 5.6;
+      // Adarve superior caminable sin bloquear el paso bajo el arco (0 .. altoArco - 0.95 m libres)
+      plataformas.push({
+        id: el.id + '_adarve',
+        x: el.x,
+        z: el.z,
+        baseX: el.x,
+        baseZ: el.z,
+        prevX: el.x,
+        prevZ: el.z,
+        rotY: el.rotY || 0,
+        cos,
+        sin,
+        semiancho: (vano + 3.6) * 0.5,
+        semifondo: 1.2,
+        grosor: 0.9,
+        yTop: yBase + altoArco,
+        yBot: yBase + altoArco - 0.9,
+        baseYTop: yBase + altoArco,
+        baseYBot: yBase + altoArco - 0.9,
+        prevYTop: yBase + altoArco,
+        estilo: 'piedra',
+        esTurboSuelo: false,
+        rebote: 0,
+        movil: null,
+        fragil: false,
+        estadoFragil: 'firme',
+        tFragil: 0,
+        duracionTemblor: 0.85,
+        duracionRespawn: 2.8
+      });
+      for (const sx of [-1, 1]) {
+        const tx = el.x + (sx * (vano * 0.5 + 1.85)) * cos;
+        const tz = el.z - (sx * (vano * 0.5 + 1.85)) * sin;
+        plataformas.push({
+          id: el.id + (sx > 0 ? '_tDer' : '_tIzq'),
+          x: tx,
+          z: tz,
+          baseX: tx,
+          baseZ: tz,
+          prevX: tx,
+          prevZ: tz,
+          rotY: el.rotY || 0,
+          cos,
+          sin,
+          semiancho: 1.9,
+          semifondo: 1.9,
+          grosor: 7.5,
+          yTop: yBase + 7.5,
+          yBot: yBase,
+          baseYTop: yBase + 7.5,
+          baseYBot: yBase,
+          prevYTop: yBase + 7.5,
+          estilo: 'piedra',
+          esTurboSuelo: false,
+          rebote: 0,
+          movil: null,
+          fragil: false,
+          estadoFragil: 'firme',
+          tFragil: 0,
+          duracionTemblor: 0.85,
+          duracionRespawn: 2.8
+        });
+      }
     } else if (el.tipo === 'pieza_pueblo' && p.pieza === 'fuente') {
       const alto = 1.05 * (p.escala || 1);
       const radioF = 1.65 * (p.escala || 1);
