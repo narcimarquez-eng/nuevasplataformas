@@ -84,60 +84,74 @@ async function main() {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await esperarEscenaLista(page);
 
-    // Entrar al Mundo 1 -> Fase 1-1 con Brincón (mascota por defecto)
+    // Entrar al Mundo 1 -> comprobar selector Normal / Contrarreloj -> entrar a Fase 1-1
     await page.click('#btn-abrir-mundos');
     await page.waitForSelector('#pantalla-mundos:not([hidden])');
     await page.click('#chk-modo-libre');
     await page.click('.tarjeta-mundo[data-mundo-id="prado"]');
     await page.waitForSelector('#pantalla-fases:not([hidden])');
+
+    // Verificar selector Contrarreloj y volver a Normal para aldea/tobogán/lago
+    await page.click('#btn-modo-contra');
+    const txtContra = await page.textContent('.tarjeta-fase[data-fase-id="1-1"] .fase-marcas');
+    if (!txtContra || (!txtContra.includes('Límite') && !txtContra.includes('Mejor'))) {
+      throw new Error(`El selector Contrarreloj no actualizó la tarjeta: ${txtContra}`);
+    }
+    await page.click('#btn-modo-normal');
     await page.click('.tarjeta-fase[data-fase-id="1-1"]');
     await page.waitForSelector('#hud:not([hidden])');
     await page.waitForTimeout(1000);
 
-    // Captura 1: Primer plano frontal-diagonal del nuevo Brincón (tejidos Poly Haven + escultura)
+    // Activar escudo + imán para verificar pastillas en #hud-poderes y aura en personaje
     await page.evaluate(() => {
       const j = window.__JUEGO__;
-      j.camara.distBase = 2.85;
-      j.camara.distActual = 2.85;
-      j.camara.yaw = j.estado.yaw + Math.PI - 0.36;
-      j.camara.pitch = 0.17;
+      j.estado.poderes.escudo = true;
+      j.estado.poderes.turbo = 8;
     });
-    await page.waitForTimeout(600);
-    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mascota_ropa_real.png') });
-    console.log('Captura: mascota_ropa_real.png');
 
-    // Avanzar un poco con teclado para verificar controles PC
-    await page.evaluate(() => {
+    // Captura 1: Aldea integrada en Fase 1-1 con casitas, árboles cercanos y pastillas de poder
+    await situarEnTramo(page, 'aldea', 6.5, 0.34);
+    const numPoderes = await page.locator('#hud-poderes .pill-poder').count();
+    if (numPoderes < 2) throw new Error(`Faltan pastillas en #hud-poderes (${numPoderes})`);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'nuevo_aldea_potenciador.png') });
+    console.log('Captura: nuevo_aldea_potenciador.png');
+
+    // Captura 2: Tobogán rápido en Fase 1-1 con flechas turbo y paisaje cercano
+    await situarEnTramo(page, 'tobogan', -0.5, 0.25);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'nuevo_tobogan_turbo.png') });
+    console.log('Captura: nuevo_tobogan_turbo.png');
+
+    // Captura 3: Lago del salto abierto en Fase 1-1 con balsas, trampolín central y árboles en orillas
+    await situarEnTramo(page, 'lago_salto', -1.0, 0.32);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'nuevo_lago_salto.png') });
+    console.log('Captura: nuevo_lago_salto.png');
+
+    // Captura 4: Fase 1-2 en modo Contrarreloj frente a molinos con barras giratorias y aros +5 s
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-2', { contrarreloj: true }); });
+    await page.waitForTimeout(1100);
+    const infoContra = await page.evaluate(() => {
       const j = window.__JUEGO__;
-      j.camara.distBase = 8.2;
-      j.camara.reiniciarA(j.estado);
+      const arosVisibles = (j.colisiones.arosTiempo || []).filter(a => {
+        const o = j.escena3d.objetos.get(a.id);
+        return o && o.visible;
+      }).length;
+      return {
+        modoContra: j.estado.modoContrarreloj,
+        tiempoRestante: j.estado.tiempoRestante,
+        arosVisibles
+      };
     });
-    await page.keyboard.down('KeyW');
-    await page.waitForTimeout(900);
-    await page.keyboard.up('KeyW');
-
-    // Captura 2: En Fase 1-1 frente al puente roto / trampolín
-    await situarEnTramo(page, 'trampolines', -1.8, 0.35);
-    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'pruebas_variadas_1.png') });
-    console.log('Captura: pruebas_variadas_1.png');
-
-    // Captura 3: En Fase 2-2 (Otoño) frente a plataformas móviles / puente roto
-    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('2-2'); });
-    await page.waitForTimeout(1100);
-    await situarEnTramo(page, 'moviles', -1.5, 0.38);
-    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'pruebas_variadas_2.png') });
-    console.log('Captura: pruebas_variadas_2.png');
-
-    // Captura 4: En Fase 3-1 (Desierto) frente a plataformas quebradizas de arenisca
-    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('3-1'); });
-    await page.waitForTimeout(1100);
-    await situarEnTramo(page, 'fragiles', -1.5, 0.36);
-    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'pruebas_variadas_3.png') });
-    console.log('Captura: pruebas_variadas_3.png');
+    console.log('Info Contrarreloj 1-2:', infoContra);
+    if (!infoContra.modoContra || infoContra.arosVisibles < 3) {
+      throw new Error(`Contrarreloj mal inicializado en 1-2: ${JSON.stringify(infoContra)}`);
+    }
+    await situarEnTramo(page, 'molinos', -1.5, 0.36);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'nuevo_molinos_contrarreloj.png') });
+    console.log('Captura: nuevo_molinos_contrarreloj.png');
 
     await ctxPc.close();
 
-    // 2. Móvil horizontal (844x390, táctil) con el nuevo Brincón en Fase 1-2 (ruta bifurcada)
+    // 2. Móvil horizontal (844x390, táctil) en Fase 1-1 Contrarreloj comprobando HUD + controles
     const ctxMovil = await browser.newContext({
       viewport: { width: 844, height: 390 },
       hasTouch: true,
@@ -146,31 +160,41 @@ async function main() {
     const pageMovil = await ctxMovil.newPage();
     vigilar(pageMovil, 'Movil');
 
-    await pageMovil.goto(`${url}?fase=1-2&personaje=mascota`, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await pageMovil.goto(`${url}?fase=1-1&modo=contrarreloj&personaje=mascota`, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await esperarEscenaLista(pageMovil);
-    await situarEnTramo(pageMovil, 'bifurcacion', -1.5, 0.25);
+    await pageMovil.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.estado.poderes.escudo = true;
+      j.estado.poderes.supersalto = 8;
+    });
+    await situarEnTramo(pageMovil, 'lago_salto', -1.5, 0.25);
 
     const uiMovil = await pageMovil.evaluate(() => {
       const cm = document.getElementById('controles-movil');
       const joy = document.getElementById('joystick').getBoundingClientRect();
       const btn = document.getElementById('btn-salto-movil').getBoundingClientRect();
+      const pillT = document.getElementById('pill-tiempo').getBoundingClientRect();
+      const poderes = document.getElementById('hud-poderes').getBoundingClientRect();
+      const solapaJoyHud = Math.max(joy.top, Math.max(pillT.bottom, poderes.bottom)) < Math.min(joy.bottom, Math.max(pillT.bottom, poderes.bottom));
       return {
         controlesVisibles: !cm.hidden,
         joyRight: joy.right,
         btnLeft: btn.x,
-        btnRight: btn.right,
-        btnBottom: btn.bottom,
+        pillTiempoBottom: pillT.bottom,
+        poderesBottom: poderes.bottom,
+        joyTop: joy.top,
+        solapaJoyHud,
         vw: window.innerWidth,
         vh: window.innerHeight
       };
     });
     console.log('UI Móvil:', uiMovil);
-    if (!uiMovil.controlesVisibles || uiMovil.joyRight >= uiMovil.btnLeft) {
-      throw new Error('Controles móviles mal dispuestos');
+    if (!uiMovil.controlesVisibles || uiMovil.joyRight >= uiMovil.btnLeft || uiMovil.poderesBottom >= uiMovil.joyTop) {
+      throw new Error(`Controles móviles o HUD mal dispuestos: ${JSON.stringify(uiMovil)}`);
     }
 
-    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'movil_actualizado.png') });
-    console.log('Captura: movil_actualizado.png');
+    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'nuevo_movil_horizontal.png') });
+    console.log('Captura: nuevo_movil_horizontal.png');
     await ctxMovil.close();
 
     if (erroresPagina.length || erroresConsola.length || fallosRed.length) {

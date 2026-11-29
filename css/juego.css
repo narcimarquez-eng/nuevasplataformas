@@ -723,6 +723,75 @@ html, body {
   color: var(--texto);
 }
 
+/* Selector de modo Normal / Contrarreloj y pastillas de poderes */
+.selector-modo-juego {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.btn-modo {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--texto-suave);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.btn-modo.activo {
+  background: linear-gradient(135deg, #22d3ee, #0284c7);
+  color: #0f172a;
+}
+
+.hud-poderes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pill-poder {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+}
+
+.pill-poder.turbo { background: #22d3ee; }
+.pill-poder.supersalto { background: #4ade80; }
+.pill-poder.iman { background: #d8b4fe; }
+.pill-poder.escudo { background: #60a5fa; }
+
+.pill-combo {
+  background: rgba(245, 158, 11, 0.88);
+  color: #0f172a;
+  border-color: #fde68a;
+}
+
+.pill-tiempo.alerta-tiempo {
+  background: rgba(185, 28, 28, 0.86);
+  border-color: #fca5a5;
+  color: #ffffff;
+  animation: pulsoTiempo 0.75s infinite alternate;
+}
+
+@keyframes pulsoTiempo {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
 @media (max-width: 920px), (pointer: coarse) {
   .ayuda-pc {
     display: none;

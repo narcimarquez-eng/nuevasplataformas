@@ -244,6 +244,18 @@
   registrarTipo({ id: 'checkpoint', nombre: 'Punto de control', icono: '⛳', grupo: 'juego', props: { orden: 1, ancho: 12, alto: 5, color: '#3498db' },
     campos: [NUM('orden', 'Orden', 1, 999, 1), NUM('ancho', 'Ancho', 2, 80), NUM('alto', 'Alto', 2, 30), COLOR('color')] });
   registrarTipo({ id: 'moneda', nombre: 'Coleccionable', icono: '🪙', grupo: 'juego', props: { color: '#f1c40f', tam: 1 }, campos: [COLOR('color'), NUM('tam', 'Tamaño', 0.2, 10, 0.1)] });
+  registrarTipo({ id: 'potenciador', nombre: 'Potenciador', icono: '⚡', grupo: 'juego',
+    props: { poder: 'turbo', duracion: 9 },
+    campos: [{ k: 'poder', n: 'Poder', t: 'sel', op: [['turbo', 'Turbo velocidad'], ['supersalto', 'Supersalto + doble salto'], ['iman', 'Imán de monedas'], ['escudo', 'Escudo salvavidas']] }, NUM('duracion', 'Duración (s)', 2, 30, 1)] });
+  registrarTipo({ id: 'obstaculo', nombre: 'Obstáculo giratorio', icono: '🌀', grupo: 'juego',
+    props: { subtipo: 'barra', radio: 4.2, vel: 1.65, fase: 0, alto: 0.75 },
+    campos: [NUM('radio', 'Radio', 1.5, 12, 0.2), NUM('vel', 'Velocidad (rad/s)', -5, 5, 0.1), NUM('alto', 'Altura eje', 0.3, 4, 0.1)] });
+  registrarTipo({ id: 'casita', nombre: 'Casita de aldea', icono: '🏠', grupo: 'rpg',
+    props: { estilo: 'andaluz', ancho: 5.5, fondo: 5.0, alto: 4.2, semilla: 1 },
+    campos: [NUM('ancho', 'Ancho', 3, 14, 0.5), NUM('fondo', 'Fondo', 3, 14, 0.5), NUM('alto', 'Alto', 2.5, 10, 0.5)] });
+  registrarTipo({ id: 'aro_tiempo', nombre: 'Aro de tiempo', icono: '⏱', grupo: 'juego',
+    props: { segundos: 5, radio: 2.2 },
+    campos: [NUM('segundos', 'Segundos extra', 1, 20, 1), NUM('radio', 'Radio', 1, 6, 0.2)] });
   registrarTipo({ id: 'luz', nombre: 'Luz', icono: '💡', grupo: 'juego', props: { color: '#ffd38a', intensidad: 40, alcance: 30 },
     campos: [COLOR('color'), NUM('intensidad', 'Intensidad', 0, 2000, 1), NUM('alcance', 'Alcance (m)', 1, 300, 1)] });
   registrarTipo({ id: 'cartel', nombre: 'Cartel', icono: '🪧', grupo: 'juego', props: { texto: 'Cartel', color: '#8b5a2b' }, campos: [{ k: 'texto', n: 'Texto', t: 'texto' }, COLOR('color')] });
@@ -2068,6 +2080,51 @@
       s += rng.range(3.4 * fS + 0.4, 4.7 * fS);
       T.push({ tipo: 'pilares', largo: s, pi, sube });
     };
+    // Tobogán rápido en U con pad turbo al inicio
+    const tobogan = (largo = 36, baja = 10.5) => {
+      T.push({ tipo: 'tobogan', largo, baja, sube: -baja });
+    };
+    // Aldea integrada en la ruta con casitas y plataforma bonus en altura
+    const aldea = () => {
+      T.push({ tipo: 'aldea', largo: 44, sube: 0 });
+    };
+    // Lago abierto con muelles, balsas flotantes y trampolín central
+    const lagoSalto = (n = 5) => {
+      const pl = [];
+      let s = 2.2;
+      const mid = Math.floor(n / 2);
+      let gapMaxNext = null;
+      for (let k = 0; k < n; k++) {
+        const esTramp = n >= 4 && k === mid;
+        const maxGap = gapMaxNext || (3.0 * fS);
+        const hueco = rng.range(Math.max(1.9, maxGap - 0.8), maxGap);
+        const tam = esTramp ? 3.4 : rng.range(3.25, 3.7);
+        s += hueco + tam / 2;
+        const movil = (!esTramp && k % 2 === 1 && dif >= 0.35)
+          ? { ejeLocal: 'x', amp: rng.range(1.1, 1.55), vel: rng.range(0.95, 1.25), fase: k * 1.3 }
+          : null;
+        pl.push({
+          s,
+          lat: movil ? 0 : (esTramp ? 0 : (k % 2 ? 1 : -1) * rng.range(0.5, 1.85)),
+          y: esTramp ? 0.22 : rng.range(-0.15, 0.2),
+          tam,
+          estilo: esTramp ? 'trampolin' : 'balsa',
+          rebote: esTramp ? 15.8 : 0,
+          grosor: esTramp ? 0.65 : 0.55,
+          movil
+        });
+        s += tam / 2;
+        gapMaxNext = esTramp ? (4.4 * fS) : null;
+      }
+      const finGap = gapMaxNext || (3.0 * fS);
+      s += rng.range(Math.max(1.9, finGap - 0.7), finGap) + 2.2;
+      T.push({ tipo: 'lago_salto', largo: s, pl, sube: 0 });
+    };
+    // Puente ancho con barras giratorias saltables
+    const molinos = (n = 3) => {
+      const largo = Math.max(30, n * 10 + 6);
+      T.push({ tipo: 'molinos', largo, n, sube: 0 });
+    };
 
     // Inicio configurable por fase
     llano(24, { inicio: true });
@@ -2080,10 +2137,10 @@
     else { escalones(3); llano(10); grieta(); llano(12, { control: true }); }
 
     const mapaBloques = {
-      abismo: () => { rampa(32, 7); abismo(rng.int(4, 5), 3); llano(12, { control: true }); },
-      pilares: () => { pilares(rng.int(4, 6), 3); escalones(2); llano(10, { control: true }); },
+      abismo: () => { rampa(30, 6.5); abismo(rng.int(4, 5), 3); llano(12, { control: true }); },
+      pilares: () => { pilares(rng.int(4, 5), 2.5); escalones(2); llano(10, { control: true }); },
       muro: () => { muro(); llano(12, { control: true }); },
-      grieta: () => { grieta(); rampa(26, 7); llano(8); grieta(); llano(12, { control: true }); },
+      grieta: () => { grieta(); rampa(24, 6); llano(8); grieta(); llano(12, { control: true }); },
       rio: () => { rio(rng.int(4, 5), 2); llano(12, { control: true }); },
       lago: () => { lago(rng.int(4, 5)); escalones(2); llano(12, { control: true }); },
       pasarela: () => { pasarela(rng.int(4, 5), 2); llano(12, { control: true }); },
@@ -2093,7 +2150,11 @@
       moviles: () => { moviles(rng.int(3, 4), 2); llano(12, { control: true }); },
       fragiles: () => { fragiles(rng.int(4, 5), 2); llano(12, { control: true }); },
       bifurcacion: () => { bifurcacion(4, 2); llano(12, { control: true }); },
-      descenso: () => { descenso(rng.int(3, 4)); llano(10, { control: true }); }
+      descenso: () => { descenso(rng.int(3, 4)); llano(10, { control: true }); },
+      tobogan: () => { tobogan(36, 10.5); llano(12, { control: true }); },
+      aldea: () => { aldea(); llano(12, { control: true }); },
+      lago_salto: () => { lagoSalto(5); llano(12, { control: true }); },
+      molinos: () => { molinos(rng.int(2, 3)); llano(12, { control: true }); }
     };
 
     if (Array.isArray(opts.bloques) && opts.bloques.length) {
@@ -2110,6 +2171,10 @@
         { req: 'moviles', fn: mapaBloques.moviles },
         { req: 'fragiles', fn: mapaBloques.fragiles },
         { req: 'bifurcacion', fn: mapaBloques.bifurcacion },
+        { req: 'tobogan', fn: mapaBloques.tobogan },
+        { req: 'aldea', fn: mapaBloques.aldea },
+        { req: 'lago_salto', fn: mapaBloques.lago_salto },
+        { req: 'molinos', fn: mapaBloques.molinos },
         { req: 'rio', fn: mapaBloques.rio },
         { req: 'lago', fn: mapaBloques.lago }
       ];
@@ -2126,6 +2191,7 @@
     else if (fin === 'fragiles') { fragiles(4, 2); escalones(3); }
     else if (fin === 'pasarela') { pasarela(4, 2); rampa(18, 4); }
     else if (fin === 'muro') { muro(); escalones(2); }
+    else if (fin === 'molinos') { molinos(2); rampa(16, 4); }
     else if (permite('abismo')) { abismo(rng.int(4, 5), 4); escalones(3); rampa(18, 4); }
     else { escalones(4); rampa(20, 6); }
 
@@ -2154,14 +2220,14 @@
     }
     const en = s => eje[Math.max(0, Math.min(eje.length - 1, Math.round(s)))];
     const aMundo = (s, lat) => { const q = en(s); return { x: q.x - q.tz * lat, z: q.z + q.tx * lat }; };
-    // 2. Alturas del recorrido (absolutas): compensa si hay descensos para quedar siempre por encima del valle
+    // 2. Alturas del recorrido (absolutas): compensa si hay descensos o toboganes para quedar siempre sobre el valle
     const base = t.alturas.slice();
     const baseEn = (xx, zz) => alturaEn(esc, xx, zz);
     let Hrel = 0, minRel = 0;
     for (const tr of tramos) {
       if (tr.tipo === 'rampa' || tr.tipo === 'abismo' || tr.tipo === 'pilares' || tr.tipo === 'rio'
         || tr.tipo === 'pasarela' || tr.tipo === 'moviles' || tr.tipo === 'fragiles'
-        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines') {
+        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan') {
         Hrel += (tr.sube || 0);
       } else if (tr.tipo === 'escalones') Hrel += tr.n * tr.alto;
       else if (tr.tipo === 'descenso') Hrel -= tr.n * tr.alto;
@@ -2173,7 +2239,7 @@
       tr.h0 = H;
       if (tr.tipo === 'rampa' || tr.tipo === 'abismo' || tr.tipo === 'pilares' || tr.tipo === 'rio'
         || tr.tipo === 'pasarela' || tr.tipo === 'moviles' || tr.tipo === 'fragiles'
-        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines') {
+        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan') {
         H += (tr.sube || 0);
       } else if (tr.tipo === 'escalones') H += tr.n * tr.alto;
       else if (tr.tipo === 'descenso') H -= tr.n * tr.alto;
@@ -2188,6 +2254,19 @@
       const tr = busca(Math.max(0, Math.min(total - 0.001, s))), u = s - tr.s0;
       switch (tr.tipo) {
         case 'rampa': return { h: tr.h0 + tr.sube * suave(u / tr.largo) };
+        case 'tobogan': {
+          const hBaseT = tr.h0 - tr.baja * suave(u / tr.largo);
+          const borde = Math.max(0, Math.abs(lat) - 3.7);
+          return { h: hBaseT + Math.min(3.0, borde * 0.75), ancho: Math.max(ANCHO, 8.5), tobogan: true };
+        }
+        case 'aldea': return { h: tr.h0, ancho: Math.max(ANCHO + 5, 14.5) };
+        case 'molinos': return { h: tr.h0, ancho: Math.max(ANCHO, 9.5) };
+        case 'lago_salto': {
+          if (u < 2.2) return { h: tr.h0 };
+          if (u > tr.largo - 2.2) return { h: tr.h1 };
+          if (Math.abs(lat) >= 16.5) return { h: tr.h0 + 4.2, pared: true, ancho: 23 };
+          return { h: tr.h0 - 4.2, charca: true, ancho: 16.5 };
+        }
         case 'escalones': { const k = Math.min(tr.n, Math.max(0, Math.floor((u - 1) / tr.huella) + 1)); return { h: tr.h0 + k * tr.alto }; }
         case 'descenso': { const k = Math.min(tr.n, Math.max(0, Math.floor((u - 1) / tr.huella) + 1)); return { h: tr.h0 - k * tr.alto }; }
         case 'grieta': case 'abismo': case 'pasarela': case 'moviles': case 'fragiles': case 'bifurcacion':
@@ -2259,11 +2338,12 @@
         if (dl < lado - 6 && busca(Math.max(0, Math.min(total - 0.01, s))).tipo === 'rio') t.materiales[k] = 9; // lecho del río: grava, sin hierba
         continue;
       }
-      const anchoEf = pf.pared || pf.charca ? ANCHO + 2.5 : ancho; // las paredes de la poza, enteras hasta el borde
+      const anchoEf = pf.pared ? (pf.ancho || (ANCHO + 2.5)) : (pf.ancho || (pf.charca ? ANCHO + 2.5 : ancho)); // las paredes/orillas enteras hasta el borde
       const w = suaveEntre(anchoEf, anchoEf + margen, dl);
       t.alturas[k] = lerp(pf.h, mz, w);
       if (dl < 1.4 && !pf.ancho && !pf.charca) sendero.add(k);
       if (pf.charca) t.materiales[k] = 9;
+      if (pf.tobogan && dl < 3.6) t.materiales[k] = t.bioma === 'volcanico' ? 19 : (t.bioma === 'nevado' ? 6 : 9);
     }
     // los bordes de los tajos, rectos: el punto cuyo eje cae en el tajo pero está pegado a suelo transitable no se suaviza
     // 4. Suelo: senda según bioma por el centro, roca en las paredes (lo hace el material automático por pendiente)
@@ -2297,11 +2377,32 @@
         }
       }
     }
+    const potenciador = (s, lat, hAbs, poder, duracion = 9) => {
+      const q = aMundo(s, lat);
+      return ponerY(crearElemento(esc, 'potenciador', q.x, q.z, { poder, duracion }), hAbs + 1.4);
+    };
+    const aroTiempo = (s, lat, hAbs, segundos = 5) => {
+      const q = aMundo(s, lat);
+      const el = ponerY(crearElemento(esc, 'aro_tiempo', q.x, q.z, { segundos, radio: 2.3 }), hAbs + 2.1);
+      el.rotY = rotEn(s);
+      return el;
+    };
     let nControl = 0;
     const plataformas = [];
+    const poderesCiclo = ['turbo', 'supersalto', 'iman', 'escudo'];
+    let idxPoder = 0;
+    let totalPotenciadores = 0;
+    let totalAros = 0;
+    const tramosSalidaControl = [];
     for (const tr of tramos) {
       if (tr.inicio) { const q = en(tr.s0 + 4); const el = crearElemento(esc, 'inicio', q.x, q.z); el.rotY = rotEn(tr.s0 + 4); }
-      if (tr.control) { const q = en(tr.s0 + tr.largo / 2); const el = crearElemento(esc, 'checkpoint', q.x, q.z, { orden: ++nControl, ancho: ANCHO * 2 - 2, alto: 5, nombre: 'Control ' + nControl }); el.rotY = rotEn(tr.s0 + tr.largo / 2); }
+      if (tr.control) {
+        const sc = tr.s0 + tr.largo / 2;
+        const q = en(sc);
+        const el = crearElemento(esc, 'checkpoint', q.x, q.z, { orden: ++nControl, ancho: ANCHO * 2 - 2, alto: 5, nombre: 'Control ' + nControl });
+        el.rotY = rotEn(sc);
+        tramosSalidaControl.push({ s: tr.s0 + 2.5, h: tr.h0 });
+      }
       if (tr.tipo === 'grieta') moneda(tr.s0 + tr.largo / 2, 0, tr.h0 + 1);
       if (tr.tipo === 'abismo') {
         tr.pl.forEach((pl, k) => {
@@ -2310,6 +2411,120 @@
           plataformas.push({ el, h: tr.h0 + pl.y, tam: pl.tam, ancho: pl.tam, largoS: pl.tam, s: tr.s0 + pl.s, lat: pl.lat, tramo: tr });
           if (k % 2 === 1) moneda(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y);
         });
+      }
+      if (tr.tipo === 'tobogan') {
+        const elPad = plataforma(tr.s0 + 2.2, 0, tr.h0 + 0.16, 4.2, {
+          ancho: 4.4, fondo: 3.4, grosor: 0.2, estilo: 'turbo_suelo', textura: ''
+        });
+        plataformas.push({ el: elPad, h: tr.h0 + 0.16, tam: 4.2, ancho: 4.4, largoS: 3.4, s: tr.s0 + 2.2, lat: 0, tramo: tr });
+        for (let k = 1; k <= 6; k++) {
+          const f = k / 7;
+          const u = f * tr.largo;
+          const latM = Math.sin(k * 1.15) * 1.9;
+          const hM = tr.h0 - tr.baja * suave(u / tr.largo);
+          moneda(tr.s0 + u, latM, hM);
+        }
+        const hMit = tr.h0 - tr.baja * suave(0.42);
+        potenciador(tr.s0 + tr.largo * 0.42, 0, hMit, idxPoder++ % 2 === 0 ? 'turbo' : 'iman', 9);
+        totalPotenciadores++;
+        const hAro = tr.h0 - tr.baja * suave(0.74);
+        aroTiempo(tr.s0 + tr.largo * 0.74, 0, hAro, 5);
+        totalAros++;
+      }
+      if (tr.tipo === 'aldea') {
+        const listaArbAldea = estiloBioma.especies.filter(e => e !== 'mixto');
+        for (let k = 0; k < 3; k++) {
+          const sCasa = tr.s0 + 9 + k * 12;
+          for (const sg of [-1, 1]) {
+            const latC = sg * 10.6;
+            const qc = aMundo(sCasa, latC);
+            const estiloCasa = t.bioma === 'desierto' ? 'desierto' : t.bioma === 'nevado' ? 'nordico' : t.bioma === 'volcanico' ? 'enano' : 'andaluz';
+            const cas = crearElemento(esc, 'casita', Math.round(qc.x * 10) / 10, Math.round(qc.z * 10) / 10, {
+              estilo: estiloCasa, ancho: 5.2, fondo: 4.8, alto: 4.2, semilla: rng.int(1, 9999)
+            });
+            cas.rotY = rotEn(sCasa) + (sg > 0 ? -90 : 90);
+            ponerY(cas, tr.h0 - 0.05);
+          }
+        }
+        if (listaArbAldea.length) {
+          for (const [sA, latA] of [[tr.s0 + 15, 7.6], [tr.s0 + 29, -8.2]]) {
+            const qa = aMundo(sA, latA);
+            const arb = crearElemento(esc, 'arbol', Math.round(qa.x * 10) / 10, Math.round(qa.z * 10) / 10, {
+              especie: rng.pick(listaArbAldea), alto: 9
+            });
+            ponerY(arb, tr.h0 - 0.1);
+          }
+        }
+        // Recorrido opcional sobre tarima elevada con trampolín en un lateral de la plaza
+        const trmp = plataforma(tr.s0 + 13, -5.0, tr.h0 + 0.45, 3.0, { estilo: 'trampolin', rebote: 15.6, grosor: 0.45, textura: '' });
+        plataformas.push({ el: trmp, h: tr.h0 + 0.45, tam: 3.0, ancho: 3.0, largoS: 3.0, s: tr.s0 + 13, lat: -5.0, rebote: 15.6, tramo: tr });
+        const tarima = plataforma(tr.s0 + 20, -5.0, tr.h0 + 4.1, 4.2, { estilo: 'madera', ancho: 4.2, fondo: 4.4, grosor: 0.8, textura: '' });
+        plataformas.push({ el: tarima, h: tr.h0 + 4.1, tam: 4.2, ancho: 4.2, largoS: 4.4, s: tr.s0 + 20, lat: -5.0, tramo: tr });
+        moneda(tr.s0 + 18.5, -5.0, tr.h0 + 4.2);
+        moneda(tr.s0 + 21.5, -5.0, tr.h0 + 4.2);
+        potenciador(tr.s0 + 20, -5.0, tr.h0 + 4.2, poderesCiclo[idxPoder++ % poderesCiclo.length], 10);
+        totalPotenciadores++;
+        aroTiempo(tr.s0 + tr.largo * 0.68, 0, tr.h0, 5);
+        totalAros++;
+      }
+      if (tr.tipo === 'lago_salto') {
+        const sm = tr.s0 + tr.largo / 2, q = en(sm);
+        const nivelAgua = tr.h0 - 0.85;
+        const ag = crearElemento(esc, 'agua', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, {
+          ancho: 42, largo: Math.round((tr.largo - 2.4) * 10) / 10,
+          color: t.bioma === 'volcanico' ? '#e85a1c' : '#26738e',
+          corriente: 0.25, nombre: t.bioma === 'volcanico' ? 'Lago de lava' : 'Lago del salto'
+        });
+        ag.rotY = rotEn(sm);
+        ag.y = nivelAgua - alturaEn(esc, ag.x, ag.z);
+        tr.nivelAgua = nivelAgua;
+
+        tr.pl.forEach((pl, k) => {
+          const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.tam, {
+            estilo: pl.estilo || 'balsa',
+            rebote: pl.rebote || 0,
+            movil: pl.movil || undefined,
+            grosor: pl.grosor || 0.55,
+            textura: ''
+          });
+          plataformas.push({
+            el, h: tr.h0 + pl.y, tam: pl.tam, ancho: pl.tam, largoS: pl.tam,
+            s: tr.s0 + pl.s, lat: pl.lat, rebote: pl.rebote || 0, movil: pl.movil || undefined, tramo: tr
+          });
+          moneda(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y + (pl.rebote ? 2.4 : 0.1));
+        });
+        const listaArbLago = estiloBioma.especies.filter(e => e !== 'mixto');
+        if (listaArbLago.length) {
+          for (const [sOrilla, latOrilla] of [[tr.s0 + tr.largo * 0.35, -19.5], [tr.s0 + tr.largo * 0.65, 19.5]]) {
+            const qo = aMundo(sOrilla, latOrilla);
+            if (dentro(esc, qo.x, qo.z)) {
+              const arb = crearElemento(esc, 'arbol', Math.round(qo.x * 10) / 10, Math.round(qo.z * 10) / 10, {
+                especie: rng.pick(listaArbLago), alto: 10
+              });
+              arb.y = -0.15;
+            }
+          }
+        }
+        aroTiempo(sm, 0, tr.h0 + 1.5, 5);
+        totalAros++;
+      }
+      if (tr.tipo === 'molinos') {
+        const nM = tr.n || 3;
+        tr.obstaculos = [];
+        for (let k = 0; k < nM; k++) {
+          const so = tr.s0 + ((k + 1) * tr.largo) / (nM + 1);
+          const qo = en(so);
+          const vel = (k % 2 ? -1 : 1) * rng.range(1.45, 1.82);
+          const fase = k * 1.15;
+          const ob = ponerY(crearElemento(esc, 'obstaculo', Math.round(qo.x * 10) / 10, Math.round(qo.z * 10) / 10, {
+            subtipo: 'barra', radio: 4.1, vel, fase, alto: 0.72
+          }), tr.h0);
+          ob.rotY = rotEn(so);
+          tr.obstaculos.push({ id: ob.id, s: so, radio: 4.1, vel, fase, alto: 0.72 });
+          if (k + 1 < nM) moneda(so + tr.largo / (2 * (nM + 1)), k % 2 ? -2.2 : 2.2, tr.h0);
+        }
+        potenciador(tr.s0 + tr.largo * 0.5, 3.6, tr.h0, idxPoder++ % 2 === 0 ? 'escudo' : 'supersalto', 10);
+        totalPotenciadores++;
       }
       if (tr.tipo === 'pasarela') {
         tr.pl.forEach((pl, k) => {
@@ -2401,6 +2616,32 @@
         tr.meta = meta;
       }
     }
+    // Garantizar potenciadores, aros de tiempo y árboles pegados a tramos firmes en todas las fases
+    for (let k = 0; k < tramosSalidaControl.length && totalPotenciadores < 2; k++) {
+      const ref = tramosSalidaControl[k];
+      potenciador(ref.s, (k % 2 ? 1 : -1) * 2.4, ref.h, poderesCiclo[idxPoder++ % poderesCiclo.length], 9);
+      totalPotenciadores++;
+    }
+    for (let k = 0; k < tramosSalidaControl.length && totalAros < 3; k++) {
+      const ref = tramosSalidaControl[k];
+      aroTiempo(ref.s + 2.5, 0, ref.h, 5);
+      totalAros++;
+    }
+    const listaArbCerca = estiloBioma.especies.filter(e => e !== 'mixto');
+    for (const tr of tramos) {
+      if (tr.tipo !== 'rampa' && tr.tipo !== 'llano' && tr.tipo !== 'tobogan') continue;
+      if (tr.largo < 16 || !listaArbCerca.length) continue;
+      const sm = tr.s0 + tr.largo * 0.5;
+      const sg = rng.next() < 0.5 ? 1 : -1;
+      const latA = sg * (ANCHO + rng.range(4.0, 6.8));
+      const qa = aMundo(sm, latA);
+      if (dentro(esc, qa.x, qa.z) && alturaEn(esc, qa.x, qa.z) >= Math.min(tr.h0, tr.h1) - 4) {
+        const arb = crearElemento(esc, 'arbol', Math.round(qa.x * 10) / 10, Math.round(qa.z * 10) / 10, {
+          especie: rng.pick(listaArbCerca), alto: Math.round(rng.range(9, 14))
+        });
+        arb.y = -0.15;
+      }
+    }
     // punto de vista: en el valle, mirando la cumbre
     const fin = en(total - 10), mitad = en(total * 0.5);
     const v = crearElemento(esc, 'camara', Math.round(mitad.x - mitad.tz * 70), Math.round(mitad.z + mitad.tx * 70), { altura: 40, inclinacion: -15 });
@@ -2419,9 +2660,24 @@
     if (eje.some(q => !dentro(esc, q.x, q.z))) mal.push('la ruta se sale del terreno');
     for (let i = 0; i < eje.length; i += 4) for (let j = i + 60; j < eje.length; j += 4) if (Math.hypot(eje[i].x - eje[j].x, eje[i].z - eje[j].z) < 40) { mal.push('la ruta pasa cerca de sí misma'); i = eje.length; break; }
     for (const tr of tramos) {
-      if (tr.tipo === 'llano' || tr.tipo === 'rampa' || tr.tipo === 'escalones' || tr.tipo === 'descenso') {
+      if (tr.tipo === 'llano' || tr.tipo === 'rampa' || tr.tipo === 'escalones' || tr.tipo === 'descenso'
+        || tr.tipo === 'tobogan' || tr.tipo === 'aldea' || tr.tipo === 'molinos') {
         let prev = suelo(tr.s0 + 1, 0);
         for (let s = tr.s0 + 1.5; s < tr.s1 - 1; s += 0.5) { const h = suelo(s, 0); if (h - prev >= salto.alto) { mal.push(tr.tipo + ': escalón demasiado alto'); break; } prev = h; }
+      }
+      if (tr.tipo === 'lago_salto') {
+        const lista = plataformas.filter(q => q.tramo === tr).sort((a, b) => a.s - b.s);
+        let sP = tr.s0 + 2.2, hP = tr.h0, limL = salto.largo, limA = salto.alto;
+        for (const pl of lista) {
+          const half = (pl.largoS || pl.tam) / 2;
+          if (pl.s - half - sP > limL || pl.h - hP > limA) mal.push('lago_salto: balsa fuera de alcance');
+          sP = pl.s + half; hP = pl.h;
+          limL = pl.rebote > 0 ? sTramp.largo : salto.largo;
+          limA = pl.rebote > 0 ? sTramp.alto : salto.alto;
+        }
+        if ((tr.s1 - 2.2) - sP > limL || tr.h1 - hP > limA) mal.push('lago_salto: orilla final fuera de alcance');
+        const sm = (tr.s0 + tr.s1) / 2;
+        if ([0, -8, 8, -14, 14].some(lat => suelo(sm, lat) >= tr.h0 - 1.5)) mal.push('lago_salto: poco hondo o rodeable');
       }
       const esHuecoAbierto = tr.tipo === 'grieta' || tr.tipo === 'abismo' || tr.tipo === 'rio'
         || tr.tipo === 'pasarela' || tr.tipo === 'moviles' || tr.tipo === 'fragiles'
@@ -2549,7 +2805,9 @@
         s1: Math.round(tr.s1 * 100) / 100,
         h0: Math.round(tr.h0 * 100) / 100,
         h1: Math.round(tr.h1 * 100) / 100,
+        baja: tr.baja != null ? Math.round(tr.baja * 100) / 100 : undefined,
         nivelAgua: tr.nivelAgua != null ? Math.round(tr.nivelAgua * 100) / 100 : undefined,
+        obstaculos: tr.obstaculos || undefined,
         cortes: tr.cortes ? tr.cortes.map(c => ({ sWall: c.sWall, alto: c.alto })) : undefined,
         pi: tr.pi ? tr.pi.map(pi => ({ s: pi.s, r: pi.r, lat: pi.lat, y: pi.y })) : undefined,
         pl: tr.pl ? tr.pl.map(pl => ({
@@ -2569,11 +2827,15 @@
       esc.juego = { tipo: 'plataformas', salto: Object.assign({}, SALTO), saltoTrampolin: Object.assign({}, SALTO_TRAMPOLIN),
         jugable: !problemas.length, intentos: intento + 1, problemas,
         recorrido: Math.round(nivel.total), desnivel: Math.round(nivel.tramos[nivel.tramos.length - 1].h1 - nivel.tramos[0].h0),
-        ancho: nivel.ancho, eje: ejeResumen, tramos: tramosResumen, plataformas: platResumen };
+        ancho: nivel.ancho, eje: ejeResumen, tramos: tramosResumen, plataformas: platResumen,
+        toboganes: tramosResumen.filter(t => t.tipo === 'tobogan').map(t => ({ s0: t.s0, s1: t.s1, h0: t.h0, h1: t.h1, baja: t.baja })),
+        potenciadores: esc.elementos.filter(e => e.tipo === 'potenciador').map(e => ({ id: e.id, poder: e.props.poder })),
+        obstaculos: esc.elementos.filter(e => e.tipo === 'obstaculo').map(e => ({ id: e.id, subtipo: e.props.subtipo })),
+        arosTiempo: esc.elementos.filter(e => e.tipo === 'aro_tiempo').map(e => ({ id: e.id, segundos: e.props.segundos })) };
     } });
 
-  // Alrededores del nivel de plataformas, separados por un barranco infranqueable (d > 44 m: sin atajos),
-  // pero al mismo nivel de la ruta y bien visibles al girar la cámara: mesetas arboladas, montañas, lagos, riscos y pueblo.
+  // Alrededores del nivel de plataformas, separados por un barranco infranqueable en huecos (d > 44 m)
+  // pero acercando bosques y mesetas hasta d ~ 24 m junto a las zonas sólidas para mayor integración con el paisaje.
   function decorarValle(esc, rng, nivel, opts) {
     opts = opts || {};
     const t = esc.terreno, r = t.res, p = paso(esc), m = t.tam / 2;
@@ -2581,22 +2843,39 @@
     const dR = (x, z) => { const g = aRejilla(esc, x, z), i = Math.max(0, Math.min(r - 1, Math.round(g.gi))), j = Math.max(0, Math.min(r - 1, Math.round(g.gj))); const d = nivel.distRuta[j * r + i]; return d === Infinity ? 999 : Math.sqrt(d); };
     const enEje = s => nivel.eje[Math.max(0, Math.min(nivel.eje.length - 1, Math.round(s)))];
     const hEje = s => nivel.hSuave ? nivel.hSuave[Math.max(0, Math.min(nivel.hSuave.length - 1, Math.round(s)))] : alturaEn(esc, enEje(s).x, enEje(s).z);
-    // 1. Balcones/mesetas laterales al nivel de la ruta (d > 44 m) y montañas cercanas con crestas
+    const tiposHueco = new Set(['grieta', 'abismo', 'rio', 'lago', 'lago_salto', 'pasarela', 'moviles', 'fragiles', 'bifurcacion']);
+    const esHuecoEje = new Uint8Array(nivel.eje.length);
+    for (const tr of nivel.tramos) {
+      if (tiposHueco.has(tr.tipo) || (tr.tipo === 'trampolines' && tr.modo === 'canon')) {
+        const i0 = Math.max(0, Math.floor(tr.s0 - 14));
+        const i1 = Math.min(nivel.eje.length - 1, Math.ceil(tr.s1 + 14));
+        for (let i = i0; i <= i1; i++) esHuecoEje[i] = 1;
+      }
+    }
+    const enZonaHueco = (x, z) => {
+      const g = aRejilla(esc, x, z);
+      const i = Math.max(0, Math.min(r - 1, Math.round(g.gi)));
+      const j = Math.max(0, Math.min(r - 1, Math.round(g.gj)));
+      const mi = nivel.mejorI ? nivel.mejorI[j * r + i] : -1;
+      return mi >= 0 ? esHuecoEje[mi] === 1 : true;
+    };
+    // 1. Balcones/mesetas laterales al nivel de la ruta y montañas cercanas con crestas
     const N = crearRuido(rng.int(1, 99999));
     for (let j = 0; j < r; j++) for (let i = 0; i < r; i++) {
       const k = j * r + i, x = -m + i * p, z = -m + j * p;
       const d = nivel.distRuta[k] === Infinity ? 999 : Math.sqrt(nivel.distRuta[k]);
-      if (d <= 44) continue; // franja del barranco intacta para no abrir atajos
       const mi = nivel.mejorI ? nivel.mejorI[k] : -1;
+      const dMin = (mi >= 0 && !esHuecoEje[mi]) ? 24 : 44;
+      if (d <= dMin) continue; // franja del barranco intacta para no abrir atajos
       if (mi >= 0 && nivel.hSuave) {
         const hRef = nivel.hSuave[mi];
         const ondulacion = N.fbm(x / 72, z / 72, 3) * 14 + N.ruido(x / 32, z / 32) * 3.5;
         const hBalcon = hRef - 1.5 + ondulacion;
-        const fBalcon = suaveEntre(44, 60, d);
+        const fBalcon = suaveEntre(dMin, dMin + 16, d);
         if (hBalcon > t.alturas[k]) t.alturas[k] = lerp(t.alturas[k], hBalcon, fBalcon);
       }
       const cresta = 1 - Math.abs(N.ruido(x / 145, z / 145));
-      const fMont = suaveEntre(0.26, 0.94, Math.max(Math.abs(x), Math.abs(z)) / m) * suaveEntre(68, 128, d);
+      const fMont = suaveEntre(0.24, 0.94, Math.max(Math.abs(x), Math.abs(z)) / m) * suaveEntre(56, 118, d);
       if (fMont > 0) {
         t.alturas[k] += fMont * fMont * (24 + cresta * cresta * 54 + N.fbm(x / 65, z / 65, 3) * 11);
       }
@@ -2717,7 +2996,7 @@
     if (estiloBioma.especies.length) {
       const nBosques = t.bioma === 'desierto' ? 6 : 16;
       bosquesDonde(esc, rng, nBosques,
-        (x, z) => dR(x, z) > 50 && dR(x, z) < 195 && suave2(x, z) && lejosPueblo(x, z, 20) && lejosLagos(x, z, 14),
+        (x, z) => dR(x, z) > (enZonaHueco(x, z) ? 50 : 28) && dR(x, z) < 195 && suave2(x, z) && lejosPueblo(x, z, 20) && lejosLagos(x, z, 14),
         g => ({ radio: g.int(18, 38), especie: g.pick(estiloBioma.especies), densidad: t.bioma === 'desierto' ? g.range(1.4, 2.5) : g.range(2.6, 5.2) }));
 
       const listaArb = estiloBioma.especies.filter(e => e !== 'mixto');
@@ -2727,9 +3006,9 @@
           const s = rng.range(18, nivel.total - 18);
           const q = enEje(s);
           const sg = k % 2 ? 1 : -1;
-          const lat = sg * rng.range(50, 68);
+          const lat = sg * rng.range(26, 54);
           const ax = q.x - q.tz * lat, az = q.z + q.tx * lat;
-          if (!dentroM(ax, az, 12) || dR(ax, az) < 47 || !suave2(ax, az)) continue;
+          if (!dentroM(ax, az, 12) || dR(ax, az) < (enZonaHueco(ax, az) ? 47 : 24) || !suave2(ax, az)) continue;
           if (!lejosPueblo(ax, az, 16) || !lejosLagos(ax, az, 8)) continue;
           crearElemento(esc, 'arbol', Math.round(ax * 10) / 10, Math.round(az * 10) / 10, {
             especie: rng.pick(listaArb),

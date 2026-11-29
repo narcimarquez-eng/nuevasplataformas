@@ -64,6 +64,10 @@
           <p id="fases-desc-mundo" class="subtitulo-compacto"></p>
         </div>
         <div class="cabecera-der">
+          <div class="selector-modo-juego" role="group" aria-label="Modo de juego">
+            <button id="btn-modo-normal" class="btn-modo activo" type="button">Normal</button>
+            <button id="btn-modo-contra" class="btn-modo" type="button">⏱ Contrarreloj</button>
+          </div>
           <button id="btn-fases-personajes" class="btn-hud" type="button">👤 Personajes</button>
         </div>
       </div>
@@ -75,7 +79,7 @@
   <header id="hud" class="hud" hidden>
     <div class="hud-izq">
       <div class="pill pill-fase" id="hud-fase">1-1</div>
-      <div class="pill pill-tiempo" title="Tiempo de la fase">
+      <div id="pill-tiempo" class="pill pill-tiempo" title="Tiempo de la fase">
         <span class="icono">⏱</span>
         <span id="hud-tiempo">00:00.0</span>
       </div>
@@ -83,10 +87,12 @@
         <span class="icono-moneda" aria-hidden="true"></span>
         <span id="hud-monedas">0 / 0</span>
       </div>
+      <div id="hud-combo" class="pill pill-combo" hidden>×2</div>
       <div class="pill pill-control" title="Último punto de control">
         <span class="icono">🚩</span>
         <span id="hud-control">Salida</span>
       </div>
+      <div id="hud-poderes" class="hud-poderes"></div>
     </div>
 
     <div class="hud-der">
@@ -181,6 +187,19 @@
         <button id="btn-siguiente-fase" class="btn-primario" type="button">Siguiente fase ▶</button>
         <button id="btn-repetir" class="btn-secundario" type="button">Repetir</button>
         <button id="btn-meta-mundos" class="btn-secundario" type="button">Mundos</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pantalla de tiempo agotado en Contrarreloj -->
+  <div id="modal-tiempo-agotado" class="modal" hidden>
+    <div class="modal-caja modal-meta-caja">
+      <div class="fila-estrellas">⏱ ⏳</div>
+      <h2>¡Tiempo agotado!</h2>
+      <p class="subtitulo">Cruza los aros luminosos (+5 s) y usa los toboganes y turbo para llegar antes de que termine la cuenta atrás.</p>
+      <div class="acciones-modal">
+        <button id="btn-contra-reintentar" class="btn-primario" type="button">Reintentar</button>
+        <button id="btn-contra-mundos" class="btn-secundario" type="button">Mundos</button>
       </div>
     </div>
   </div>

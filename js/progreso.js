@@ -138,4 +138,36 @@ export class GestorProgreso {
       desbloqueoNueva
     };
   }
+
+  registrarVictoriaContrarreloj(fase, tiempoUsado, tiempoSobrante) {
+    const previo = this.datos.resultados[fase.id] || {
+      estrellas: 1,
+      mejorTiempo: tiempoUsado,
+      mejorMonedas: 0,
+      totalMonedas: 0
+    };
+    const limite = fase.tiempoContra || Math.round(fase.metaTiempo * 0.72);
+    let medalla = 'bronce';
+    if (tiempoSobrante >= limite * 0.25) medalla = 'oro';
+    else if (tiempoSobrante >= limite * 0.1) medalla = 'plata';
+
+    const mejorContra = previo.mejorContrarreloj != null
+      ? Math.min(previo.mejorContrarreloj, tiempoUsado)
+      : tiempoUsado;
+    const rango = { bronce: 1, plata: 2, oro: 3 };
+    const mejorMedalla = (!previo.medallaContra || rango[medalla] > rango[previo.medallaContra])
+      ? medalla
+      : previo.medallaContra;
+
+    this.datos.resultados[fase.id] = Object.assign({}, previo, {
+      mejorContrarreloj: mejorContra,
+      medallaContra: mejorMedalla
+    });
+    this._guardar();
+    return {
+      medalla,
+      mejorMedalla,
+      nuevoRecordContra: previo.mejorContrarreloj == null || tiempoUsado < previo.mejorContrarreloj
+    };
+  }
 }

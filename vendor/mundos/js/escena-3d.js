@@ -375,6 +375,78 @@ function plataformaNatural(el, ctx) {
     return g;
   }
 
+  if (p.estilo === 'turbo_suelo') {
+    const matPlaca = mat('#0f172a', { roughness: 0.35, metalness: 0.78 });
+    const placa = malla(new THREE.BoxGeometry(p.ancho, top, p.fondo), matPlaca);
+    placa.position.y = top * 0.5;
+    g.add(placa);
+
+    const matFlechaT = mat('#22d3ee', { emissive: '#06b6d4', emissiveIntensity: 1.0, roughness: 0.2 });
+    const matBordeT = mat('#facc15', { emissive: '#eab308', emissiveIntensity: 0.55, roughness: 0.25 });
+    for (const sx of [-1, 1]) {
+      const rielT = malla(new THREE.BoxGeometry(0.18, 0.08, p.fondo), matBordeT);
+      rielT.position.set(sx * (p.ancho * 0.48), top + 0.02, 0);
+      g.add(rielT);
+    }
+    const formaFl = new THREE.Shape();
+    formaFl.moveTo(-0.85, -0.32);
+    formaFl.lineTo(0, 0.36);
+    formaFl.lineTo(0.85, -0.32);
+    formaFl.lineTo(0.55, -0.32);
+    formaFl.lineTo(0, 0.14);
+    formaFl.lineTo(-0.55, -0.32);
+    formaFl.closePath();
+    const geoFl = new THREE.ExtrudeGeometry(formaFl, { depth: 0.04, bevelEnabled: false }).rotateX(-Math.PI / 2);
+    for (const zOff of [-0.9, 0, 0.9]) {
+      const fl = new THREE.Mesh(geoFl, matFlechaT);
+      fl.position.set(0, top + 0.015, zOff);
+      g.add(fl);
+    }
+    return g;
+  }
+
+  if (p.estilo === 'balsa') {
+    if (bioma === 'nevado') {
+      const matHielo = matPolyHaven('islote_nevado', '#dbeafe', { roughness: 0.24, metalness: 0.08 });
+      const bloque = malla(uvEnMetros(new THREE.CylinderGeometry(p.ancho * 0.49, p.ancho * 0.53, top, 9), 2.0), matHielo);
+      bloque.scale.set(1, 1, p.fondo / Math.max(0.1, p.ancho));
+      bloque.position.y = top * 0.5;
+      g.add(bloque);
+    } else if (bioma === 'volcanico') {
+      const matBasalto = matPolyHaven('islote_volcanico', '#3f3f46');
+      const losa = malla(uvEnMetros(new THREE.CylinderGeometry(p.ancho * 0.48, p.ancho * 0.52, top, 8), 2.0), matBasalto);
+      losa.scale.set(1, 1, p.fondo / Math.max(0.1, p.ancho));
+      losa.position.y = top * 0.5;
+      const ribeteLava = new THREE.Mesh(
+        new THREE.TorusGeometry(p.ancho * 0.49, 0.06, 6, 16).rotateX(Math.PI / 2),
+        mat('#fb923c', { emissive: '#ea580c', emissiveIntensity: 0.75 })
+      );
+      ribeteLava.scale.set(1, p.fondo / Math.max(0.1, p.ancho), 1);
+      ribeteLava.position.y = top * 0.65;
+      g.add(losa, ribeteLava);
+    } else {
+      const matTronco = matPolyHaven('madera', '#cfa87e');
+      const matCuerda = mat('#a16207', { roughness: 0.85 });
+      const nTroncos = Math.max(4, Math.round(p.ancho / 0.55));
+      const rT = Math.min(0.24, top * 0.46);
+      for (let k = 0; k < nTroncos; k++) {
+        const tronco = malla(
+          uvEnMetros(new THREE.CylinderGeometry(rT, rT, p.fondo, 10).rotateX(Math.PI / 2), 1.6),
+          matTronco
+        );
+        tronco.position.set(-p.ancho * 0.5 + (k + 0.5) * (p.ancho / nTroncos), top - rT, 0);
+        g.add(tronco);
+      }
+      for (const sz of [-1, 1]) {
+        const cuerda = malla(new THREE.BoxGeometry(p.ancho + 0.06, 0.1, 0.14), matCuerda);
+        cuerda.position.set(0, top - rT * 0.5, sz * p.fondo * 0.34);
+        g.add(cuerda);
+      }
+    }
+    if (p.movil) agregarGuiasMovil(g, p, top);
+    return g;
+  }
+
   if (p.estilo === 'madera') {
     const matTablon = matPolyHaven('madera', '#e2cdb5');
     const matViga = matPolyHaven('madera', '#a38262');
@@ -707,6 +779,166 @@ registrarDibujo('moneda', (el) => {
   pivote.userData.flotar = true;
   pivote.userData.baseY = 1;
   g.add(pivote);
+  return g;
+});
+registrarDibujo('potenciador', (el) => {
+  const g = new THREE.Group();
+  const colores = {
+    turbo: '#06b6d4',
+    supersalto: '#22c55e',
+    iman: '#c084fc',
+    escudo: '#3b82f6'
+  };
+  const col = colores[el.props.poder] || '#06b6d4';
+  const pivote = new THREE.Group();
+  const cristal = malla(
+    new THREE.OctahedronGeometry(0.58, 0),
+    new THREE.MeshStandardMaterial({
+      color: col,
+      emissive: col,
+      emissiveIntensity: 0.65,
+      roughness: 0.18,
+      metalness: 0.45
+    })
+  );
+  cristal.scale.set(0.85, 1.25, 0.85);
+  const aroOrb = new THREE.Mesh(
+    new THREE.TorusGeometry(0.84, 0.065, 10, 28),
+    new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      emissive: col,
+      emissiveIntensity: 0.85,
+      roughness: 0.2
+    })
+  );
+  aroOrb.rotation.x = Math.PI * 0.36;
+  pivote.add(cristal, aroOrb);
+  pivote.position.y = 1.1;
+  pivote.userData.girar = true;
+  pivote.userData.flotar = true;
+  pivote.userData.baseY = 1.1;
+  g.add(pivote);
+  return g;
+});
+registrarDibujo('obstaculo', (el) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const r = p.radio || 4.1;
+  const alto = p.alto || 0.72;
+  const poste = malla(
+    new THREE.CylinderGeometry(0.45, 0.62, alto + 0.65, 14),
+    mat('#334155', { roughness: 0.4, metalness: 0.75 })
+  );
+  poste.position.y = (alto + 0.65) * 0.5;
+  const capitel = malla(
+    new THREE.SphereGeometry(0.52, 12, 10),
+    mat('#facc15', { roughness: 0.3, metalness: 0.7 })
+  );
+  capitel.position.y = alto + 0.68;
+  g.add(poste, capitel);
+
+  const pivote = new THREE.Group();
+  pivote.position.y = alto;
+  const barra = malla(
+    new THREE.CylinderGeometry(0.24, 0.24, r * 2, 12).rotateZ(Math.PI / 2),
+    mat('#ef4444', { emissive: '#991b1b', emissiveIntensity: 0.25, roughness: 0.35 })
+  );
+  pivote.add(barra);
+  for (const sx of [-1, 1]) {
+    const tope = malla(
+      new THREE.SphereGeometry(0.36, 10, 8),
+      mat('#facc15', { emissive: '#ca8a04', emissiveIntensity: 0.35, roughness: 0.25 })
+    );
+    tope.position.x = sx * r;
+    pivote.add(tope);
+    const banda = malla(
+      new THREE.CylinderGeometry(0.26, 0.26, 0.7, 10).rotateZ(Math.PI / 2),
+      mat('#f8fafc', { roughness: 0.3 })
+    );
+    banda.position.x = sx * (r * 0.55);
+    pivote.add(banda);
+  }
+  g.add(pivote);
+  g.userData.pivoteBarra = pivote;
+  return g;
+});
+registrarDibujo('casita', (el, ctx) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const w = p.ancho || 5.4;
+  const f = p.fondo || 4.8;
+  const h = p.alto || 4.2;
+  const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
+
+  let colPared = '#f4efe6';
+  let colTejado = '#b4532a';
+  let planoTecho = false;
+  if (p.estilo === 'desierto' || bioma === 'desierto') {
+    colPared = '#e7c99d';
+    colTejado = '#c28b52';
+    planoTecho = true;
+  } else if (p.estilo === 'nordico' || bioma === 'nevado') {
+    colPared = '#785a3c';
+    colTejado = '#e2e8f0';
+  } else if (p.estilo === 'enano' || bioma === 'volcanico') {
+    colPared = '#57534e';
+    colTejado = '#7f1d1d';
+  } else if (bioma === 'otono') {
+    colPared = '#efe6d5';
+    colTejado = '#9a3412';
+  }
+
+  const cuerpo = malla(new THREE.BoxGeometry(w, h, f), mat(colPared, { roughness: 0.85 }));
+  cuerpo.position.y = h * 0.5;
+  g.add(cuerpo);
+
+  const zocalo = malla(new THREE.BoxGeometry(w + 0.14, 0.55, f + 0.14), mat('#64748b', { roughness: 0.9 }));
+  zocalo.position.y = 0.275;
+  g.add(zocalo);
+
+  if (planoTecho) {
+    const cornisa = malla(new THREE.BoxGeometry(w + 0.5, 0.38, f + 0.5), mat(colTejado, { roughness: 0.85 }));
+    cornisa.position.y = h + 0.15;
+    g.add(cornisa);
+  } else {
+    const altTej = h * 0.52;
+    const tejado = malla(
+      new THREE.ConeGeometry(Math.hypot(w, f) * 0.56, altTej, 4).rotateY(Math.PI / 4),
+      mat(colTejado, { roughness: 0.78 })
+    );
+    tejado.position.y = h + altTej * 0.5 - 0.05;
+    g.add(tejado);
+
+    const chimenea = malla(new THREE.BoxGeometry(0.55, 1.1, 0.55), mat('#78716c'));
+    chimenea.position.set(w * 0.25, h + altTej * 0.55, -f * 0.18);
+    g.add(chimenea);
+  }
+
+  // Puerta y ventanas mirando hacia +Z (hacia la plaza)
+  const puerta = malla(new THREE.BoxGeometry(1.15, 2.05, 0.12), mat('#6d4423', { roughness: 0.75 }));
+  puerta.position.set(0, 1.02, f * 0.5 + 0.04);
+  g.add(puerta);
+
+  const matVentana = mat('#fde68a', { emissive: '#f59e0b', emissiveIntensity: 0.45, roughness: 0.25 });
+  for (const sx of [-1, 1]) {
+    const vent = malla(new THREE.BoxGeometry(0.85, 0.95, 0.12), matVentana);
+    vent.position.set(sx * (w * 0.29), h * 0.58, f * 0.5 + 0.04);
+    g.add(vent);
+  }
+  return g;
+});
+registrarDibujo('aro_tiempo', (el) => {
+  const g = new THREE.Group();
+  const r = el.props.radio || 2.3;
+  const matAro = mat('#22d3ee', { emissive: '#06b6d4', emissiveIntensity: 0.85, roughness: 0.2, metalness: 0.4 });
+  const aro = malla(new THREE.TorusGeometry(r, 0.14, 10, 32), matAro);
+  const centro = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.42, 0),
+    mat('#facc15', { emissive: '#eab308', emissiveIntensity: 0.9, roughness: 0.2 })
+  );
+  centro.userData.girar = true;
+  g.add(aro, centro);
+  g.userData.esAroTiempo = true;
   return g;
 });
 registrarDibujo('luz', (el, ctx) => {

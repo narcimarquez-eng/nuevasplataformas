@@ -102,11 +102,12 @@ function simularTramoHacia(estado, esc, colisiones, destino, opts = {}) {
     const objX = destino.pl ? destino.pl.x : destino.x;
     const objZ = destino.pl ? destino.pl.z : destino.z;
     const yMin = destino.pl ? (destino.pl.yTop - 0.35) : (destino.yMin ?? -999);
+    const yMax = opts.yMax ?? Infinity;
     const dx = objX - estado.x;
     const dz = objZ - estado.z;
     const dist = Math.hypot(dx, dz);
 
-    if (dist <= (opts.tolerancia || 1.15) && estado.y >= yMin && (!opts.exigirSuelo || estado.enSuelo || (opts.aceptarImpulso && estado.enImpulso))) {
+    if (dist <= (opts.tolerancia || 1.15) && estado.y >= yMin && estado.y <= yMax && (!opts.exigirSuelo || estado.enSuelo || (opts.aceptarImpulso && estado.enImpulso))) {
       return { ok: true, pasos: i };
     }
 
@@ -165,6 +166,9 @@ test('Las 20 fases oficiales (5 mundos) son jugables, variadas y tienen entorno 
     assert.equal(esc.terreno.bioma, mundo.bioma);
     assert.ok(esc.juego && esc.juego.jugable, `Fase ${fase.id} (${fase.semilla}) no jugable: ${esc.juego?.problemas}`);
     assert.ok(Array.isArray(esc.juego.eje) && esc.juego.eje.length > 50, `Fase ${fase.id}: falta eje`);
+    assert.ok((esc.juego.potenciadores?.length || 0) >= 2, `Fase ${fase.id}: debe incluir >= 2 potenciadores`);
+    assert.ok((esc.juego.arosTiempo?.length || 0) >= 3, `Fase ${fase.id}: debe incluir >= 3 aros de tiempo`);
+    assert.ok((fase.tiempoContra || 0) > 0, `Fase ${fase.id}: debe definir tiempoContra`);
 
     for (const tr of esc.juego.tramos) tiposUsados.add(tr.tipo);
     const firma = esc.juego.tramos
@@ -185,7 +189,10 @@ test('Las 20 fases oficiales (5 mundos) son jugables, variadas y tienen entorno 
     }
   }
 
-  assert.ok(tiposUsados.size >= 9, `Se esperaban al menos 9 tipos de tramo distintos, obtenidos: ${[...tiposUsados].join(', ')}`);
+  for (const requerido of ['aldea', 'tobogan', 'lago_salto', 'molinos']) {
+    assert.ok(tiposUsados.has(requerido), `Falta el tipo de tramo '${requerido}' en el catálogo`);
+  }
+  assert.ok(tiposUsados.size >= 12, `Se esperaban al menos 12 tipos de tramo distintos, obtenidos: ${[...tiposUsados].join(', ')}`);
   assert.ok(firmas.size >= 15, `Se esperaban secuencias distintas por fase, únicas=${firmas.size}`);
 });
 
@@ -309,6 +316,140 @@ test('Mecánicas de plataformas: salto variable, coyote, buffer, agua, trampolí
   assert.equal(plFrag.estadoFragil, 'firme', 'La plataforma frágil debe reaparecer tras ~2,8 s');
 });
 
+test('Potenciadores, tobogán, obstáculos giratorios y modo Contrarreloj', () => {
+  const esc = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[0]); // Fase 1-1: aldea, tobogan, lago_salto
+  const col = prepararColisionesNivel(esc, Escenario);
+  const eje = esc.juego.eje;
+
+  // 1. Turbo (potenciador)
+  const estTurbo = crearEstadoJugador(col);
+  const potTurbo = col.potenciadores.find(p => !p.recogida);
+  assert.ok(potTurbo, 'Fase 1-1 debe tener potenciadores en colisiones');
+  potTurbo.poder = 'turbo';
+  estTurbo.x = potTurbo.x;
+  estTurbo.z = potTurbo.z;
+  estTurbo.y = potTurbo.y;
+  estTurbo.ultimoSueloY = potTurbo.y;
+  let cogioPot = false;
+  let velMaxTurbo = 0;
+  for (let i = 0; i < 40; i++) {
+    const ev = actualizarJugador(estTurbo, { moverX: 1, moverZ: 0, saltar: false }, 1 / 60, esc, col, Escenario);
+    if (ev.some(e => e && e.tipo === 'potenciador')) cogioPot = true;
+    velMaxTurbo = Math.max(velMaxTurbo, Math.hypot(estTurbo.vx, estTurbo.vz));
+  }
+  assert.ok(cogioPot && velMaxTurbo > 11.0, `El turbo debe acelerar > 11 m/s (max=${velMaxTurbo.toFixed(2)})`);
+
+  // 2. Supersalto + doble salto en aire
+  const esc2 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[0]);
+  const col2 = prepararColisionesNivel(esc2, Escenario);
+  const estSalto = crearEstadoJugador(col2);
+  estSalto.poderes.supersalto = 8;
+  const yIniSalto = estSalto.y;
+  let yMaxSuper = yIniSalto;
+  let hizoDoble = false;
+  for (let i = 0; i < 90; i++) {
+    // Salto inicial (frames 0..19), soltar (20..22), segundo pulso (23..65)
+    const pulsar = i < 20 || (i >= 23 && i < 65);
+    const ev = actualizarJugador(estSalto, { moverX: 0, moverZ: 0, saltar: pulsar }, 1 / 60, esc2, col2, Escenario);
+    if (ev.includes('doble_salto')) hizoDoble = true;
+    yMaxSuper = Math.max(yMaxSuper, estSalto.y);
+  }
+  assert.ok(hizoDoble && (yMaxSuper - yIniSalto) > 4.0, `Supersalto+doble debe subir > 4.0 m (subió ${(yMaxSuper - yIniSalto).toFixed(2)} m, doble=${hizoDoble})`);
+
+  // 3. Imán de monedas
+  const estIman = crearEstadoJugador(col2);
+  estIman.poderes.iman = 8;
+  const monCerca = col2.monedas.find(m => !m.recogida);
+  assert.ok(monCerca, 'Debe haber monedas disponibles para el test de imán');
+  estIman.x = monCerca.x + 6.8;
+  estIman.z = monCerca.z;
+  estIman.y = Math.max(monCerca.y - 1.0, Escenario.alturaEn(esc2, estIman.x, estIman.z));
+  estIman.enSuelo = false;
+  estIman.ultimoSueloY = estIman.y;
+  for (let i = 0; i < 90 && !monCerca.recogida; i++) {
+    actualizarJugador(estIman, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc2, col2, Escenario);
+  }
+  assert.ok(monCerca.recogida && estIman.monedasRecogidas >= 1, 'El imán debe atraer y recoger monedas cercanas (~7 m)');
+
+  // 4. Escudo protector ante caída al agua
+  const estEscudo = crearEstadoJugador(col2);
+  estEscudo.poderes.escudo = true;
+  const ag = col2.aguas[col2.aguas.length - 1];
+  let wxAgua = ag.x, wzAgua = ag.z;
+  for (let off = -4; off <= 4; off += 0.5) {
+    const px = ag.x + off * ag.cos, pz = ag.z - off * ag.sin;
+    if (Escenario.alturaEn(esc2, px, pz) < ag.yNivel - 0.5) { wxAgua = px; wzAgua = pz; break; }
+  }
+  estEscudo.x = wxAgua; estEscudo.z = wzAgua; estEscudo.y = ag.yNivel - 0.1; estEscudo.enSuelo = false; estEscudo.enPlataforma = null;
+  const evEsc = actualizarJugador(estEscudo, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc2, col2, Escenario);
+  assert.ok(evEsc.includes('escudo_salva') && !estEscudo.poderes.escudo && estEscudo.reapariciones === 0,
+    'El escudo debe salvar de caer al agua sin sumar caída');
+
+  // 5. Tobogán + pad turbo en Fase 1-1
+  const trTob = esc.juego.tramos.find(t => t.tipo === 'tobogan');
+  assert.ok(trTob, 'Fase 1-1 debe incluir un tramo tobogan');
+  const estTob = crearEstadoJugador(col2);
+  const pIniTob = aMundo(eje, trTob.s0 + 1.5, 0);
+  const pFinTob = aMundo(eje, trTob.s1 - 2.0, 0);
+  estTob.x = pIniTob.x; estTob.z = pIniTob.z;
+  estTob.y = Escenario.alturaEn(esc2, pIniTob.x, pIniTob.z);
+  estTob.enSuelo = true; estTob.ultimoSueloY = estTob.y;
+  let pisoTobogan = false;
+  let velMaxTob = 0;
+  for (let i = 0; i < 120; i++) {
+    const dx = pFinTob.x - estTob.x, dz = pFinTob.z - estTob.z, dist = Math.hypot(dx, dz) || 1;
+    actualizarJugador(estTob, { moverX: dx / dist, moverZ: dz / dist, saltar: false }, 1 / 60, esc2, col2, Escenario);
+    if (estTob.enTobogan) pisoTobogan = true;
+    velMaxTob = Math.max(velMaxTob, Math.hypot(estTob.vx, estTob.vz));
+  }
+  assert.ok(pisoTobogan && velMaxTob > 11.0, `El tobogán debe activar enTobogan y superar 11 m/s (vel=${velMaxTob.toFixed(2)})`);
+
+  // 6. Obstáculo giratorio en Fase 1-2 (colisión + empuje)
+  const escMol = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[1]);
+  const colMol = prepararColisionesNivel(escMol, Escenario);
+  assert.ok(colMol.obstaculos.length > 0, 'Fase 1-2 debe tener obstáculos giratorios');
+  const ob = colMol.obstaculos[0];
+  const estMol = crearEstadoJugador(colMol);
+  let golpeado = false;
+  let velEmpuje = 0;
+  for (let i = 0; i < 240 && !golpeado; i++) {
+    const ang = (ob.rotYRad || 0) + (colMol.tiempoPlataformas || 0) * ob.vel + ob.fase;
+    estMol.x = ob.x + Math.cos(ang) * 2.2;
+    estMol.z = ob.z - Math.sin(ang) * 2.2;
+    estMol.y = ob.y + 0.35;
+    estMol.enSuelo = true;
+    estMol.vx = 0; estMol.vz = 0;
+    const ev = actualizarJugador(estMol, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escMol, colMol, Escenario);
+    if (ev.includes('golpe_obstaculo')) {
+      golpeado = true;
+      velEmpuje = Math.hypot(estMol.vx, estMol.vz);
+    }
+  }
+  assert.ok(golpeado && velEmpuje > 4.0, `El obstáculo giratorio debe golpear y empujar > 4 m/s (vel=${velEmpuje.toFixed(2)})`);
+
+  // 7. Modo Contrarreloj, aros de +5 s y tiempo agotado
+  const estContra = crearEstadoJugador(col2, { contrarreloj: true, tiempoLimite: 20 });
+  for (let i = 0; i < 60; i++) {
+    actualizarJugador(estContra, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc2, col2, Escenario);
+  }
+  assert.ok(estContra.tiempoRestante < 19.1 && estContra.tiempoRestante > 18.8, 'Contrarreloj debe descontar tiempo');
+  const aro = col2.arosTiempo[0];
+  assert.ok(aro, 'Debe haber aros de tiempo disponibles');
+  const antesAro = estContra.tiempoRestante;
+  estContra.x = aro.x; estContra.z = aro.z; estContra.y = aro.y - 0.5;
+  const evAro = actualizarJugador(estContra, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc2, col2, Escenario);
+  assert.ok(evAro.some(e => e && e.tipo === 'aro_tiempo' && e.segundos === 5) && estContra.tiempoRestante > antesAro + 4.5,
+    'Cruzar un aro de tiempo debe sumar +5 s');
+  estContra.tiempoRestante = 0.04;
+  let agoto = false;
+  for (let i = 0; i < 10; i++) {
+    if (actualizarJugador(estContra, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc2, col2, Escenario).includes('tiempo_agotado')) {
+      agoto = true;
+    }
+  }
+  assert.ok(agoto && estContra.tiempoAgotado === true, 'Al llegar a 0 s debe emitir tiempo_agotado');
+});
+
 test('Simulación física real supera todos los obstáculos en 10 fases (2 por mundo)', () => {
   const seleccion = [];
   for (const m of MUNDOS) seleccion.push({ mundo: m, fase: m.fases[0] }, { mundo: m, fase: m.fases[2] });
@@ -388,7 +529,12 @@ test('Simulación física real supera todos los obstáculos en 10 fases (2 por m
           for (const pl of tr.pl) {
             const obj = aMundo(eje, tr.s0 + pl.s, pl.lat);
             const r = simularTramoHacia(est, esc, col, { x: obj.x, z: obj.z, yMin: tr.h0 + pl.y - 0.35 }, {
-              saltarEnBorde: true, tolerancia: pl.tam * 0.45, exigirSuelo: true, aceptarImpulso: true, maxPasos: 220
+              saltarEnBorde: true,
+              tolerancia: pl.tam * 0.45,
+              yMax: tr.h0 + pl.y + 1.5,
+              exigirSuelo: true,
+              aceptarImpulso: true,
+              maxPasos: 220
             });
             assert.ok(r.ok, `Fase ${fase.id}: falló trampolín cañón: ${r.motivo}`);
           }
@@ -477,6 +623,65 @@ test('Simulación física real supera todos los obstáculos en 10 fases (2 por m
           saltarInmediato: true, tolerancia: 1.5, exigirSuelo: true, maxPasos: 200
         });
         assert.ok(rFin.ok, `Fase ${fase.id}: falló subida final muro: ${rFin.motivo}`);
+      }
+
+      if (tr.tipo === 'aldea') {
+        const est = crearEstadoJugador(col);
+        const p0 = aMundo(eje, tr.s0 - 1.5, 0);
+        const p1 = aMundo(eje, tr.s1 + 1.5, 0);
+        est.x = p0.x; est.z = p0.z; est.y = Escenario.alturaEn(esc, p0.x, p0.z); est.ultimoSueloY = est.y;
+        const r = simularTramoHacia(est, esc, col, { x: p1.x, z: p1.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: false, tolerancia: 1.8, exigirSuelo: true, maxPasos: 420
+        });
+        assert.ok(r.ok, `Fase ${fase.id}: falló aldea: ${r.motivo}`);
+      }
+
+      if (tr.tipo === 'tobogan') {
+        const est = crearEstadoJugador(col);
+        const p0 = aMundo(eje, tr.s0, 0);
+        const p1 = aMundo(eje, tr.s1 + 2.0, 0);
+        est.x = p0.x; est.z = p0.z; est.y = Escenario.alturaEn(esc, p0.x, p0.z); est.ultimoSueloY = est.y;
+        const r = simularTramoHacia(est, esc, col, { x: p1.x, z: p1.z, yMin: tr.h1 - 0.6 }, {
+          saltarEnBorde: false, tolerancia: 1.8, exigirSuelo: true, maxPasos: 300
+        });
+        assert.ok(r.ok, `Fase ${fase.id}: falló tobogán: ${r.motivo}`);
+      }
+
+      if (tr.tipo === 'lago_salto' && tr.pl) {
+        const est = crearEstadoJugador(col);
+        const p0 = aMundo(eje, tr.s0 - 1.5, 0);
+        est.x = p0.x; est.z = p0.z; est.y = Escenario.alturaEn(esc, p0.x, p0.z); est.ultimoSueloY = est.y;
+        for (const pl of tr.pl) {
+          const esTramp = (pl.rebote || 0) > 0;
+          const dest = pl.movil
+            ? { pl: buscarPlataformaColision(col, eje, tr.s0 + pl.s, pl.lat) }
+            : Object.assign(aMundo(eje, tr.s0 + pl.s, pl.lat), { yMin: tr.h0 + pl.y - 0.35 });
+          const r = simularTramoHacia(est, esc, col, dest, {
+            saltarEnBorde: true,
+            tolerancia: pl.tam * 0.45,
+            yMax: esTramp ? (tr.h0 + pl.y + 1.5) : Infinity,
+            exigirSuelo: true,
+            aceptarImpulso: esTramp,
+            maxPasos: 260
+          });
+          assert.ok(r.ok, `Fase ${fase.id}: falló lago_salto: ${r.motivo}`);
+        }
+        const pFin = aMundo(eje, tr.s1 + 2.2, 0);
+        const rFin = simularTramoHacia(est, esc, col, { x: pFin.x, z: pFin.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 240
+        });
+        assert.ok(rFin.ok, `Fase ${fase.id}: falló salida de lago_salto: ${rFin.motivo}`);
+      }
+
+      if (tr.tipo === 'molinos') {
+        const est = crearEstadoJugador(col);
+        const p0 = aMundo(eje, tr.s0 - 1.5, 4.4);
+        const p1 = aMundo(eje, tr.s1 + 1.5, 4.4);
+        est.x = p0.x; est.z = p0.z; est.y = Escenario.alturaEn(esc, p0.x, p0.z); est.ultimoSueloY = est.y;
+        const r = simularTramoHacia(est, esc, col, { x: p1.x, z: p1.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: false, tolerancia: 1.8, exigirSuelo: true, maxPasos: 340
+        });
+        assert.ok(r.ok && est.reapariciones === 0, `Fase ${fase.id}: falló molinos: ${r.motivo}`);
       }
     }
   }

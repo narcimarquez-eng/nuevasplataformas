@@ -13,18 +13,18 @@ export const MUNDOS = [
     hora: 12.5,
     niebla: 0.20,
     fases: [
-      { id: '1-1', numero: 1, nombre: 'Pradera del Inicio', semilla: 4242, dificultad: 0.28, ancho: 10.5, factorSalto: 0.78, metaTiempo: 80,
-        intro: 'clasico', bloques: ['pasarela', 'trampolines_escalada', 'lago'], final: 'abismo',
-        resumen: 'Puente roto · Trampolín · Poza' },
-      { id: '1-2', numero: 2, nombre: 'Sendero del Mirador', semilla: 101, dificultad: 0.36, ancho: 10.0, factorSalto: 0.82, metaTiempo: 90,
-        intro: 'pasarela', bloques: ['bifurcacion', 'moviles', 'pilares'], final: 'pasarela',
-        resumen: 'Ruta doble · Móviles · Pilares' },
-      { id: '1-3', numero: 3, nombre: 'Garganta del Río', semilla: 1111, dificultad: 0.44, ancho: 9.5, factorSalto: 0.85, metaTiempo: 95,
-        intro: 'descenso', bloques: ['rio', 'fragiles', 'grieta'], final: 'trampolines',
-        resumen: 'Bajada al cañón · Río · Quebradizas' },
-      { id: '1-4', numero: 4, nombre: 'Cumbre de Valdehondo', semilla: 1414, dificultad: 0.52, ancho: 9.2, factorSalto: 0.88, metaTiempo: 110,
-        intro: 'trampolin', bloques: ['muro', 'moviles', 'bifurcacion', 'abismo'], final: 'moviles',
-        resumen: 'Escalada · Muro · Ruta doble' }
+      { id: '1-1', numero: 1, nombre: 'Pradera del Inicio', semilla: 4242, dificultad: 0.28, ancho: 10.5, factorSalto: 0.78, metaTiempo: 80, tiempoContra: 56,
+        intro: 'clasico', bloques: ['aldea', 'tobogan', 'lago_salto'], final: 'trampolines',
+        resumen: 'Aldea · Tobogán · Lago · Muelles' },
+      { id: '1-2', numero: 2, nombre: 'Sendero del Mirador', semilla: 101, dificultad: 0.36, ancho: 10.0, factorSalto: 0.82, metaTiempo: 90, tiempoContra: 62,
+        intro: 'pasarela', bloques: ['molinos', 'bifurcacion', 'moviles'], final: 'pasarela',
+        resumen: 'Molinos · Ruta doble · Móviles' },
+      { id: '1-3', numero: 3, nombre: 'Garganta del Río', semilla: 1111, dificultad: 0.44, ancho: 9.5, factorSalto: 0.85, metaTiempo: 95, tiempoContra: 66,
+        intro: 'descenso', bloques: ['lago_salto', 'rio', 'fragiles'], final: 'abismo',
+        resumen: 'Lago abierto · Río · Quebradizas' },
+      { id: '1-4', numero: 4, nombre: 'Cumbre de Valdehondo', semilla: 1414, dificultad: 0.52, ancho: 9.2, factorSalto: 0.88, metaTiempo: 105, tiempoContra: 72,
+        intro: 'trampolin', bloques: ['aldea', 'tobogan', 'muro'], final: 'moviles',
+        resumen: 'Aldea · Tobogán · Muro · Móviles' }
     ]
   },
   {
@@ -38,18 +38,18 @@ export const MUNDOS = [
     hora: 16.4,
     niebla: 0.25,
     fases: [
-      { id: '2-1', numero: 1, nombre: 'Hojas Doradas', semilla: 202, dificultad: 0.48, ancho: 9.5, factorSalto: 0.84, metaTiempo: 95,
-        intro: 'fragiles', bloques: ['pasarela', 'lago', 'trampolines_canon'], final: 'abismo',
-        resumen: 'Tablones frágiles · Puentes · Muelles' },
-      { id: '2-2', numero: 2, nombre: 'Barranco Ámbar', semilla: 303, dificultad: 0.56, ancho: 9.0, factorSalto: 0.87, metaTiempo: 110,
-        intro: 'clasico', bloques: ['moviles', 'descenso', 'rio', 'pasarela'], final: 'fragiles',
-        resumen: 'Móviles · Cañón · Puente roto' },
-      { id: '2-3', numero: 3, nombre: 'Salto del Hayedo', semilla: 2222, dificultad: 0.62, ancho: 8.8, factorSalto: 0.90, metaTiempo: 115,
-        intro: 'pilares', bloques: ['bifurcacion', 'muro', 'trampolines_escalada', 'lago'], final: 'pasarela',
-        resumen: 'Pilares · Bifurcación · Muro' },
-      { id: '2-4', numero: 4, nombre: 'Cresta del Ocaso', semilla: 2424, dificultad: 0.68, ancho: 8.5, factorSalto: 0.92, metaTiempo: 120,
-        intro: 'descenso', bloques: ['fragiles', 'moviles', 'trampolines_canon', 'rio'], final: 'trampolines',
-        resumen: 'Descenso · Quebradizas · Muelles' }
+      { id: '2-1', numero: 1, nombre: 'Hojas Doradas', semilla: 202, dificultad: 0.48, ancho: 9.5, factorSalto: 0.84, metaTiempo: 95, tiempoContra: 64,
+        intro: 'fragiles', bloques: ['lago_salto', 'pasarela', 'trampolines_canon'], final: 'abismo',
+        resumen: 'Lago otoñal · Pasarela · Muelles' },
+      { id: '2-2', numero: 2, nombre: 'Barranco Ámbar', semilla: 303, dificultad: 0.56, ancho: 9.0, factorSalto: 0.87, metaTiempo: 105, tiempoContra: 68,
+        intro: 'clasico', bloques: ['moviles', 'tobogan', 'molinos'], final: 'fragiles',
+        resumen: 'Móviles · Tobogán · Molinos' },
+      { id: '2-3', numero: 3, nombre: 'Salto del Hayedo', semilla: 2222, dificultad: 0.62, ancho: 8.8, factorSalto: 0.90, metaTiempo: 110, tiempoContra: 72,
+        intro: 'pilares', bloques: ['aldea', 'bifurcacion', 'muro'], final: 'pasarela',
+        resumen: 'Aldea · Ruta doble · Muro' },
+      { id: '2-4', numero: 4, nombre: 'Cresta del Ocaso', semilla: 2424, dificultad: 0.68, ancho: 8.5, factorSalto: 0.92, metaTiempo: 115, tiempoContra: 74,
+        intro: 'descenso', bloques: ['tobogan', 'fragiles', 'lago_salto'], final: 'trampolines',
+        resumen: 'Tobogán · Lago · Salto final' }
     ]
   },
   {
@@ -63,18 +63,18 @@ export const MUNDOS = [
     hora: 14.5,
     niebla: 0.22,
     fases: [
-      { id: '3-1', numero: 1, nombre: 'Dunas Rojas', semilla: 404, dificultad: 0.60, ancho: 8.8, factorSalto: 0.88, metaTiempo: 110,
-        intro: 'trampolin', bloques: ['fragiles', 'pilares', 'abismo'], final: 'fragiles',
-        resumen: 'Muelles · Arenisca frágil · Pilares' },
-      { id: '3-2', numero: 2, nombre: 'Oasis Escondido', semilla: 505, dificultad: 0.68, ancho: 8.5, factorSalto: 0.90, metaTiempo: 115,
-        intro: 'pasarela', bloques: ['lago', 'bifurcacion', 'moviles', 'grieta'], final: 'moviles',
-        resumen: 'Oasis · Ruta doble · Móviles' },
-      { id: '3-3', numero: 3, nombre: 'Meseta de Arenisca', semilla: 3333, dificultad: 0.74, ancho: 8.2, factorSalto: 0.93, metaTiempo: 120,
-        intro: 'descenso', bloques: ['trampolines_canon', 'muro', 'pasarela', 'abismo'], final: 'trampolines',
-        resumen: 'Desfiladero · Muelles · Muro' },
-      { id: '3-4', numero: 4, nombre: 'Gran Desfiladero', semilla: 3535, dificultad: 0.78, ancho: 8.0, factorSalto: 0.94, metaTiempo: 130,
-        intro: 'fragiles', bloques: ['moviles', 'bifurcacion', 'trampolines_escalada', 'rio'], final: 'muro',
-        resumen: 'Desafío total de arenisca' }
+      { id: '3-1', numero: 1, nombre: 'Dunas Rojas', semilla: 404, dificultad: 0.60, ancho: 8.8, factorSalto: 0.88, metaTiempo: 105, tiempoContra: 68,
+        intro: 'trampolin', bloques: ['aldea', 'molinos', 'fragiles'], final: 'fragiles',
+        resumen: 'Aldea de adobe · Molinos · Frágiles' },
+      { id: '3-2', numero: 2, nombre: 'Oasis Escondido', semilla: 505, dificultad: 0.68, ancho: 8.5, factorSalto: 0.90, metaTiempo: 110, tiempoContra: 70,
+        intro: 'pasarela', bloques: ['lago_salto', 'bifurcacion', 'moviles'], final: 'moviles',
+        resumen: 'Oasis abierto · Balsas · Móviles' },
+      { id: '3-3', numero: 3, nombre: 'Meseta de Arenisca', semilla: 3333, dificultad: 0.74, ancho: 8.2, factorSalto: 0.93, metaTiempo: 115, tiempoContra: 74,
+        intro: 'descenso', bloques: ['tobogan', 'trampolines_canon', 'muro'], final: 'trampolines',
+        resumen: 'Tobogán · Muelles · Muro' },
+      { id: '3-4', numero: 4, nombre: 'Gran Desfiladero', semilla: 3535, dificultad: 0.78, ancho: 8.0, factorSalto: 0.94, metaTiempo: 120, tiempoContra: 78,
+        intro: 'fragiles', bloques: ['moviles', 'molinos', 'rio'], final: 'muro',
+        resumen: 'Móviles · Molinos · Cañón' }
     ]
   },
   {
@@ -88,18 +88,18 @@ export const MUNDOS = [
     hora: 10.6,
     niebla: 0.27,
     fases: [
-      { id: '4-1', numero: 1, nombre: 'Paso Helado', semilla: 606, dificultad: 0.72, ancho: 8.4, factorSalto: 0.91, metaTiempo: 115,
-        intro: 'clasico', bloques: ['fragiles', 'moviles', 'lago'], final: 'pasarela',
-        resumen: 'Hielo quebradizo · Móviles · Lago' },
-      { id: '4-2', numero: 2, nombre: 'Lago del Glaciar', semilla: 707, dificultad: 0.78, ancho: 8.0, factorSalto: 0.93, metaTiempo: 120,
-        intro: 'pilares', bloques: ['trampolines_canon', 'pasarela', 'lago', 'descenso'], final: 'moviles',
-        resumen: 'Glaciar · Muelles · Ascensores' },
-      { id: '4-3', numero: 3, nombre: 'Muro de Escarcha', semilla: 4444, dificultad: 0.84, ancho: 7.8, factorSalto: 0.95, metaTiempo: 130,
-        intro: 'trampolin', bloques: ['muro', 'fragiles', 'bifurcacion', 'rio'], final: 'fragiles',
-        resumen: 'Escarcha · Muro · Doble vía' },
-      { id: '4-4', numero: 4, nombre: 'Pico Boreal', semilla: 4646, dificultad: 0.88, ancho: 7.6, factorSalto: 0.96, metaTiempo: 135,
-        intro: 'fragiles', bloques: ['moviles', 'trampolines_escalada', 'pasarela', 'abismo'], final: 'trampolines',
-        resumen: 'Cumbre boreal · Salto final' }
+      { id: '4-1', numero: 1, nombre: 'Paso Helado', semilla: 606, dificultad: 0.72, ancho: 8.4, factorSalto: 0.91, metaTiempo: 110, tiempoContra: 70,
+        intro: 'clasico', bloques: ['tobogan', 'fragiles', 'lago_salto'], final: 'pasarela',
+        resumen: 'Tobogán helado · Témpanos · Frágiles' },
+      { id: '4-2', numero: 2, nombre: 'Lago del Glaciar', semilla: 707, dificultad: 0.78, ancho: 8.0, factorSalto: 0.93, metaTiempo: 115, tiempoContra: 74,
+        intro: 'pilares', bloques: ['aldea', 'trampolines_canon', 'moviles'], final: 'moviles',
+        resumen: 'Aldea nórdica · Muelles · Ascensores' },
+      { id: '4-3', numero: 3, nombre: 'Muro de Escarcha', semilla: 4444, dificultad: 0.84, ancho: 7.8, factorSalto: 0.95, metaTiempo: 120, tiempoContra: 78,
+        intro: 'trampolin', bloques: ['molinos', 'muro', 'bifurcacion'], final: 'fragiles',
+        resumen: 'Molinos · Muro · Doble vía' },
+      { id: '4-4', numero: 4, nombre: 'Pico Boreal', semilla: 4646, dificultad: 0.88, ancho: 7.6, factorSalto: 0.96, metaTiempo: 125, tiempoContra: 82,
+        intro: 'fragiles', bloques: ['lago_salto', 'tobogan', 'trampolines_escalada'], final: 'trampolines',
+        resumen: 'Lago glaciar · Tobogán · Cima' }
     ]
   },
   {
@@ -113,18 +113,18 @@ export const MUNDOS = [
     hora: 17.5,
     niebla: 0.30,
     fases: [
-      { id: '5-1', numero: 1, nombre: 'Ceniza Ardiente', semilla: 808, dificultad: 0.82, ancho: 8.0, factorSalto: 0.93, metaTiempo: 120,
-        intro: 'descenso', bloques: ['rio', 'trampolines_canon', 'fragiles', 'pilares'], final: 'fragiles',
-        resumen: 'Río de magma · Basalto frágil' },
-      { id: '5-2', numero: 2, nombre: 'Puentes de Magma', semilla: 909, dificultad: 0.88, ancho: 7.6, factorSalto: 0.95, metaTiempo: 130,
-        intro: 'pasarela', bloques: ['moviles', 'bifurcacion', 'rio', 'abismo'], final: 'pasarela',
-        resumen: 'Puentes sobre lava · Móviles' },
-      { id: '5-3', numero: 3, nombre: 'Acantilado de Basalto', semilla: 5555, dificultad: 0.92, ancho: 7.4, factorSalto: 0.97, metaTiempo: 135,
-        intro: 'trampolin', bloques: ['muro', 'trampolines_escalada', 'fragiles', 'moviles'], final: 'moviles',
-        resumen: 'Acantilado · Muelles · Móviles' },
-      { id: '5-4', numero: 4, nombre: 'Cráter Supremo', semilla: 5757, dificultad: 0.96, ancho: 7.2, factorSalto: 0.98, metaTiempo: 150,
-        intro: 'fragiles', bloques: ['bifurcacion', 'moviles', 'trampolines_canon', 'rio', 'muro'], final: 'trampolines',
-        resumen: 'Cráter supremo · Todas las pruebas' }
+      { id: '5-1', numero: 1, nombre: 'Ceniza Ardiente', semilla: 808, dificultad: 0.82, ancho: 8.0, factorSalto: 0.93, metaTiempo: 115, tiempoContra: 74,
+        intro: 'descenso', bloques: ['tobogan', 'rio', 'molinos'], final: 'fragiles',
+        resumen: 'Tobogán ceniza · Magma · Molinos' },
+      { id: '5-2', numero: 2, nombre: 'Puentes de Magma', semilla: 909, dificultad: 0.88, ancho: 7.6, factorSalto: 0.95, metaTiempo: 125, tiempoContra: 80,
+        intro: 'pasarela', bloques: ['lago_salto', 'moviles', 'bifurcacion'], final: 'pasarela',
+        resumen: 'Lago lava · Móviles · Ruta doble' },
+      { id: '5-3', numero: 3, nombre: 'Acantilado de Basalto', semilla: 5555, dificultad: 0.92, ancho: 7.4, factorSalto: 0.97, metaTiempo: 130, tiempoContra: 84,
+        intro: 'trampolin', bloques: ['aldea', 'muro', 'fragiles'], final: 'molinos',
+        resumen: 'Aldea enana · Muro · Molinos' },
+      { id: '5-4', numero: 4, nombre: 'Cráter Supremo', semilla: 5757, dificultad: 0.96, ancho: 7.2, factorSalto: 0.98, metaTiempo: 145, tiempoContra: 92,
+        intro: 'fragiles', bloques: ['tobogan', 'molinos', 'lago_salto', 'trampolines_canon'], final: 'trampolines',
+        resumen: 'Cráter supremo · Prueba total' }
     ]
   }
 ];

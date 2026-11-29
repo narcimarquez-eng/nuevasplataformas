@@ -816,6 +816,34 @@ export class GestorPersonaje {
     this.sombra.renderOrder = 3;
     this.escena.add(this.sombra);
 
+    // Aura visual para potenciadores activos y burbuja de escudo salvavidas
+    this.burbujaEscudo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.92, 20, 14),
+      new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false
+      })
+    );
+    this.burbujaEscudo.position.y = 0.88;
+    this.burbujaEscudo.visible = false;
+    this.grupoRaiz.add(this.burbujaEscudo);
+
+    this.aroPoder = new THREE.Mesh(
+      new THREE.RingGeometry(0.48, 0.72, 28).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: '#22d3ee',
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    this.aroPoder.position.y = 0.06;
+    this.aroPoder.visible = false;
+    this.grupoRaiz.add(this.aroPoder);
+
     this.loader = new GLTFLoader();
     this.loader.setMeshoptDecoder(MeshoptDecoder);
     this.cacheGlb = new Map();
@@ -982,6 +1010,24 @@ export class GestorPersonaje {
     this.sombra.scale.setScalar(escSombra);
     this.sombra.material.opacity = Math.max(0.18, 0.9 - alturaSobreSuelo * 0.09);
 
+    // Efectos de escudo y potenciadores alrededor del personaje
+    const pod = estado.poderes || {};
+    this.burbujaEscudo.visible = !!pod.escudo;
+    if (pod.escudo) {
+      this.burbujaEscudo.scale.setScalar(1 + Math.sin(this.reloj * 4.5) * 0.04);
+    }
+    const hayAura = (pod.turbo > 0) || (pod.supersalto > 0) || (pod.iman > 0) || (estado.tTurboPad > 0);
+    this.aroPoder.visible = hayAura;
+    if (hayAura) {
+      const colAura = (pod.turbo > 0 || estado.tTurboPad > 0)
+        ? '#06b6d4'
+        : pod.supersalto > 0
+          ? '#22c55e'
+          : '#c084fc';
+      this.aroPoder.material.color.set(colAura);
+      this.aroPoder.scale.setScalar(1 + Math.sin(this.reloj * 9) * 0.1);
+    }
+
     if (!this.activo) return;
 
     if (this.activo.tipo === 'mascota') {
@@ -1026,6 +1072,18 @@ export class GestorPersonaje {
         baseBufandaX = subiendo ? -0.38 : 0.55;
         ampOndaBufanda = 0.22;
         velOndaBufanda = 14;
+      } else if (estado.enTobogan) {
+        m.cuerpoPivote.position.y = 0.04;
+        m.cuerpoPivote.rotation.x = -0.22;
+        m.cabeza.rotation.x = 0.14;
+        m.cabeza.rotation.y = inclinacionGiro * 0.5;
+        m.brazoIzq.rotation.x = -1.35;
+        m.brazoDer.rotation.x = -1.35;
+        m.piernaIzq.rotation.x = -0.55;
+        m.piernaDer.rotation.x = -0.42;
+        baseBufandaX = -0.35;
+        ampOndaBufanda = 0.25;
+        velOndaBufanda = 16;
       } else if (velHoriz > 0.45) {
         const t = velHoriz / 8.4;
         this.fasePaso += dt * (7 + t * 8.5);

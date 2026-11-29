@@ -154,4 +154,37 @@ export class SistemaSonido {
       this._tono(f, f, i === 3 ? 0.42 : 0.14, 'triangle', 0.16, i * 0.1);
     });
   }
+
+  potenciador() {
+    this._tono(440, 880, 0.12, 'triangle', 0.14, 0);
+    this._tono(660, 1320, 0.18, 'sine', 0.13, 0.08);
+  }
+
+  dobleSalto() {
+    this._tono(360, 760, 0.14, 'sine', 0.14);
+  }
+
+  turbo() {
+    this._tono(260, 920, 0.2, 'sawtooth', 0.09);
+  }
+
+  escudoSalva() {
+    this._tono(392, 784, 0.16, 'triangle', 0.15, 0);
+    this._tono(587.33, 1174.66, 0.22, 'sine', 0.12, 0.09);
+  }
+
+  golpe() {
+    this._tono(180, 62, 0.18, 'sawtooth', 0.12);
+    this._ruido(0.12, 520, 0.1, 1.0);
+  }
+
+  aroTiempo() {
+    this._tono(740, 1108.73, 0.14, 'sine', 0.13, 0);
+    this._tono(987.77, 1480, 0.16, 'triangle', 0.11, 0.06);
+  }
+
+  tiempoAgotado() {
+    this._tono(320, 140, 0.24, 'sawtooth', 0.12, 0);
+    this._tono(240, 98, 0.36, 'sawtooth', 0.12, 0.22);
+  }
 }
