@@ -15,7 +15,14 @@ import { CamaraTercera } from './camara-tercera.js';
 import { GestorControles } from './controles.js';
 import { calidadPorDefecto, aplicarCalidad } from './calidad.js';
 import { MUNDOS, obtenerMundo, obtenerFase, siguienteFase } from './catalogo-mundos.js';
-import { GestorProgreso } from './progreso.js';
+import { GestorProgreso, evaluarVictoria } from './progreso.js';
+import {
+  TIPOS_FASE_ALEATORIA,
+  ESTILOS_RECORRIDO_ALEATORIO,
+  crearSemillaAleatoria,
+  generarFaseAleatoria,
+  generarFaseSorpresa
+} from './generador-fases.js';
 import { SistemaSonido } from './sonido.js';
 import { SistemaParticulas } from './particulas.js';
 
@@ -120,12 +127,21 @@ async function iniciar() {
   let orientacionIgnorada = false;
   let pasosAcum = 0;
   let firmaPoderesHud = '';
+  const configAleatoria = {
+    tipoId: 'variada',
+    recorridoId: 'azar',
+    mundoId: 'azar',
+    dificultadId: 'media',
+    longitudId: 'estandar',
+    semilla: null
+  };
   const animTrampolines = new Map();
 
   // Referencias UI
   const pantallaInicio = document.getElementById('pantalla-inicio');
   const pantallaMundos = document.getElementById('pantalla-mundos');
   const pantallaFases = document.getElementById('pantalla-fases');
+  const pantallaAleatoria = document.getElementById('pantalla-aleatoria');
   const hud = document.getElementById('hud');
   const ayudaPc = document.getElementById('ayuda-pc');
   const controlesMovil = document.getElementById('controles-movil');
@@ -137,6 +153,17 @@ async function iniciar() {
 
   const btnModoNormal = document.getElementById('btn-modo-normal');
   const btnModoContra = document.getElementById('btn-modo-contra');
+  const btnRandNormal = document.getElementById('btn-rand-normal');
+  const btnRandContra = document.getElementById('btn-rand-contra');
+  const rejillaTiposAleatoria = document.getElementById('rejilla-tipos-aleatoria');
+  const selRandRecorrido = document.getElementById('sel-rand-recorrido');
+  const selRandMundo = document.getElementById('sel-rand-mundo');
+  const selRandDificultad = document.getElementById('sel-rand-dificultad');
+  const selRandLongitud = document.getElementById('sel-rand-longitud');
+  const inpRandSemilla = document.getElementById('inp-rand-semilla');
+  const btnPausaOtraAleatoria = document.getElementById('btn-pausa-otra-aleatoria');
+  const btnMetaConfigAleatoria = document.getElementById('btn-meta-config-aleatoria');
+  const btnContraOtraAleatoria = document.getElementById('btn-contra-otra-aleatoria');
   const pillTiempo = document.getElementById('pill-tiempo');
   const elTiempo = document.getElementById('hud-tiempo');
   const elMonedas = document.getElementById('hud-monedas');
@@ -209,12 +236,14 @@ async function iniciar() {
     pantallaInicio.hidden = pantalla !== 'inicio';
     pantallaMundos.hidden = pantalla !== 'mundos';
     pantallaFases.hidden = pantalla !== 'fases';
+    if (pantallaAleatoria) pantallaAleatoria.hidden = pantalla !== 'aleatoria';
     const enJuego = pantalla === 'juego';
     modoActual = enJuego ? 'jugando' : 'menu';
     hud.hidden = !enJuego;
     if (!enJuego) {
       modalPausa.hidden = true;
       modalMeta.hidden = true;
+      if (modalTiempoAgotado) modalTiempoAgotado.hidden = true;
       pausado = false;
     }
     if (pantalla === 'inicio') {
@@ -223,6 +252,7 @@ async function iniciar() {
     }
     if (pantalla === 'mundos') renderizarMundos();
     if (pantalla === 'fases') renderizarFases(mundoActual.id);
+    if (pantalla === 'aleatoria') renderizarPantallaAleatoria();
     actualizarVisibilidadMovil();
   }
 
@@ -307,6 +337,65 @@ async function iniciar() {
   function actualizarBotonesModo() {
     if (btnModoNormal) btnModoNormal.classList.toggle('activo', !modoContrarreloj);
     if (btnModoContra) btnModoContra.classList.toggle('activo', modoContrarreloj);
+    if (btnRandNormal) btnRandNormal.classList.toggle('activo', !modoContrarreloj);
+    if (btnRandContra) btnRandContra.classList.toggle('activo', modoContrarreloj);
+  }
+
+  function renderizarPantallaAleatoria() {
+    if (!rejillaTiposAleatoria) return;
+    actualizarBotonesModo();
+    if (selRandRecorrido) selRandRecorrido.value = configAleatoria.recorridoId;
+    if (selRandMundo) selRandMundo.value = configAleatoria.mundoId;
+    if (selRandDificultad) selRandDificultad.value = configAleatoria.dificultadId;
+    if (selRandLongitud) selRandLongitud.value = configAleatoria.longitudId;
+    if (inpRandSemilla) inpRandSemilla.value = configAleatoria.semilla ? String(configAleatoria.semilla) : '';
+
+    rejillaTiposAleatoria.innerHTML = '';
+    for (const tipo of TIPOS_FASE_ALEATORIA) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tarjeta-tipo-aleatoria' + (configAleatoria.tipoId === tipo.id ? ' activo' : '');
+      btn.dataset.tipoId = tipo.id;
+      btn.innerHTML = `
+        <div class="tipo-rand-cab">
+          <span class="tipo-rand-icono">${tipo.icono}</span>
+          <span class="tipo-rand-badge">${tipo.etiqueta}</span>
+        </div>
+        <h3>${tipo.nombre}</h3>
+        <p>${tipo.descripcion}</p>
+      `;
+      btn.addEventListener('click', () => {
+        sonido.clic();
+        configAleatoria.tipoId = tipo.id;
+        renderizarPantallaAleatoria();
+      });
+      rejillaTiposAleatoria.appendChild(btn);
+    }
+  }
+
+  function abrirGeneradorAleatoria(mundoId) {
+    if (mundoId) configAleatoria.mundoId = mundoId;
+    mostrarPantalla('aleatoria');
+  }
+
+  function generarYJugarAleatoria(opts = {}) {
+    sonido.desbloquear();
+    const usarSorpresa = !!opts.sorpresa;
+    const req = usarSorpresa
+      ? generarFaseSorpresa(opts.contrarreloj != null ? opts.contrarreloj : modoContrarreloj)
+      : generarFaseAleatoria(Object.assign({}, configAleatoria, opts));
+    if (!usarSorpresa) {
+      if (opts.tipoId) configAleatoria.tipoId = opts.tipoId;
+      if (opts.recorridoId) configAleatoria.recorridoId = opts.recorridoId;
+      if (opts.mundoId) configAleatoria.mundoId = opts.mundoId;
+      if (opts.dificultadId) configAleatoria.dificultadId = opts.dificultadId;
+      if (opts.longitudId) configAleatoria.longitudId = opts.longitudId;
+      configAleatoria.semilla = null;
+    }
+    cargarFase(req.mundo, req.fase, true, {
+      contrarreloj: opts.contrarreloj != null ? opts.contrarreloj : modoContrarreloj
+    });
+    return req;
   }
 
   function renderizarFases(mundoId) {
@@ -379,6 +468,72 @@ async function iniciar() {
     sonido.clic();
     mostrarPantalla('mundos');
   });
+  document.getElementById('btn-abrir-aleatoria')?.addEventListener('click', () => {
+    sonido.clic();
+    abrirGeneradorAleatoria();
+  });
+  document.getElementById('btn-mundos-aleatoria')?.addEventListener('click', () => {
+    sonido.clic();
+    abrirGeneradorAleatoria();
+  });
+  document.getElementById('btn-fases-aleatoria')?.addEventListener('click', () => {
+    sonido.clic();
+    abrirGeneradorAleatoria(mundoActual.id);
+  });
+  document.getElementById('btn-aleatoria-volver')?.addEventListener('click', () => {
+    sonido.clic();
+    mostrarPantalla('inicio');
+  });
+  document.getElementById('btn-aleatoria-sorpresa-top')?.addEventListener('click', () => {
+    sonido.clic();
+    generarYJugarAleatoria({ sorpresa: true });
+  });
+  document.getElementById('btn-rand-sorpresa')?.addEventListener('click', () => {
+    sonido.clic();
+    generarYJugarAleatoria({ sorpresa: true });
+  });
+  document.getElementById('btn-rand-jugar')?.addEventListener('click', () => {
+    sonido.clic();
+    const sem = Number(inpRandSemilla?.value);
+    generarYJugarAleatoria({
+      semilla: Number.isFinite(sem) && sem > 0 ? Math.floor(sem) : null
+    });
+  });
+  document.getElementById('btn-rand-tirar-semilla')?.addEventListener('click', () => {
+    sonido.clic();
+    configAleatoria.semilla = crearSemillaAleatoria();
+    if (inpRandSemilla) inpRandSemilla.value = String(configAleatoria.semilla);
+  });
+  selRandRecorrido?.addEventListener('change', () => {
+    sonido.clic();
+    configAleatoria.recorridoId = selRandRecorrido.value;
+  });
+  selRandMundo?.addEventListener('change', () => {
+    sonido.clic();
+    configAleatoria.mundoId = selRandMundo.value;
+  });
+  selRandDificultad?.addEventListener('change', () => {
+    sonido.clic();
+    configAleatoria.dificultadId = selRandDificultad.value;
+  });
+  selRandLongitud?.addEventListener('change', () => {
+    sonido.clic();
+    configAleatoria.longitudId = selRandLongitud.value;
+  });
+  inpRandSemilla?.addEventListener('input', () => {
+    const v = Number(inpRandSemilla.value);
+    configAleatoria.semilla = Number.isFinite(v) && v > 0 ? Math.floor(v) : null;
+  });
+  btnRandNormal?.addEventListener('click', () => {
+    sonido.clic();
+    modoContrarreloj = false;
+    actualizarBotonesModo();
+  });
+  btnRandContra?.addEventListener('click', () => {
+    sonido.clic();
+    modoContrarreloj = true;
+    actualizarBotonesModo();
+  });
   document.getElementById('btn-mundos-volver').addEventListener('click', () => {
     sonido.clic();
     mostrarPantalla('inicio');
@@ -401,20 +556,37 @@ async function iniciar() {
     }
     mundoActual = mundo;
     faseActual = fase;
-    esc = E.crear({
-      plantilla: 'plataformas',
-      semilla: fase.semilla,
-      bioma: mundo.bioma,
-      dificultad: fase.dificultad,
-      numBloques: fase.numBloques,
-      ancho: fase.ancho,
-      factorSalto: fase.factorSalto,
-      intro: fase.intro,
-      bloques: fase.bloques,
-      final: fase.final,
-      hora: mundo.hora,
-      niebla: mundo.niebla
-    });
+    const maxIntentos = fase.aleatoria ? 6 : 1;
+    let escCreado = null;
+    for (let intento = 0; intento < maxIntentos; intento++) {
+      escCreado = E.crear({
+        plantilla: 'plataformas',
+        semilla: fase.semilla,
+        bioma: mundo.bioma,
+        dificultad: fase.dificultad,
+        numBloques: fase.numBloques,
+        ancho: fase.ancho,
+        factorSalto: fase.factorSalto,
+        intro: fase.intro,
+        bloques: fase.bloques,
+        final: fase.final,
+        trazado: fase.trazado,
+        entorno: fase.entorno,
+        inicioCorto: fase.inicioCorto,
+        variarBloques: fase.variarBloques,
+        hora: fase.hora != null ? fase.hora : mundo.hora,
+        niebla: mundo.niebla
+      });
+      if (escCreado.juego?.jugable) break;
+      if (fase.aleatoria) {
+        fase.semilla = (Number(fase.semilla) || 1000) + 1;
+        fase.id = `rand-${fase.tipoId || 'variada'}-${fase.semilla}`;
+        fase.nombre = /#\d+$/.test(fase.nombre || '')
+          ? fase.nombre.replace(/#\d+$/, `#${fase.semilla}`)
+          : `${fase.tipoCorto || 'Aleatoria'} #${fase.semilla}`;
+      }
+    }
+    esc = escCreado;
     escena3d.construir(esc);
     colisiones = prepararColisionesNivel(esc, E);
     const tiempoLimite = fase.tiempoContra || Math.round((fase.metaTiempo || 100) * 0.85);
@@ -429,7 +601,12 @@ async function iniciar() {
     if (elCombo) elCombo.hidden = true;
     if (pillTiempo) pillTiempo.classList.remove('alerta-tiempo');
     camara.reiniciarA(estado);
-    elFase.textContent = modoContrarreloj ? `⏱ ${fase.id} · ${fase.nombre}` : `${fase.id} · ${fase.nombre}`;
+    const prefijoContra = modoContrarreloj ? '⏱ ' : '';
+    elFase.textContent = fase.aleatoria
+      ? `${prefijoContra}🎲 ${fase.nombre}`
+      : `${prefijoContra}${fase.id} · ${fase.nombre}`;
+    if (btnPausaOtraAleatoria) btnPausaOtraAleatoria.hidden = !fase.aleatoria;
+    if (btnContraOtraAleatoria) btnContraOtraAleatoria.hidden = !fase.aleatoria;
     modalPausa.hidden = true;
     modalMeta.hidden = true;
     if (modalTiempoAgotado) modalTiempoAgotado.hidden = true;
@@ -465,6 +642,18 @@ async function iniciar() {
   document.getElementById('btn-reiniciar-fase').addEventListener('click', reiniciarNivel);
   document.getElementById('btn-repetir').addEventListener('click', reiniciarNivel);
   document.getElementById('btn-contra-reintentar')?.addEventListener('click', reiniciarNivel);
+  btnPausaOtraAleatoria?.addEventListener('click', () => {
+    sonido.clic();
+    generarYJugarAleatoria({ semilla: null });
+  });
+  btnContraOtraAleatoria?.addEventListener('click', () => {
+    sonido.clic();
+    generarYJugarAleatoria({ semilla: null });
+  });
+  btnMetaConfigAleatoria?.addEventListener('click', () => {
+    sonido.clic();
+    mostrarPantalla('aleatoria');
+  });
   document.getElementById('btn-contra-mundos')?.addEventListener('click', () => {
     sonido.clic();
     if (modalTiempoAgotado) modalTiempoAgotado.hidden = true;
@@ -480,6 +669,10 @@ async function iniciar() {
   });
   document.getElementById('btn-siguiente-fase').addEventListener('click', () => {
     sonido.clic();
+    if (faseActual && faseActual.aleatoria) {
+      generarYJugarAleatoria({ semilla: null });
+      return;
+    }
     const sig = siguienteFase(faseActual.id);
     if (sig) cargarFase(sig.mundo, sig.fase, true);
     else mostrarPantalla('mundos');
@@ -603,13 +796,16 @@ async function iniciar() {
 
   const ETIQUETAS_PODER = {
     turbo: ['⚡ ¡Turbo!', '#22d3ee'],
-    supersalto: ['🦘 ¡Supersalto y doble salto!', '#4ade80'],
+    supersalto: ['🦘 ¡Supersalto + Triple salto!', '#4ade80'],
     iman: ['🧲 ¡Imán de monedas!', '#d8b4fe'],
     escudo: ['🛡 ¡Escudo protector!', '#60a5fa']
   };
 
   function actualizarHudEstado() {
     if (!estado || !colisiones) return;
+    if (ayudaPc && !ayudaPc.hidden) {
+      ayudaPc.classList.toggle('atenuada', estado.tiempoNivel > 7.5);
+    }
     elTiempo.textContent = estado.modoContrarreloj
       ? formatearTiempo(estado.tiempoRestante)
       : formatearTiempo(estado.tiempoNivel);
@@ -743,22 +939,31 @@ async function iniciar() {
       } else if (ev === 'meta') {
         sonido.meta();
         particulas.destello(estado.x, estado.y + 1, estado.z, '#fbbf24', 22);
-        const res = progreso.registrarVictoria(
-          faseActual,
-          estado.tiempoNivel,
-          estado.monedasRecogidas,
-          colisiones.monedas.length
-        );
+        const esAleatoria = !!faseActual.aleatoria;
+        const res = esAleatoria
+          ? evaluarVictoria(faseActual, estado.tiempoNivel, estado.monedasRecogidas, colisiones.monedas.length)
+          : progreso.registrarVictoria(
+              faseActual,
+              estado.tiempoNivel,
+              estado.monedasRecogidas,
+              colisiones.monedas.length
+            );
         let bloqueContra = '';
         if (estado.modoContrarreloj) {
-          const rc = progreso.registrarVictoriaContrarreloj(faseActual, estado.tiempoNivel, estado.tiempoRestante);
-          bloqueContra = `<div class="criterio-ok">⏱ Contrarreloj superado · Medalla ${rc.medalla} (+${formatearTiempo(estado.tiempoRestante)} sobrantes)</div>`;
+          let medalla;
+          if (esAleatoria) {
+            const limite = faseActual.tiempoContra || Math.round(faseActual.metaTiempo * 0.68);
+            medalla = estado.tiempoRestante >= limite * 0.25 ? 'oro' : (estado.tiempoRestante >= limite * 0.1 ? 'plata' : 'bronce');
+          } else {
+            medalla = progreso.registrarVictoriaContrarreloj(faseActual, estado.tiempoNivel, estado.tiempoRestante).medalla;
+          }
+          bloqueContra = `<div class="criterio-ok">⏱ Contrarreloj superado · Medalla ${medalla} (+${formatearTiempo(estado.tiempoRestante)} sobrantes)</div>`;
         }
         document.getElementById('meta-estrellas-fila').innerHTML = textoEstrellas(res.estrellas);
         document.getElementById('meta-titulo').textContent = estado.modoContrarreloj
           ? `¡Contrarreloj: ${faseActual.nombre}!`
           : `${faseActual.nombre} completada`;
-        document.getElementById('meta-aviso-record').hidden = !res.nuevoRecordTiempo;
+        document.getElementById('meta-aviso-record').hidden = esAleatoria || !res.nuevoRecordTiempo;
         document.getElementById('meta-criterios').innerHTML = `
           ${bloqueContra}
           <div class="${res.estrellaMeta ? 'criterio-ok' : 'criterio-no'}">${res.estrellaMeta ? '✔' : '○'} ★ Alcanzar la cumbre</div>
@@ -768,8 +973,17 @@ async function iniciar() {
         document.getElementById('meta-tiempo').textContent = formatearTiempo(estado.tiempoNivel);
         document.getElementById('meta-monedas').textContent = `${estado.monedasRecogidas} / ${colisiones.monedas.length}`;
         document.getElementById('meta-caidas').textContent = String(estado.reapariciones);
-        const sig = siguienteFase(faseActual.id);
-        document.getElementById('btn-siguiente-fase').hidden = !sig;
+        const btnSig = document.getElementById('btn-siguiente-fase');
+        if (esAleatoria) {
+          btnSig.textContent = '🎲 Nueva aleatoria';
+          btnSig.hidden = false;
+          if (btnMetaConfigAleatoria) btnMetaConfigAleatoria.hidden = false;
+        } else {
+          const sig = siguienteFase(faseActual.id);
+          btnSig.textContent = 'Siguiente fase ▶';
+          btnSig.hidden = !sig;
+          if (btnMetaConfigAleatoria) btnMetaConfigAleatoria.hidden = true;
+        }
         modalMeta.hidden = false;
       }
     }
@@ -777,7 +991,17 @@ async function iniciar() {
 
   // Carga inicial según URL o menú principal
   await gestorPersonaje.seleccionar(personajeInicial);
-  if (params.get('fase')) {
+  if (params.get('aleatoria')) {
+    generarYJugarAleatoria({
+      tipoId: params.get('aleatoria'),
+      recorridoId: params.get('recorrido') || 'azar',
+      mundoId: params.get('mundo') || 'azar',
+      dificultadId: params.get('dificultad') || 'media',
+      longitudId: params.get('longitud') || 'estandar',
+      semilla: params.get('semilla') ? Number(params.get('semilla')) : null,
+      contrarreloj: params.get('modo') === 'contrarreloj'
+    });
+  } else if (params.get('fase')) {
     const { mundo, fase } = obtenerFase(params.get('fase'));
     cargarFase(mundo, fase, params.get('directo') !== '0');
   } else if (params.get('semilla') || params.get('bioma')) {
@@ -803,12 +1027,15 @@ async function iniciar() {
   // Exponer estado para pruebas en Playwright
   window.__JUEGO__ = {
     MUNDOS,
+    TIPOS_FASE_ALEATORIA,
+    ESTILOS_RECORRIDO_ALEATORIO,
     progreso,
     get esc() { return esc; },
     escena3d,
     camara,
     get modoActual() { return modoActual; },
     get modoContrarreloj() { return modoContrarreloj; },
+    get faseActual() { return faseActual; },
     get estado() { return estado; },
     get colisiones() { return colisiones; },
     get personaje() { return gestorPersonaje; },
@@ -816,6 +1043,8 @@ async function iniciar() {
       const { mundo, fase } = obtenerFase(id);
       cargarFase(mundo, fase, true, opts);
     },
+    generarYJugarAleatoria,
+    abrirGeneradorAleatoria,
     cambiarPersonaje: id => {
       progreso.setPreferencias({ personajeId: id });
       return gestorPersonaje.seleccionar(id);

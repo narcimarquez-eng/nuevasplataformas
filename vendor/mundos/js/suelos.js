@@ -134,7 +134,7 @@ export function actualizarMezcla(mezcla, esc, reg, rango) {
 }
 
 export function materialTerreno(suelos, mezcla, esc) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   const u = { uCapas: { value: suelos.capas }, uMezcla: { value: mezcla }, uTam: { value: esc.terreno.tam }, uRes: { value: esc.terreno.res }, uEscala: { value: ESCALA_TERRENO },
     uTiempo: { value: 0 }, uSombraNubes: { value: 0 } };
   m.userData.u = u;
@@ -145,9 +145,12 @@ export function materialTerreno(suelos, mezcla, esc) {
       uniform highp sampler2DArray uMezcla;
       uniform float uTam, uRes, uEscala, uTiempo, uSombraNubes;
       ${GLSL_CAPA}
-    ` + sh.fragmentShader.replace('#include <map_fragment>', `
+    ` + sh.fragmentShader
+      .replace('#include <map_fragment>', `
+      float hMicroSuelo = 0.5;
+      float fParedSuelo = 0.0;
       {
-        // borde de las manchas un poco irregular para que no se vea la rejilla
+        // borde de las manchas irregular + detalle multiescala y micro-relieve de montaña
         vec2 q = vPosMundo.xz;
         vec2 ruido = vec2(ruidoSuelo(q * 0.21), ruidoSuelo(q * 0.21 + 17.3)) - 0.5;
         vec2 su = (q + uTam * 0.5) / uTam * (uRes - 1.0) / uRes + 0.5 / uRes + ruido * 1.4 / uRes;
@@ -158,9 +161,9 @@ export function materialTerreno(suelos, mezcla, esc) {
         vec2 tuv = q / uEscala;
         vec2 tdx = dFdx(tuv), tdy = dFdy(tuv);
         vec3 acc = vec3(0.0); float tot = 0.0;
-        // Paredes (acantilados, cañones): la textura se proyecta también de lado, así no se estira en vertical
         vec3 nW = normalize(vNormMundo);
-        float pared = smoothstep(0.45, 0.75, 1.0 - abs(nW.y));
+        float pared = smoothstep(0.38, 0.72, 1.0 - abs(nW.y));
+        fParedSuelo = pared;
         vec2 uvX = vPosMundo.zy / uEscala, uvZ = vPosMundo.xy / uEscala;
         vec2 dxX = dFdx(uvX), dyX = dFdy(uvX), dxZ = dFdx(uvZ), dyZ = dFdy(uvZ);
         float bx = abs(nW.x), bz = abs(nW.z); float bs = max(1e-4, bx + bz); bx /= bs; bz /= bs;
@@ -168,19 +171,43 @@ export function materialTerreno(suelos, mezcla, esc) {
           vec3 c = muestraCapa(float(i), tuv, tdx, tdy);
           if (pared > 0.01) c = mix(c, muestraCapa(float(i), uvX, dxX, dyX) * bx + muestraCapa(float(i), uvZ, dxZ, dyZ) * bz, pared);
           acc += c * w; tot += w; } }
-        diffuseColor.rgb *= tot > 0.0 ? acc / tot : vec3(0.5);
-        // estratos: franjas horizontales algo onduladas en las paredes
-        float estrato = 0.86 + 0.2 * smoothstep(-0.4, 0.4, sin(vPosMundo.y * 0.55 + ruidoSuelo(q * 0.03) * 5.0)) + 0.06 * sin(vPosMundo.y * 2.1);
-        diffuseColor.rgb *= mix(1.0, estrato, pared);
-        // sombras de las nubes que pasan (manchas grandes que se mueven con el viento)
+        vec3 baseTex = tot > 0.0 ? acc / tot : vec3(0.5);
+        // Grano cercano fino + fracturas de roca y estratos montañosos
+        float distVista = length(vViewPosition);
+        float cerca = 1.0 - smoothstep(14.0, 62.0, distVista);
+        float granoFino = (ruidoSuelo(q * 2.4) * 0.6 + ruidoSuelo(q * 5.8 + 11.2) * 0.4) - 0.5;
+        float grietaRoca = ruidoSuelo(q * 0.18 + vPosMundo.y * 0.26) * 0.62 + ruidoSuelo(q * 0.58 - vPosMundo.y * 0.44) * 0.38;
+        float estrato = 0.82 + 0.24 * smoothstep(-0.42, 0.42, sin(vPosMundo.y * 0.58 + ruidoSuelo(q * 0.035) * 5.0)) + 0.07 * sin(vPosMundo.y * 2.2);
+        baseTex *= 1.0 + granoFino * 0.16 * cerca;
+        baseTex *= mix(1.0, estrato * (0.82 + 0.32 * grietaRoca), pared);
+        diffuseColor.rgb *= baseTex;
+        hMicroSuelo = dot(baseTex, vec3(0.333)) + grietaRoca * pared * 0.42 + granoFino * 0.22 * cerca;
+        // sombras de las nubes que pasan
         if (uSombraNubes > 0.01) {
           vec2 qn = q * 0.0035 + uTiempo * vec2(0.012, 0.005);
           float nn = ruidoSuelo(qn) * 0.55 + ruidoSuelo(qn * 2.3 + 5.1) * 0.3 + ruidoSuelo(qn * 5.2 - 2.7) * 0.15;
-          diffuseColor.rgb *= mix(1.0, 0.6, smoothstep(0.5, 0.66, nn) * uSombraNubes);
+          diffuseColor.rgb *= mix(1.0, 0.68, smoothstep(0.5, 0.66, nn) * uSombraNubes);
         }
-      }`);
+      }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(0.9 - fParedSuelo * 0.15 - (hMicroSuelo - 0.5) * 0.18, 0.52, 0.97);
+      `)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec3 dSTdx = dFdx( -vViewPosition );
+          vec3 dSTdy = dFdy( -vViewPosition );
+          vec3 r1 = cross( dSTdy, normal );
+          vec3 r2 = cross( normal, dSTdx );
+          float det = dot( dSTdx, r1 );
+          float atenBump = 1.0 - smoothstep(24.0, 125.0, length(vViewPosition));
+          float fuerzaB = mix(0.24, 0.58, fParedSuelo) * atenBump;
+          vec2 dHdxy = vec2( dFdx( hMicroSuelo ), dFdy( hMicroSuelo ) ) * fuerzaB;
+          vec3 grad = sign( det ) * ( dHdxy.x * r1 + dHdxy.y * r2 );
+          if (abs(det) > 1e-7) normal = normalize( abs( det ) * normal - grad );
+        }
+      `);
   };
-  m.customProgramCacheKey = () => 'terreno-capas-5';
+  m.customProgramCacheKey = () => 'terreno-capas-6-bump';
   return m;
 }
 

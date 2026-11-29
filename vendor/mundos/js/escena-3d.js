@@ -347,9 +347,9 @@ function plataformaNatural(el, ctx) {
       colorGrieta = '#78350f';
     } else if (bioma === 'volcanico') {
       clavePh = 'islote_volcanico';
-      tinte = '#44403c';
-      colorGrieta = '#fb923c';
-      emissiveGrieta = '#ea580c';
+      tinte = '#96877e';
+      colorGrieta = '#ff922b';
+      emissiveGrieta = '#ff5a1f';
     }
     const matFragil = matPolyHaven(clavePh, tinte, extra);
     const cuerpo = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho, top * 0.72, p.fondo), 1.6), matFragil);
@@ -358,7 +358,7 @@ function plataformaNatural(el, ctx) {
 
     const matBorde = mat(colorGrieta, {
       emissive: emissiveGrieta,
-      emissiveIntensity: bioma === 'volcanico' || bioma === 'nevado' ? 0.65 : 0.1,
+      emissiveIntensity: bioma === 'volcanico' ? 0.85 : (bioma === 'nevado' ? 0.65 : 0.1),
       roughness: 0.65
     });
     const marco = malla(new THREE.BoxGeometry(p.ancho + 0.08, 0.12, p.fondo + 0.08), matBorde);
@@ -417,13 +417,13 @@ function plataformaNatural(el, ctx) {
       bloque.position.y = top * 0.5;
       g.add(bloque);
     } else if (bioma === 'volcanico') {
-      const matBasalto = matPolyHaven('islote_volcanico', '#3f3f46');
+      const matBasalto = matPolyHaven('islote_volcanico', '#92857c');
       const losa = malla(uvEnMetros(new THREE.CylinderGeometry(p.ancho * 0.48, p.ancho * 0.52, top, 8), 2.0), matBasalto);
       losa.scale.set(1, 1, p.fondo / Math.max(0.1, p.ancho));
       losa.position.y = top * 0.5;
       const ribeteLava = new THREE.Mesh(
         new THREE.TorusGeometry(p.ancho * 0.49, 0.06, 6, 16).rotateX(Math.PI / 2),
-        mat('#fb923c', { emissive: '#ea580c', emissiveIntensity: 0.75 })
+        mat('#ff922b', { emissive: '#ff5500', emissiveIntensity: 1.0 })
       );
       ribeteLava.scale.set(1, p.fondo / Math.max(0.1, p.ancho), 1);
       ribeteLava.position.y = top * 0.65;
@@ -486,7 +486,7 @@ function plataformaNatural(el, ctx) {
     const uv = capa.attributes.uv, pos = capa.attributes.position;
     for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 2.6, pos.getZ(i) / 2.6);
     const claveBioma = ['otono', 'desierto', 'nevado', 'volcanico'].includes(bioma) ? 'islote_' + bioma : 'islote_templado';
-    const mc = matPolyHaven(claveBioma, '#ffffff');
+    const mc = matPolyHaven(claveBioma, bioma === 'volcanico' ? '#d8c8bc' : '#ffffff');
     const malCapa = new THREE.Mesh(capa, [mc, materialRoca(p.piedra || 'granito')]);
     malCapa.castShadow = malCapa.receiveShadow = true;
     g.add(malCapa);
@@ -709,13 +709,14 @@ registrarDibujo('agua', (el, ctx) => {
   ponerHondura(geo, ctx.esc, ctx.baseY, (x, z) => ({ x: el.x + x * c + z * sn, z: el.z - x * sn + z * c }));
   const hondo = new THREE.Color(p.color || '#2f6f8f').multiplyScalar(0.45);
   const matAgua = ctx.materialAgua({
-    colorHondo: esLava ? '#6b1404' : ('#' + hondo.getHexString()),
-    colorSomero: esLava ? '#ff7b1c' : '#4f8a80',
+    colorHondo: esLava ? '#c92a0a' : ('#' + hondo.getHexString()),
+    colorSomero: esLava ? '#ffba38' : '#4f8a80',
     hondura: 1.4,
+    esLava,
     flujo: p.corriente ? [0, -1.2 * p.corriente] : undefined,
     clave: (esLava ? 'lava' : 'agua') + hondo.getHexString() + (p.corriente || 0)
   });
-  if (esLava) { matAgua.emissive.set('#8c2200'); matAgua.emissiveIntensity = 0.7; }
+  if (esLava) { matAgua.emissive.set('#ff5a00'); matAgua.emissiveIntensity = 1.25; }
   const m = new THREE.Mesh(geo, matAgua);
   m.receiveShadow = true; m.renderOrder = 2;
   const g = new THREE.Group(); g.add(m); return g;
@@ -971,7 +972,7 @@ function construirCasaMaderaMundos(p, bioma) {
   if (p.modoCasa === 'madera_nieve' || bioma === 'nevado') {
     tv = Object.assign({}, tv || {}, { madera: 't06', teja: 't02', oscura: 't05', troncos: 't02' });
   } else if (p.modoCasa === 'madera_oscura' || bioma === 'volcanico') {
-    tv = Object.assign({}, tv || {}, { madera: 't10', teja: 't02', oscura: 't10', puerta: 't05', troncos: 't10' });
+    tv = Object.assign({}, tv || {}, { madera: 't06', teja: 't02', oscura: 't05', puerta: 't04', troncos: 't05' });
   }
   const parts = p.variante === 'ruina_muros'
     ? C.partesRuina(THREE, { tipo: 'muros', ancho, fondo, semilla: sem })
@@ -1030,12 +1031,19 @@ registrarDibujo('pieza_pueblo', (el, ctx) => {
   const esc = p.escala || 1;
   if (window.CasasGLBLib && p.pieza) {
     window.CasasGLBLib.cargarPieza(THREE, p.pieza).then(proto => {
+      const sub = new THREE.Group();
       for (const pr of proto) {
         const mesh = new THREE.Mesh(pr.geometria, pr.material);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        g.add(mesh);
+        sub.add(mesh);
       }
+      if (p.alinearRuta) {
+        const caja = new THREE.Box3().setFromObject(sub);
+        const tam = caja.getSize(new THREE.Vector3());
+        if (tam.x > tam.z * 1.15) sub.rotation.y = Math.PI / 2;
+      }
+      g.add(sub);
       if (p.pieza === 'farol') {
         const halo = new THREE.Mesh(
           new THREE.SphereGeometry(0.16, 10, 8),
@@ -1134,6 +1142,72 @@ registrarDibujo('aro_tiempo', (el) => {
   centro.userData.girar = true;
   g.add(aro, centro);
   g.userData.esAroTiempo = true;
+  return g;
+});
+
+registrarDibujo('carril_movil', (el) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const amp = p.amp || 2.2;
+  const eje = p.ejeLocal || 'x';
+  const matBarra = mat('#475569', { roughness: 0.38, metalness: 0.78 });
+  const matTope = mat('#38bdf8', { emissive: '#0284c7', emissiveIntensity: 0.95, roughness: 0.2 });
+  if (eje === 'circular') {
+    const anillo = new THREE.Mesh(new THREE.TorusGeometry(amp, 0.05, 8, 28).rotateX(Math.PI / 2), matBarra);
+    g.add(anillo);
+    for (const sg of [-1, 1]) {
+      const tope = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), matTope);
+      tope.position.set(sg * amp, 0, 0);
+      g.add(tope);
+    }
+    return g;
+  }
+  const largo = amp * 2 + 0.3;
+  let barra;
+  if (eje === 'y') {
+    barra = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, largo, 8), matBarra);
+  } else if (eje === 'z') {
+    barra = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, largo, 8).rotateX(Math.PI / 2), matBarra);
+  } else {
+    barra = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, largo, 8).rotateZ(Math.PI / 2), matBarra);
+  }
+  g.add(barra);
+  for (const sg of [-1, 1]) {
+    const tope = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), matTope);
+    if (eje === 'y') tope.position.set(0, sg * amp, 0);
+    else if (eje === 'z') tope.position.set(0, 0, sg * amp);
+    else tope.position.set(sg * amp, 0, 0);
+    g.add(tope);
+  }
+  return g;
+});
+
+const MODELOS_ALDEANOS_NPC = [
+  'assets/personajes/aldeano_sport.glb',
+  'assets/personajes/aldeano_streetwear.glb',
+  'assets/personajes/aldeano_winter.glb',
+  'assets/personajes/aldeano_summer.glb'
+];
+registrarDibujo('aldeano_npc', (el, ctx) => {
+  const g = new THREE.Group();
+  const idx = Math.abs(el.props.variante || 0) % MODELOS_ALDEANOS_NPC.length;
+  const ruta = el.props.archivo || MODELOS_ALDEANOS_NPC[idx];
+  const clipPref = el.props.gesto === 'victoria' ? /victory|victoria|cheer/i : /idle|reposo|stand/i;
+  ctx.cargarModelo(ruta).then(res => {
+    if (!res) return;
+    const obj = SkeletonUtils.clone(res.escena);
+    const caja = new THREE.Box3().setFromObject(obj);
+    const tam = caja.getSize(new THREE.Vector3());
+    const hObj = el.props.alto || 1.72;
+    const s = tam.y > 0 ? hObj / tam.y : 1;
+    obj.scale.multiplyScalar(s);
+    const c = caja.getCenter(new THREE.Vector3());
+    obj.position.set(-c.x * s, -caja.min.y * s, -c.z * s);
+    obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.add(obj);
+    if (res.animaciones && res.animaciones.length) ctx.animar(obj, res.animaciones, clipPref);
+    ctx.alCambiar && ctx.alCambiar();
+  }).catch(() => {});
   return g;
 });
 registrarDibujo('luz', (el, ctx) => {
@@ -1498,58 +1572,87 @@ export class Escena3D {
     if (motivo && this.o.alAviso) this.o.alAviso(motivo);
   }
 
-  // --- Cielo, sol y niebla ---
+  // --- Cielo, sol dinámico Hora Dorada y niebla ---
   _crearAmbiente() {
     this.cielo = new Sky(); this.cielo.scale.setScalar(10000);
     const u = this.cielo.material.uniforms;
-    u.turbidity.value = 2; u.rayleigh.value = 0.9; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
+    u.turbidity.value = 3.2; u.rayleigh.value = 1.35; u.mieCoefficient.value = 0.006; u.mieDirectionalG.value = 0.84;
     this.scene.add(this.cielo);
-    // Cielo con fotos 360° de nubes reales (por defecto); 'procedural' deja el Sky de three.js con sus nubes
     this.cieloFoto = new CieloFoto(this.o.rutaCielos);
     this.cieloFoto.malla.visible = false;
     this.scene.add(this.cieloFoto.malla);
     this.modoCielo = 'foto';
-    this.sol = new THREE.DirectionalLight('#fff4e0', 2.4);
+    this.uDirSolAgua = { value: new THREE.Vector3(0.45, 0.38, 0.55).normalize() };
+    this.uColorSolAgua = { value: new THREE.Color('#ffd394') };
+    this.uColorCieloRefAgua = { value: new THREE.Color('#ffdcb8') };
+    this.sol = new THREE.DirectionalLight('#ffe4ba', 2.65);
     this.sol.castShadow = this.o.calidad !== 'baja';
     const sm = this.o.calidad === 'alta' ? 4096 : 2048;
     this.sol.shadow.mapSize.set(sm, sm);
-    this.sol.shadow.bias = -0.0003; this.sol.shadow.normalBias = 0.45; this.sol.shadow.radius = 2.5;
+    this.sol.shadow.bias = -0.00025; this.sol.shadow.normalBias = 0.35; this.sol.shadow.radius = 3.2;
     this.scene.add(this.sol, this.sol.target);
-    this.hemi = new THREE.HemisphereLight('#cfe3ff', '#5a5040', 0.9);
+    // Luz suave de contra/relleno atmosférico opuesta al sol para modelar volúmenes en Hora Dorada
+    this.contraLuz = new THREE.DirectionalLight('#9ec5ff', 0.42);
+    this.contraLuz.castShadow = false;
+    this.scene.add(this.contraLuz);
+    this.hemi = new THREE.HemisphereLight('#ffe6c7', '#5a6072', 0.95);
     this.scene.add(this.hemi);
-    this.scene.fog = new THREE.Fog('#bcd3e6', 300, 3000);
+    this.scene.fog = new THREE.Fog('#decab8', 300, 3000);
     this.foco = new THREE.Vector3();
   }
-  setHora(h) {
+  setHora(h, guardarBase = true) {
+    if (guardarBase) this.horaBase = h;
     this.hora = h;
     const t = (h - 6) / 12; // 0 amanecer, 0.5 mediodía, 1 anochecer
     const elev = Math.sin(t * Math.PI) * 70; // grados
-    const azim = 30 + (t - 0.5) * 160; // a mediodía el sol viene del lado de la cámara inicial (+x, +z)
+    const azim = 30 + (t - 0.5) * 160;
     const dia = THREE.MathUtils.clamp((elev + 6) / 20, 0, 1);
     const ocaso = THREE.MathUtils.clamp(1 - Math.abs(elev - 4) / 14, 0, 1) * dia;
+    const dorada = THREE.MathUtils.clamp(1 - Math.abs(elev - 22) / 24, 0, 1) * dia;
     const sun = new THREE.Vector3().setFromSphericalCoords(1, (90 - Math.max(elev, -10)) * DEG, azim * DEG);
     this.cielo.material.uniforms.sunPosition.value.copy(sun);
     this.dirSol = sun.clone();
-    this.sol.intensity = 0.15 + 2.6 * dia;
-    this.sol.color.set('#fff4e0').lerp(new THREE.Color('#ff9a52'), ocaso);
-    if (dia < 0.05) this.sol.color.set('#8fa6d8');
-    this.hemi.intensity = 0.2 + 0.8 * dia;
-    this.vegetacion.setLuz(0.12 + 0.88 * dia);
-    this._entornoPendiente = true;
-    if (this.matsAgua) for (const m of this.matsAgua) m.envMapIntensity = 0.12 + 0.22 * dia;
-    this.hemi.color.set('#cfe3ff').lerp(new THREE.Color('#33406a'), 1 - dia);
     const bioma = this.esc && this.esc.terreno && this.esc.terreno.bioma;
-    const sueloHemi = bioma === 'nevado' ? '#9bb2c9' : bioma === 'desierto' ? '#8f724d' : bioma === 'otono' ? '#7a5c3c' : bioma === 'volcanico' ? '#494240' : '#4f6443';
+    const esVolcan = bioma === 'volcanico';
+    this.sol.intensity = (0.2 + 2.75 * dia + 0.22 * dorada) * (esVolcan ? 1.18 : 1);
+    this.sol.color.set('#fff2dc')
+      .lerp(new THREE.Color('#ffbe73'), dorada * 0.72)
+      .lerp(new THREE.Color('#ff8e47'), ocaso * 0.85);
+    if (esVolcan) this.sol.color.lerp(new THREE.Color('#ffdca8'), 0.35);
+    if (dia < 0.05) this.sol.color.set('#8fa6d8');
+    if (this.contraLuz) {
+      this.contraLuz.position.set(-sun.x * 80, Math.max(24, sun.y * 55 + 22), -sun.z * 80);
+      this.contraLuz.intensity = (0.14 + 0.34 * dia) * (esVolcan ? 1.25 : 1);
+      this.contraLuz.color.set(esVolcan ? '#ffb482' : '#9cc4ff').lerp(new THREE.Color('#ffd3a8'), dorada * 0.35);
+    }
+    this.hemi.intensity = (0.24 + 0.84 * dia) * (esVolcan ? 1.42 : 1);
+    this.vegetacion.setLuz(0.16 + 0.86 * dia);
+    this._entornoPendiente = true;
+    const cieloDorado = new THREE.Color(esVolcan ? '#ffe4c4' : '#d6e6ff').lerp(new THREE.Color('#ffe0b5'), dorada * 0.65);
+    this.hemi.color.copy(cieloDorado).lerp(new THREE.Color('#33406a'), 1 - dia);
+    const sueloHemi = bioma === 'nevado' ? '#8fa8c8' : bioma === 'desierto' ? '#9c7850' : bioma === 'otono' ? '#86623e' : esVolcan ? '#b86a42' : '#586c4c';
     this.hemi.groundColor.set(sueloHemi).lerp(new THREE.Color('#161b26'), 1 - dia);
-    const nieblaDia = bioma === 'desierto' ? '#dfd0b8' : bioma === 'nevado' ? '#cfdeec' : bioma === 'otono' ? '#d4c8b4' : '#bcd3e6';
-    const niebla = new THREE.Color(nieblaDia).lerp(new THREE.Color('#e6a77a'), ocaso).lerp(new THREE.Color('#0c1220'), 1 - dia);
+    const nieblaDia = bioma === 'desierto' ? '#e7cfb0' : bioma === 'nevado' ? '#d8e3f0' : bioma === 'otono' ? '#e2cab0' : esVolcan ? '#e2baa0' : '#cddbe8';
+    const niebla = new THREE.Color(nieblaDia)
+      .lerp(new THREE.Color('#f0c59b'), dorada * 0.52)
+      .lerp(new THREE.Color('#e69f6e'), ocaso * 0.78)
+      .lerp(new THREE.Color('#0c1220'), 1 - dia);
     this.scene.fog.color.copy(niebla);
     this.scene.background = niebla.clone();
+    if (this.uDirSolAgua) this.uDirSolAgua.value.copy(sun).normalize();
+    if (this.uColorSolAgua) this.uColorSolAgua.value.copy(this.sol.color);
+    if (this.uColorCieloRefAgua) this.uColorCieloRefAgua.value.copy(niebla).lerp(this.sol.color, 0.32);
+    if (this.matsAgua) {
+      for (const m of this.matsAgua) {
+        const esLv = m.userData?.u?.uEsLava?.value > 0.5;
+        m.envMapIntensity = esLv ? 0.22 : (0.48 + 0.78 * dia);
+      }
+    }
     this._dia = dia; this._ocaso = ocaso;
     if (this._ajustarLuzCielo) this._ajustarLuzCielo();
-    this.cieloFoto.ajustar(dia, ocaso, sun, niebla);
+    this.cieloFoto.ajustar(dia, Math.max(ocaso, dorada * 0.55), sun, niebla);
     this._mostrarCielo();
-    this.renderer.toneMappingExposure = 0.3 + 0.25 * dia;
+    this.renderer.toneMappingExposure = (0.32 + 0.26 * dia) * (esVolcan ? 1.2 : 1.04);
     this._colocarSol();
   }
   // modo: 'foto' (fotos 360°, también 'auto' y por defecto) o 'procedural' (Sky de three.js con nubes calculadas)
@@ -1575,7 +1678,8 @@ export class Escena3D {
   _ajustarLuzCielo() {
     if (!this.scene.environment) return;
     const dia = this._dia == null ? 1 : this._dia;
-    this.scene.environmentIntensity = 0.12 + 0.28 * dia;   // el cielo aclara las caras a la sombra sin quemar el resto
+    const esVolcan = this.esc && this.esc.terreno && this.esc.terreno.bioma === 'volcanico';
+    this.scene.environmentIntensity = (0.12 + 0.28 * dia) * (esVolcan ? 1.45 : 1);   // el cielo aclara las caras a la sombra sin quemar el resto
   }
   setNubes(n) { // 0–1
     const u = this.cielo.material.uniforms;
@@ -1584,7 +1688,12 @@ export class Escena3D {
   crearMaterialAgua(opts) {
     this._cacheAgua = this._cacheAgua || {};
     if (opts && opts.clave && this._cacheAgua[opts.clave]) return this._cacheAgua[opts.clave];
-    const m = materialAgua(Object.assign({ tiempo: this.tiempoAgua }, opts));
+    const m = materialAgua(Object.assign({
+      tiempo: this.tiempoAgua,
+      dirSol: this.uDirSolAgua,
+      colorSol: this.uColorSolAgua,
+      colorCieloRef: this.uColorCieloRefAgua
+    }, opts));
     if (this.entornoAgua.textura) m.envMap = this.entornoAgua.textura;
     this.matsAgua.push(m); this._entornoPendiente = true;
     if (opts && opts.clave) this._cacheAgua[opts.clave] = m;
@@ -1603,7 +1712,7 @@ export class Escena3D {
   actualizarSombrasJugador(x, y, z) {
     if (!this.sol || this.o.calidad === 'baja') return;
     this.foco.set(x, y, z);
-    this.radioSombra = this.o.calidad === 'alta' ? 48 : 38;
+    this.radioSombra = this.o.calidad === 'alta' ? 56 : 44;
     this._colocarSol();
   }
   setCalidad(calidad) {
@@ -1611,13 +1720,13 @@ export class Escena3D {
     const baja = this.o.calidad === 'baja';
     if (this.sol) {
       this.sol.castShadow = !baja;
-      const sm = this.o.calidad === 'alta' ? 2048 : 1024;
+      const sm = this.o.calidad === 'alta' ? 4096 : 2048;
       if (this.sol.shadow.mapSize.width !== sm) {
         this.sol.shadow.mapSize.set(sm, sm);
         if (this.sol.shadow.map) { this.sol.shadow.map.dispose(); this.sol.shadow.map = null; }
       }
     }
-    if (this.terreno) this.terreno.castShadow = this.o.calidad === 'alta';
+    if (this.terreno) this.terreno.castShadow = !baja;
     if (this.pradera && typeof RADIOS_PRADERA !== 'undefined') {
       this.pradera.r = RADIOS_PRADERA[this.o.calidad] || RADIOS_PRADERA.media;
       this.pradera.invalidar();
@@ -1662,7 +1771,7 @@ export class Escena3D {
     if (this.suelos) { this.mezcla = crearMezcla(r); m = materialTerreno(this.suelos, this.mezcla, esc); }
     else { this.mezcla = null; m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map: this.texSuelo }); }
     this.terreno = new THREE.Mesh(geo, m);
-    this.terreno.receiveShadow = true; this.terreno.castShadow = this.o.calidad === 'alta';
+    this.terreno.receiveShadow = true; this.terreno.castShadow = this.o.calidad !== 'baja';
     this.terreno.name = 'terreno';
     this.gTerreno.add(this.terreno);
     // Falda en los bordes para que el terreno parezca un bloque
@@ -1694,6 +1803,7 @@ export class Escena3D {
       const v = (0.94 + ((Math.imul(k, 2654435761) >>> 0) % 1000) / 1000 * 0.12) * (0.92 + mancha * 0.16);
       const calido = Math.max(0, N.ruido(x / 260 + 7, z / 260 - 3)) * 0.12;
       let cr = (c.r + calido * 0.5) * v, cg = (c.g + calido * 0.25) * v, cb = c.b * v;
+      if (t.bioma === 'volcanico') { cr *= 1.26; cg *= 1.22; cb *= 1.18; }
       // Paredes del bioma (arenisca roja en el desierto…): tinte sobre la roca de las pendientes fuertes
       if (tinteP && !t.materiales[k]) {
         const s = E.pendienteIdx(esc, i, j);
@@ -1737,6 +1847,7 @@ export class Escena3D {
     const esc = this.esc, a = esc.terreno.agua;
     if (this.agua) { this.gTerreno.remove(this.agua); this.agua.geometry.dispose(); this.agua = null; }
     if (!a.activa) return;
+    const esLava = esc.terreno.bioma === 'volcanico';
     const B = E.BIOMAS[esc.terreno.bioma] || E.BIOMAS.templado;
     const tam = this.o.editor || esc.terreno.bordes !== 'infinito' ? esc.terreno.tam : esc.terreno.tam * 8;
     const seg = Math.min(200, Math.max(64, Math.round(tam / 12)));
@@ -1745,9 +1856,15 @@ export class Escena3D {
     for (let i = 0; i < pos.count; i++) uvs.setXY(i, pos.getX(i) / 12, pos.getZ(i) / 12);
     ponerHondura(geo, esc, a.nivel);
     const hondo = new THREE.Color(a.color || B.agua).multiplyScalar(0.5);
-    if (!this._matMar) this._matMar = this.crearMaterialAgua({ colorHondo: '#' + hondo.getHexString(), colorSomero: '#4f8f86', hondura: 3 });
-    else this._matMar.userData.u.uHondo.value.copy(hondo);
-    this.agua = new THREE.Mesh(geo, this._matMar);
+    const matMar = this.crearMaterialAgua({
+      colorHondo: esLava ? '#c92a0a' : ('#' + hondo.getHexString()),
+      colorSomero: esLava ? '#ffba38' : '#4f8f86',
+      hondura: esLava ? 2.2 : 3,
+      esLava,
+      clave: esLava ? 'mar_lava' : ('mar_' + hondo.getHexString())
+    });
+    if (esLava) { matMar.emissive.set('#ff5a00'); matMar.emissiveIntensity = 1.15; }
+    this.agua = new THREE.Mesh(geo, matMar);
     this.agua.position.y = a.nivel; this.agua.receiveShadow = true; this.agua.name = 'agua'; this.agua.renderOrder = 2;
     this.gTerreno.add(this.agua);
   }
@@ -1914,7 +2031,7 @@ export class Escena3D {
       esc: this.esc, editor: this.o.editor, etiquetas: this.o.etiquetas,
       baseY: this._baseY(el),
       cargarModelo: ruta => self.cargarModelo(ruta),
-      animar: (obj, anims) => self._animar(obj, anims),
+      animar: (obj, anims, patron) => self._animar(obj, anims, patron),
       muestrasCaminos: () => self.muestrasCaminos(),
       vegetacion: this.vegetacion, realistas: this.o.arbolesRealistas !== false,
       materialAgua: opts => self.crearMaterialAgua(opts),
@@ -2036,7 +2153,7 @@ export class Escena3D {
   resolverRuta(ruta) {
     if (ruta.startsWith('rpg:')) return (this.esc.enlaces.rpgBase || E.RPG_BASE).replace(/\/?$/, '/') + ruta.slice(4);
     const base = this.o.baseAssets != null ? this.o.baseAssets : (globalThis.MUNDOS_ASSETS || '');
-    if (base && !/^(https?:|blob:|data:|local:|\/)/i.test(ruta)) return base + ruta;
+    if (base && !/^(https?:|blob:|data:|local:|\/|\.|assets\/)/i.test(ruta)) return base + ruta;
     return ruta;
   }
   cargarModelo(ruta) {
@@ -2061,10 +2178,11 @@ export class Escena3D {
     this.modelos.set(clave, pr);
     return pr;
   }
-  _animar(obj, anims) {
+  _animar(obj, anims, patron) {
     if (this.o.editor && !this.o.animarEnEditor) return;
     const mx = new THREE.AnimationMixer(obj);
-    const clip = anims.find(a => /idle|reposo|espera|stand/i.test(a.name)) || anims[0];
+    const rx = patron || /idle|reposo|espera|stand/i;
+    const clip = anims.find(a => rx.test(a.name)) || anims.find(a => /idle|reposo|espera|stand/i.test(a.name)) || anims[0];
     const accion = mx.clipAction(clip); accion.play(); accion.time = Math.random() * clip.duration;
     mx.raiz = obj;
     this.mezcladores.push(mx);
@@ -2073,6 +2191,12 @@ export class Escena3D {
     this.reloj += dt;
     if (camara) { this.vegetacion.actualizar(camara, dt); this.pradera.actualizar(camara, dt); this._pueblosCerca(camara, dt); }
     this.tiempoAgua.value += dt;
+    // Progresión solar dinámica suave alrededor de la Hora Dorada para sombras y reflejos vivos
+    if (!this.o.editor && this.horaBase != null && this.reloj - (this._tSolDin || 0) > 1.2) {
+      this._tSolDin = this.reloj;
+      const deriva = Math.sin(this.reloj * 0.045) * 0.28;
+      this.setHora(this.horaBase + deriva, false);
+    }
     // el cielo hecho mapa de entorno: reflejo del agua y luz ambiente del cielo para el terreno, las rocas y los árboles
     // (los coches del juego llevan su propio envMap). Se rehace al cambiar la hora (como mucho cada 1,5 s)
     const luzCielo = this.o.luzCielo !== false;

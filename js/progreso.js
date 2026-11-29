@@ -14,6 +14,21 @@ function crearEstadoInicial() {
   };
 }
 
+export function evaluarVictoria(fase, tiempo, monedas, totalMonedas) {
+  const reqMonedas = totalMonedas > 0 ? Math.ceil(totalMonedas * 0.75) : 0;
+  const estrellaMeta = true;
+  const estrellaMonedas = monedas >= reqMonedas;
+  const estrellaTiempo = tiempo <= fase.metaTiempo;
+  const estrellas = (estrellaMeta ? 1 : 0) + (estrellaMonedas ? 1 : 0) + (estrellaTiempo ? 1 : 0);
+  return {
+    estrellas,
+    estrellaMeta,
+    estrellaMonedas,
+    estrellaTiempo,
+    reqMonedas
+  };
+}
+
 export class GestorProgreso {
   constructor() {
     this.datos = this._cargar();
@@ -105,11 +120,8 @@ export class GestorProgreso {
    * Calcula las estrellas de la partida y guarda si mejora marcas o desbloquea la siguiente fase.
    */
   registrarVictoria(fase, tiempo, monedas, totalMonedas) {
-    const reqMonedas = totalMonedas > 0 ? Math.ceil(totalMonedas * 0.75) : 0;
-    const estrellaMeta = true;
-    const estrellaMonedas = monedas >= reqMonedas;
-    const estrellaTiempo = tiempo <= fase.metaTiempo;
-    const estrellas = (estrellaMeta ? 1 : 0) + (estrellaMonedas ? 1 : 0) + (estrellaTiempo ? 1 : 0);
+    const evalRes = evaluarVictoria(fase, tiempo, monedas, totalMonedas);
+    const { estrellas, estrellaMeta, estrellaMonedas, estrellaTiempo, reqMonedas } = evalRes;
 
     const previo = this.datos.resultados[fase.id];
     const nuevoRecordTiempo = !previo || tiempo < previo.mejorTiempo;

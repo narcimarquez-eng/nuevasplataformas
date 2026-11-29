@@ -51,13 +51,31 @@ export class CamaraTercera {
       this.distBase = THREE.MathUtils.clamp(this.distBase + entradaCam.zoom, 5.2, 13.5);
     }
 
-    // Seguimiento suave detrás al avanzar de lado si el usuario no está rotando
+    // Seguimiento suave detrás al avanzar y alineación ligera con curvas del recorrido (herradura, espiral, zigzag)
     const velH = Math.hypot(estado.vx, estado.vz);
     if (!entradaCam.rotandoManual && velH > 1.8) {
       const dirCamX = Math.sin(this.yaw);
       const dirCamZ = Math.cos(this.yaw);
       const lado = (-dirCamZ * estado.vx + dirCamX * estado.vz) / velH;
-      this.yaw -= lado * dt * 0.45;
+      this.yaw -= lado * dt * 0.52;
+      if (colisiones && colisiones.eje && colisiones.eje.length > 2) {
+        let mejorD2 = Infinity;
+        let mejorQ = null;
+        for (const q of colisiones.eje) {
+          const d2 = (q.x - estado.x) ** 2 + (q.z - estado.z) ** 2;
+          if (d2 < mejorD2) { mejorD2 = d2; mejorQ = q; }
+        }
+        if (mejorQ && mejorD2 < 24 * 24) {
+          const dotRuta = (estado.vx * mejorQ.tx + estado.vz * mejorQ.tz) / velH;
+          if (dotRuta > 0.55) {
+            const yawRuta = Math.atan2(mejorQ.tx, mejorQ.tz);
+            let diff = yawRuta - this.yaw;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) < 1.15) this.yaw += diff * dt * 0.85;
+          }
+        }
+      }
     }
 
     const alturaObjetivo = estado.y + 1.45;

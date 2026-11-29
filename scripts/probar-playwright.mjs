@@ -119,6 +119,59 @@ async function main() {
       j.estado.poderes.turbo = 8;
     });
 
+    // Verificar iluminación Hora Dorada + sombras suaves + shaders de terreno/agua + HUD semitransparente + salida poblada
+    await page.waitForTimeout(1600);
+    const infoDorada = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const e3 = j.escena3d;
+      const pill = document.getElementById('pill-tiempo');
+      const cs = pill ? getComputedStyle(pill) : null;
+      const mAlpha = cs ? cs.backgroundColor.match(/rgba?\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\)/) : null;
+      const alphaHud = mAlpha ? parseFloat(mAlpha[1]) : 1;
+      const matAgua = e3.matsAgua && e3.matsAgua[0];
+      const uAgua = matAgua && matAgua.userData && matAgua.userData.u;
+      let aldeanosConMalla = 0;
+      for (const el of j.esc.elementos) {
+        if (el.tipo !== 'aldeano_npc') continue;
+        const obj = e3.objetos.get(el.id);
+        if (!obj) continue;
+        let tiene = false;
+        obj.traverse(o => { if (o.isMesh) tiene = true; });
+        if (tiene) aldeanosConMalla++;
+      }
+      return {
+        hora: j.esc.ambiente.hora,
+        solSombras: !!e3.sol?.castShadow,
+        mapaSombras: e3.sol?.shadow?.mapSize?.width || 0,
+        radioSombras: e3.sol?.shadow?.radius || 0,
+        tieneContraLuz: !!e3.contraLuz,
+        terrenoProyectaSombras: !!e3.terreno?.castShadow,
+        aguaReflejos: !!(uAgua && uAgua.uDirSol && uAgua.uColorSol && uAgua.uColorCieloRef),
+        aguaEnvIntensity: matAgua ? matAgua.envMapIntensity : 0,
+        alphaHud,
+        blurHud: cs ? (cs.backdropFilter || cs.webkitBackdropFilter || '') : '',
+        aldeanosConMalla
+      };
+    });
+    console.log('Info Hora Dorada y Shaders:', infoDorada);
+    if (!infoDorada.solSombras || infoDorada.mapaSombras < 2048 || !infoDorada.tieneContraLuz
+      || !infoDorada.terrenoProyectaSombras || !infoDorada.aguaReflejos || !(infoDorada.alphaHud < 0.5)
+      || infoDorada.aldeanosConMalla < 3) {
+      throw new Error(`Fallo en validación Hora Dorada / Shaders / UI / Aldeanos: ${JSON.stringify(infoDorada)}`);
+    }
+
+    // Captura A: Salida viva en Hora Dorada con sombras suaves, vallas, faroles, aldeano saludando y HUD cristal
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.camara.distBase = 7.4;
+      j.camara.distActual = 7.4;
+      j.camara.reiniciarA(j.estado);
+      j.camara.ajustarAngulo(-0.34, 0.08);
+    });
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'dorada_salida_viva.png') });
+    console.log('Captura: dorada_salida_viva.png');
+
     // Captura 1: Aldea andaluza en Fase 1-1 con casas .glb, fuente, puesto de mercado y estrellas de aldea
     await situarEnTramo(page, 'aldea', 6.5, 0.34);
     await page.waitForTimeout(1600); // dar margen a que terminen de instanciarse los .glb de casas y piezas
@@ -152,10 +205,32 @@ async function main() {
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_aldea_andaluza.png') });
     console.log('Captura: mejora_aldea_andaluza.png');
 
-    // Captura 2: Lago del salto con embarcadero de madera, farol, barril e iconos 3D de potenciadores
+    // Captura 2: Lago del salto con embarcadero de madera, reflejos Fresnel y destello solar en el agua
     await situarEnTramo(page, 'lago_salto', -0.4, 0.3);
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_lago_muelle_potenciadores.png') });
-    console.log('Captura: mejora_lago_muelle_potenciadores.png');
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'dorada_agua_reflejos.png') });
+    console.log('Captura: dorada_agua_reflejos.png');
+
+    // Captura Cumbre viva con aldeanos celebrando junto al arco de meta en Hora Dorada
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const E = window.Escenario;
+      const eje = j.esc.juego.eje;
+      const trC = j.esc.juego.tramos[j.esc.juego.tramos.length - 1];
+      const sObj = trC.s0 + (trC.s1 - trC.s0) * 0.32;
+      let q = eje[eje.length - 1];
+      for (const p of eje) { if (p.s >= sObj) { q = p; break; } }
+      j.estado.x = q.x; j.estado.z = q.z;
+      j.estado.y = E.alturaEn(j.esc, q.x, q.z) + 0.05;
+      j.estado.yaw = Math.atan2(q.tx, q.tz);
+      j.camara.distBase = 7.6;
+      j.camara.distActual = 7.6;
+      j.camara.reiniciarA(j.estado);
+      j.camara.ajustarAngulo(0.22, 0.07);
+    });
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'dorada_cumbre_aldeanos.png') });
+    console.log('Captura: dorada_cumbre_aldeanos.png');
 
     // Captura 3: Fase 2-3 (Otoño) en aldea con casas entramado GLB + cabañas artesanales de CasaMaderaLib
     await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('2-3', { contrarreloj: false }); });
@@ -187,6 +262,166 @@ async function main() {
     await situarEnTramo(page, 'molinos', -0.5, 0.34);
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_molinos_arcos.png') });
     console.log('Captura: mejora_molinos_arcos.png');
+
+    // Captura Plataformas Móviles + Carriles Guía 3D + Doble Salto en Fase 1-2
+    await situarEnTramo(page, 'moviles', -1.2, 0.24);
+    const infoMoviles = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const carriles = j.esc.elementos.filter(e => e.tipo === 'carril_movil').length;
+      const plM = j.colisiones.plataformas.find(p => p.movil);
+      if (plM) {
+        j.estado.x = plM.x;
+        j.estado.z = plM.z;
+        j.estado.y = plM.yTop + 1.35;
+        j.estado.enSuelo = false;
+        j.estado.vy = 5.5;
+        j.estado.tGiroDobleSalto = 0.22;
+        j.camara.distBase = 6.2;
+        j.camara.distActual = 6.2;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.28, 0.14);
+      }
+      return { carriles };
+    });
+    console.log('Info Móviles y Carriles 1-2:', infoMoviles);
+    if (infoMoviles.carriles < 2) {
+      throw new Error(`Faltan carriles guía 3D en plataformas móviles: ${JSON.stringify(infoMoviles)}`);
+    }
+    await page.waitForTimeout(120);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'dorada_moviles_doblesalto.png') });
+    console.log('Captura: dorada_moviles_doblesalto.png');
+
+    // Captura 5 y 6: Mundo 5 Volcán aclarado (5-2 lago de lava + 5-3 aldea volcánica)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('5-2', { contrarreloj: false }); });
+    await page.waitForTimeout(1500);
+    const infoVolcan = await page.evaluate(() => ({
+      bioma: window.__JUEGO__.esc?.terreno?.bioma,
+      hora: window.__JUEGO__.esc?.ambiente?.hora,
+      exp: window.__JUEGO__.escena3d?.renderer?.toneMappingExposure,
+      solInt: window.__JUEGO__.escena3d?.sol?.intensity,
+      hemiInt: window.__JUEGO__.escena3d?.hemi?.intensity
+    }));
+    console.log('Info Volcán 5-2:', infoVolcan);
+    if (infoVolcan.bioma !== 'volcanico' || !(infoVolcan.exp > 0.6)) {
+      throw new Error(`Iluminación insuficiente en Volcán: ${JSON.stringify(infoVolcan)}`);
+    }
+    await situarEnTramo(page, 'lago_salto', -0.4, 0.32);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_volcan_lava.png') });
+    console.log('Captura: mejora_volcan_lava.png');
+
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('5-3', { contrarreloj: false }); });
+    await page.waitForTimeout(1600);
+    await situarEnTramo(page, 'aldea', 6.5, 0.34);
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_volcan_aldea.png') });
+    console.log('Captura: mejora_volcan_aldea.png');
+
+    // Captura 7: Pantalla generador de fases aleatorias (desde Inicio) + 3 recorridos radicalmente distintos
+    await page.evaluate(() => { window.__JUEGO__.mostrarPantalla('inicio'); });
+    await page.waitForSelector('#pantalla-inicio:not([hidden])');
+    await page.click('#btn-abrir-aleatoria');
+    await page.waitForSelector('#pantalla-aleatoria:not([hidden])');
+    const numTipos = await page.locator('#rejilla-tipos-aleatoria .tarjeta-tipo-aleatoria').count();
+    const numRecorridos = await page.locator('#sel-rand-recorrido option').count();
+    console.log('Tipos y recorridos en UI:', { numTipos, numRecorridos });
+    if (numTipos !== 6 || numRecorridos !== 7) {
+      throw new Error(`Opciones de UI aleatoria inesperadas: ${JSON.stringify({ numTipos, numRecorridos })}`);
+    }
+    await page.click('.tarjeta-tipo-aleatoria[data-tipo-id="acuatica"]');
+    await page.selectOption('#sel-rand-recorrido', 'islas');
+    await page.selectOption('#sel-rand-mundo', 'nieve');
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_generador_aleatorio.png') });
+    console.log('Captura: mejora_generador_aleatorio.png');
+
+    // Recorrido A (Nieve · Archipiélago sobre el mar helado)
+    await page.click('#btn-rand-jugar');
+    await page.waitForSelector('#hud:not([hidden])');
+    await page.waitForTimeout(1500);
+    const infoIslasNieve = await page.evaluate(() => ({
+      aleatoria: !!window.__JUEGO__.faseActual?.aleatoria,
+      entorno: window.__JUEGO__.esc?.juego?.entorno,
+      trazado: window.__JUEGO__.esc?.juego?.trazado,
+      aguaActiva: !!window.__JUEGO__.esc?.terreno?.agua?.activa,
+      jugable: !!window.__JUEGO__.esc?.juego?.jugable,
+      hudFase: document.getElementById('hud-fase')?.textContent
+    }));
+    console.log('Info Aleatoria A (Nieve Islas):', infoIslasNieve);
+    if (!infoIslasNieve.aleatoria || !infoIslasNieve.jugable || infoIslasNieve.entorno !== 'islas' || !infoIslasNieve.aguaActiva) {
+      throw new Error(`Fase aleatoria de islas inválida: ${JSON.stringify(infoIslasNieve)}`);
+    }
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.camara.distBase = 9.5;
+      j.camara.distActual = 9.5;
+      j.camara.ajustarAngulo(0.28, 0.14);
+    });
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'aleatoria_nieve_islas_mar.png') });
+    console.log('Captura: aleatoria_nieve_islas_mar.png');
+
+    // Recorrido B (MISMO bioma Nieve · Desfiladero Profundo en Herradura con slalom/tobogán)
+    await page.evaluate(() => {
+      window.__JUEGO__.generarYJugarAleatoria({
+        tipoId: 'velocidad',
+        recorridoId: 'canon',
+        mundoId: 'nieve',
+        dificultadId: 'media',
+        longitudId: 'estandar',
+        semilla: 51420
+      });
+    });
+    await page.waitForTimeout(1500);
+    const infoCanonNieve = await page.evaluate(() => ({
+      entorno: window.__JUEGO__.esc?.juego?.entorno,
+      trazado: window.__JUEGO__.esc?.juego?.trazado,
+      jugable: !!window.__JUEGO__.esc?.juego?.jugable,
+      hudFase: document.getElementById('hud-fase')?.textContent
+    }));
+    console.log('Info Aleatoria B (Nieve Cañón):', infoCanonNieve);
+    if (!infoCanonNieve.jugable || infoCanonNieve.entorno !== 'canon') {
+      throw new Error(`Fase aleatoria de cañón inválida: ${JSON.stringify(infoCanonNieve)}`);
+    }
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.camara.distBase = 9.2;
+      j.camara.distActual = 9.2;
+      j.camara.ajustarAngulo(-0.22, 0.10);
+    });
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'aleatoria_nieve_canon_curva.png') });
+    console.log('Captura: aleatoria_nieve_canon_curva.png');
+
+    // Recorrido C (Volcán · Archipiélago sobre Mar de Lava en Gran Herradura)
+    await page.evaluate(() => {
+      window.__JUEGO__.generarYJugarAleatoria({
+        tipoId: 'acrobatica',
+        recorridoId: 'islas',
+        mundoId: 'volcan',
+        dificultadId: 'dificil',
+        longitudId: 'estandar',
+        semilla: 88412
+      });
+    });
+    await page.waitForTimeout(1500);
+    const infoIslasVolcan = await page.evaluate(() => ({
+      entorno: window.__JUEGO__.esc?.juego?.entorno,
+      trazado: window.__JUEGO__.esc?.juego?.trazado,
+      aguaActiva: !!window.__JUEGO__.esc?.terreno?.agua?.activa,
+      jugable: !!window.__JUEGO__.esc?.juego?.jugable
+    }));
+    console.log('Info Aleatoria C (Volcán Islas Lava):', infoIslasVolcan);
+    if (!infoIslasVolcan.jugable || !infoIslasVolcan.aguaActiva) {
+      throw new Error(`Fase aleatoria islas volcán inválida: ${JSON.stringify(infoIslasVolcan)}`);
+    }
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.camara.distBase = 9.6;
+      j.camara.distActual = 9.6;
+      j.camara.ajustarAngulo(0.32, 0.15);
+    });
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'aleatoria_volcan_islas_lava.png') });
+    console.log('Captura: aleatoria_volcan_islas_lava.png');
 
     await ctxPc.close();
 
@@ -234,7 +469,32 @@ async function main() {
     }
 
     await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_movil_impulso.png') });
-    console.log('Captura: mejora_movil_impulso.png');
+    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'dorada_hud_movil.png') });
+    console.log('Captura: dorada_hud_movil.png');
+
+    // Comprobar pantalla generador aleatoria en móvil horizontal (844x390)
+    await pageMovil.evaluate(() => { window.__JUEGO__.abrirGeneradorAleatoria(); });
+    await pageMovil.waitForSelector('#pantalla-aleatoria:not([hidden])');
+    await pageMovil.waitForTimeout(300);
+    const uiGenMovil = await pageMovil.evaluate(() => {
+      const panel = document.querySelector('#pantalla-aleatoria .panel-aleatoria').getBoundingClientRect();
+      const btnJugar = document.getElementById('btn-rand-jugar').getBoundingClientRect();
+      const btnVolver = document.getElementById('btn-aleatoria-volver').getBoundingClientRect();
+      return {
+        panelTop: panel.top,
+        panelBottom: panel.bottom,
+        jugarBottom: btnJugar.bottom,
+        volverTop: btnVolver.top,
+        vw: window.innerWidth,
+        vh: window.innerHeight
+      };
+    });
+    console.log('UI Generador Móvil:', uiGenMovil);
+    if (uiGenMovil.panelTop < 0 || uiGenMovil.panelBottom > uiGenMovil.vh + 1 || uiGenMovil.jugarBottom > uiGenMovil.vh + 1) {
+      throw new Error(`Pantalla aleatoria desbordada en móvil: ${JSON.stringify(uiGenMovil)}`);
+    }
+    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_generador_movil.png') });
+    console.log('Captura: mejora_generador_movil.png');
     await ctxMovil.close();
 
     if (erroresPagina.length || erroresConsola.length || fallosRed.length) {

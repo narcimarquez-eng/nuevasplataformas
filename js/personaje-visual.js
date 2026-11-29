@@ -1074,7 +1074,12 @@ export class GestorPersonaje {
       } else if (!estado.enSuelo) {
         m.cuerpoPivote.position.y = 0;
         const subiendo = estado.vy > 0;
-        m.cuerpoPivote.rotation.x = subiendo ? 0.08 : 0.18;
+        if (estado.tGiroDobleSalto > 0) {
+          const progGiro = 1 - estado.tGiroDobleSalto / 0.38;
+          m.cuerpoPivote.rotation.x = progGiro * Math.PI * 2;
+        } else {
+          m.cuerpoPivote.rotation.x = subiendo ? 0.08 : 0.18;
+        }
         m.cabeza.rotation.x = subiendo ? -0.14 : 0.12;
         m.cabeza.rotation.y *= Math.max(0, 1 - dt * 10);
         m.brazoIzq.rotation.x = subiendo ? -2.3 : -1.3 + Math.sin(this.reloj * 16) * 0.25;
@@ -1140,6 +1145,11 @@ export class GestorPersonaje {
     const a = this.activo;
     a.pivote.scale.set(invXZ, this.squashY, invXZ);
     a.pivote.rotation.z += (inclinacionGiro * 0.65 - a.pivote.rotation.z) * Math.min(1, dt * 10);
+    if (estado.tGiroDobleSalto > 0) {
+      a.pivote.rotation.y = (1 - estado.tGiroDobleSalto / 0.38) * Math.PI * 2;
+    } else {
+      a.pivote.rotation.y = 0;
+    }
 
     if (estado.metaAlcanzada) {
       this._cambiarAnimGlb('victoria', 0.18);

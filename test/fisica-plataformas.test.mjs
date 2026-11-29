@@ -8,6 +8,8 @@ import {
   actualizarJugador
 } from '../js/fisica-jugador.js';
 import { MUNDOS, todasLasFases } from '../js/catalogo-mundos.js';
+import { TIPOS_FASE_ALEATORIA, generarFaseAleatoria } from '../js/generador-fases.js';
+import { evaluarVictoria } from '../js/progreso.js';
 
 function cargarEscenarioCore() {
   const codigo = fs.readFileSync(new URL('../vendor/mundos/js/escenario-core.js', import.meta.url), 'utf8');
@@ -194,6 +196,13 @@ test('Las 20 fases oficiales (5 mundos) son jugables, variadas y tienen entorno 
         }, Infinity);
       assert.ok(distMinArbol < 115, `Fase ${fase.id}: el árbol/bosque más cercano está demasiado lejos (${distMinArbol.toFixed(1)} m)`);
     }
+
+    // Comprobar que los espacios están poblados con aldeanos, mobiliario de ruta y carriles móviles
+    assert.ok(esc.elementos.filter(e => e.tipo === 'aldeano_npc').length >= 3, `Fase ${fase.id}: debe incluir >= 3 aldeanos animados en salida/cumbre/aldea`);
+    assert.ok(esc.elementos.filter(e => e.tipo === 'pieza_pueblo').length >= 12, `Fase ${fase.id}: debe poblar márgenes con vallas, faroles y mobiliario`);
+    if (esc.juego.plataformas.some(p => p.movil)) {
+      assert.ok(esc.elementos.some(e => e.tipo === 'carril_movil'), `Fase ${fase.id}: las plataformas móviles deben tener carril_movil 3D`);
+    }
   }
 
   for (const requerido of ['aldea', 'tobogan', 'lago_salto', 'molinos']) {
@@ -321,6 +330,64 @@ test('Mecánicas de plataformas: salto variable, coyote, buffer, agua, trampolí
     actualizarJugador(estFrag, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escFrag, colFrag, Escenario);
   }
   assert.equal(plFrag.estadoFragil, 'firme', 'La plataforma frágil debe reaparecer tras ~2,8 s');
+
+  // Doble salto nativo (sin potenciador) + pirueta aérea + límite de 1 salto extra en aire
+  const estDoble = crearEstadoJugador(col);
+  const yIniDoble = estDoble.y;
+  let yMaxDoble = yIniDoble;
+  let eventosDoble = 0;
+  let vioGiroDoble = false;
+  for (let i = 0; i < 95; i++) {
+    const pulsar = (i >= 1 && i < 19) || (i >= 22 && i < 55) || (i >= 59 && i < 75);
+    const ev = actualizarJugador(estDoble, { moverX: 0, moverZ: 0, saltar: pulsar }, 1 / 60, esc, col, Escenario);
+    if (ev.includes('doble_salto')) eventosDoble++;
+    if (estDoble.tGiroDobleSalto > 0.2) vioGiroDoble = true;
+    yMaxDoble = Math.max(yMaxDoble, estDoble.y);
+  }
+  assert.equal(eventosDoble, 1, 'Sin supersalto debe permitir exactamente 1 doble salto aéreo nativo');
+  assert.ok(vioGiroDoble && (yMaxDoble - yIniDoble) > 4.2, `El doble salto nativo debe activar giro y superar 4,2 m (subió ${(yMaxDoble - yIniDoble).toFixed(2)} m)`);
+
+  // Triple salto cuando está activo el potenciador supersalto (2 saltos aéreos)
+  const estTriple = crearEstadoJugador(col);
+  estTriple.poderes.supersalto = 10;
+  let saltosAereosTriple = 0;
+  for (let i = 0; i < 110; i++) {
+    const pulsar = (i >= 1 && i < 16) || (i >= 19 && i < 36) || (i >= 40 && i < 75);
+    const ev = actualizarJugador(estTriple, { moverX: 0, moverZ: 0, saltar: pulsar }, 1 / 60, esc, col, Escenario);
+    if (ev.includes('doble_salto')) saltosAereosTriple++;
+  }
+  assert.equal(saltosAereosTriple, 2, 'Con supersalto debe permitir 2 saltos en el aire (triple salto)');
+
+  // Herencia de inercia al saltar desde plataforma móvil lateral + captura anti-túnel en ascensor vertical
+  const estInercia = crearEstadoJugador(colMov);
+  colMov.tiempoPlataformas = (2 * Math.PI - plMov.movil.fase) / plMov.movil.vel; // velocidad máxima en paso por cero
+  estInercia.x = plMov.baseX;
+  estInercia.z = plMov.baseZ;
+  estInercia.y = plMov.baseYTop;
+  estInercia.enSuelo = true;
+  estInercia.enPlataforma = plMov;
+  estInercia.ultimoSueloY = plMov.baseYTop;
+  actualizarJugador(estInercia, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escMov, colMov, Escenario);
+  const velPlatAlSaltar = Math.hypot(plMov.vx || 0, plMov.vz || 0);
+  actualizarJugador(estInercia, { moverX: 0, moverZ: 0, saltar: true }, 1 / 60, escMov, colMov, Escenario);
+  assert.ok(velPlatAlSaltar > 0.5 && Math.hypot(estInercia.inerciaPlatX, estInercia.inerciaPlatZ) > 0.4,
+    'Al saltar desde una plataforma en movimiento el jugador debe heredar su inercia horizontal');
+
+  const plAsc = colMov.plataformas.find(q => q.movil && q.movil.ejeLocal === 'y');
+  assert.ok(plAsc, 'Fase 1-2 debe incluir ascensor móvil vertical');
+  colMov.tiempoPlataformas = (2 * Math.PI - plAsc.movil.fase) / plAsc.movil.vel;
+  actualizarJugador(crearEstadoJugador(colMov), { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escMov, colMov, Escenario);
+  const estAsc = crearEstadoJugador(colMov);
+  estAsc.x = plAsc.x;
+  estAsc.z = plAsc.z;
+  estAsc.y = plAsc.yTop + 0.08;
+  estAsc.vy = -6.5;
+  estAsc.enSuelo = false;
+  estAsc.tCoyote = 0;
+  for (let i = 0; i < 8; i++) {
+    actualizarJugador(estAsc, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escMov, colMov, Escenario);
+  }
+  assert.ok(estAsc.enSuelo && estAsc.enPlataforma === plAsc, 'El ascensor en subida debe recoger limpiamente al jugador sin atravesarlo');
 });
 
 test('Potenciadores, tobogán, obstáculos giratorios y modo Contrarreloj', () => {
@@ -732,4 +799,96 @@ test('Simulación física real supera todos los obstáculos en 10 fases (2 por m
       }
     }
   }
+});
+
+test('5. Mundo Volcán aclarado y generador de fases aleatorias de 6 tipos jugables', () => {
+  const volcan = MUNDOS.find(m => m.id === 'volcan');
+  assert.ok(volcan && volcan.hora >= 14 && volcan.hora <= 16.2, `Hora del volcán debe ser luminosa (obtenido ${volcan?.hora})`);
+  assert.ok(volcan.niebla <= 0.25, `Niebla del volcán reducida (obtenido ${volcan.niebla})`);
+  assert.equal(Escenario.BIOMAS.volcanico.agua, '#e85a1c');
+  assert.ok(Escenario.BIOMAS.volcanico.tintePared[0] >= 1.0);
+
+  // Determinismo por semilla
+  const d1 = generarFaseAleatoria({ tipoId: 'velocidad', mundoId: 'volcan', dificultadId: 'media', longitudId: 'estandar', semilla: 77123 });
+  const d2 = generarFaseAleatoria({ tipoId: 'velocidad', mundoId: 'volcan', dificultadId: 'media', longitudId: 'estandar', semilla: 77123 });
+  assert.deepEqual(d1.fase, d2.fase, 'Misma semilla debe producir fase idéntica');
+
+  assert.equal(TIPOS_FASE_ALEATORIA.length, 6, 'Debe haber 6 tipos de fase aleatoria');
+  const casos = [
+    { tipoId: 'variada', recorridoId: 'herradura', mundoId: 'prado', dificultadId: 'facil', longitudId: 'corta', semilla: 12001 },
+    { tipoId: 'velocidad', recorridoId: 'descenso', mundoId: 'volcan', dificultadId: 'media', longitudId: 'estandar', semilla: 23002 },
+    { tipoId: 'aldea', recorridoId: 'zigzag', mundoId: 'otono', dificultadId: 'media', longitudId: 'larga', semilla: 34003 },
+    { tipoId: 'acuatica', recorridoId: 'islas', mundoId: 'nieve', dificultadId: 'dificil', longitudId: 'estandar', semilla: 45004 },
+    { tipoId: 'acrobatica', recorridoId: 'espiral', mundoId: 'desierto', dificultadId: 'dificil', longitudId: 'estandar', semilla: 56005 },
+    { tipoId: 'extrema', recorridoId: 'canon', mundoId: 'volcan', dificultadId: 'extrema', longitudId: 'corta', semilla: 67006 }
+  ];
+
+  for (const cfg of casos) {
+    const { mundo, fase } = generarFaseAleatoria(cfg);
+    assert.equal(fase.aleatoria, true);
+    let escGen = null;
+    for (let intento = 0; intento < 6; intento++) {
+      escGen = Escenario.crear({
+        plantilla: 'plataformas',
+        semilla: fase.semilla + intento,
+        bioma: mundo.bioma,
+        dificultad: fase.dificultad,
+        ancho: fase.ancho,
+        factorSalto: fase.factorSalto,
+        intro: fase.intro,
+        bloques: fase.bloques,
+        final: fase.final,
+        trazado: fase.trazado,
+        entorno: fase.entorno,
+        inicioCorto: fase.inicioCorto,
+        variarBloques: fase.variarBloques,
+        hora: fase.hora,
+        niebla: mundo.niebla
+      });
+      if (escGen.juego?.jugable) break;
+    }
+    assert.equal(escGen.juego.jugable, true, `Tipo aleatorio ${cfg.tipoId} (${cfg.recorridoId}) en ${cfg.mundoId} debe ser jugable`);
+    if (cfg.recorridoId === 'islas') {
+      assert.equal(escGen.terreno.agua.activa, true, 'El entorno de islas debe activar el mar abierto / mar de lava');
+    }
+    const col = prepararColisionesNivel(escGen, Escenario);
+    const est = crearEstadoJugador(col);
+    for (let k = 0; k < 20; k++) {
+      actualizarJugador(est, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escGen, col, Escenario);
+    }
+    assert.equal(est.reapariciones, 0, `Jugador estable al inicio en fase aleatoria ${cfg.tipoId}`);
+
+    const ev = evaluarVictoria(fase, fase.metaTiempo - 5, col.monedas.length, col.monedas.length);
+    assert.equal(ev.estrellas, 3, `evaluarVictoria debe conceder 3 estrellas en ${cfg.tipoId}`);
+  }
+
+  // Verificar que 6 partidas seguidas en el MISMO bioma (nieve) sin semilla fija varían de recorrido, entorno y arranque
+  const firmasRecorrido = new Set();
+  const primerosBloques = new Set();
+  const rumbosSalida = [];
+  for (let i = 0; i < 6; i++) {
+    const { mundo, fase } = generarFaseAleatoria({ tipoId: 'azar', recorridoId: 'azar', mundoId: 'nieve' });
+    firmasRecorrido.add(`${fase.entorno}:${fase.trazado}`);
+    primerosBloques.add(fase.bloques[0]);
+    const escTmp = Escenario.crear({
+      plantilla: 'plataformas',
+      semilla: fase.semilla,
+      bioma: mundo.bioma,
+      dificultad: fase.dificultad,
+      ancho: fase.ancho,
+      factorSalto: fase.factorSalto,
+      intro: fase.intro,
+      bloques: fase.bloques,
+      final: fase.final,
+      trazado: fase.trazado,
+      entorno: fase.entorno,
+      inicioCorto: fase.inicioCorto,
+      variarBloques: fase.variarBloques
+    });
+    const q0 = escTmp.juego.eje[0];
+    rumbosSalida.push(Math.round(Math.atan2(q0.tx, q0.tz) * 10));
+  }
+  assert.ok(firmasRecorrido.size >= 4, `Se esperaban >= 4 combinaciones distintas de entorno:trazado, obtenidas: ${firmasRecorrido.size}`);
+  assert.ok(primerosBloques.size >= 4, `Se esperaban >= 4 bloques iniciales distintos, obtenidos: ${primerosBloques.size}`);
+  assert.ok(new Set(rumbosSalida).size >= 3, `El rumbo de salida del eje debe variar entre partidas`);
 });

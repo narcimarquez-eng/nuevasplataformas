@@ -20,6 +20,7 @@
       <div class="acciones-inicio">
         <button id="btn-jugar-rapido" class="btn-primario btn-grande" type="button">▶ Jugar</button>
         <button id="btn-abrir-mundos" class="btn-secundario btn-grande" type="button">🌍 Mundos</button>
+        <button id="btn-abrir-aleatoria" class="btn-secundario btn-grande" type="button">🎲 Fase aleatoria</button>
         <button id="btn-abrir-personajes" class="btn-secundario btn-grande" type="button">👤 <span id="inicio-nombre-pj">Brincón · Mascota</span></button>
       </div>
       <div class="ajustes-inicio">
@@ -47,6 +48,7 @@
             <input type="checkbox" id="chk-modo-libre">
             <span>Probar todos los mundos</span>
           </label>
+          <button id="btn-mundos-aleatoria" class="btn-hud" type="button">🎲 Aleatoria</button>
           <button id="btn-mundos-personajes" class="btn-hud" type="button">👤 Personajes</button>
         </div>
       </div>
@@ -68,10 +70,99 @@
             <button id="btn-modo-normal" class="btn-modo activo" type="button">Normal</button>
             <button id="btn-modo-contra" class="btn-modo" type="button">⏱ Contrarreloj</button>
           </div>
+          <button id="btn-fases-aleatoria" class="btn-hud" type="button">🎲 Aleatoria aquí</button>
           <button id="btn-fases-personajes" class="btn-hud" type="button">👤 Personajes</button>
         </div>
       </div>
       <div id="rejilla-fases" class="rejilla-fases"></div>
+    </div>
+  </section>
+
+  <!-- Generador de Fases Aleatorias -->
+  <section id="pantalla-aleatoria" class="pantalla-menu" hidden>
+    <div class="panel-amplio panel-aleatoria">
+      <div class="cabecera-panel">
+        <button id="btn-aleatoria-volver" class="btn-hud" type="button">← Inicio</button>
+        <div>
+          <h2>Crear fase aleatoria</h2>
+          <p class="subtitulo-compacto">Elige el estilo de recorrido, el bioma, la dificultad y genera un nivel al instante.</p>
+        </div>
+        <div class="cabecera-der">
+          <button id="btn-aleatoria-sorpresa-top" class="btn-primario" type="button">⚡ ¡Sorpréndeme!</button>
+        </div>
+      </div>
+
+      <div class="cuerpo-aleatoria">
+        <div id="rejilla-tipos-aleatoria" class="rejilla-tipos-aleatoria"></div>
+
+        <div class="config-aleatoria">
+          <label class="campo-rand">
+            <span>Forma del recorrido</span>
+            <select id="sel-rand-recorrido">
+              <option value="azar" selected>🎲 Al azar (muy variado)</option>
+              <option value="islas">🏝 Islas sobre Mar / Lava</option>
+              <option value="herradura">🧲 Gran Herradura</option>
+              <option value="zigzag">🐍 Zigzag de Montaña</option>
+              <option value="espiral">🌀 Espiral a la Cumbre</option>
+              <option value="canon">🏜 Desfiladero Profundo</option>
+              <option value="descenso">⛷ Descenso desde la Cima</option>
+            </select>
+          </label>
+
+          <label class="campo-rand">
+            <span>Mundo / Bioma</span>
+            <select id="sel-rand-mundo">
+              <option value="azar">🎲 Al azar</option>
+              <option value="prado">🌿 Valle Verde</option>
+              <option value="otono">🍂 Bosques de Otoño</option>
+              <option value="desierto">🏜 Cañones del Desierto</option>
+              <option value="nieve">❄ Cumbres Nevadas</option>
+              <option value="volcan">🌋 Caldera Volcánica</option>
+            </select>
+          </label>
+
+          <label class="campo-rand">
+            <span>Dificultad</span>
+            <select id="sel-rand-dificultad">
+              <option value="azar">🎲 Al azar</option>
+              <option value="facil">Fácil</option>
+              <option value="media" selected>Media</option>
+              <option value="dificil">Difícil</option>
+              <option value="extrema">Extrema</option>
+            </select>
+          </label>
+
+          <label class="campo-rand">
+            <span>Duración</span>
+            <select id="sel-rand-longitud">
+              <option value="corta">Corta (2 tramos)</option>
+              <option value="estandar" selected>Estándar (3 tramos)</option>
+              <option value="larga">Larga (4 tramos)</option>
+            </select>
+          </label>
+
+          <div class="campo-rand">
+            <span>Modo de juego</span>
+            <div class="selector-modo-juego" role="group" aria-label="Modo fase aleatoria">
+              <button id="btn-rand-normal" class="btn-modo activo" type="button">Normal</button>
+              <button id="btn-rand-contra" class="btn-modo" type="button">⏱ Contrarreloj</button>
+            </div>
+          </div>
+
+          <label class="campo-rand">
+            <span>Semilla (opcional)</span>
+            <div class="fila-semilla">
+              <input id="inp-rand-semilla" type="number" min="1" max="999999" placeholder="Automática">
+              <button id="btn-rand-tirar-semilla" class="btn-hud" type="button" title="Sortear semilla nueva">🎲</button>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div class="acciones-aleatoria">
+        <button id="btn-rand-sorpresa" class="btn-secundario" type="button">⚡ ¡Sorpréndeme!</button>
+        <button id="btn-rand-jugar" class="btn-primario" type="button">▶ Generar y jugar</button>
+      </div>
     </div>
   </section>
 
@@ -116,7 +207,7 @@
   <!-- Ayuda rápida en PC -->
   <div id="ayuda-pc" class="ayuda-pc" hidden>
     <span>WASD / Flechas: mover</span>
-    <span>Espacio: saltar</span>
+    <span>Espacio (×2): doble salto</span>
     <span>Shift: impulso</span>
     <span>Ratón o Q/E: cámara</span>
     <span>1–5: cambiar personaje</span>
@@ -173,6 +264,7 @@
       <div class="acciones-modal">
         <button id="btn-continuar" class="btn-primario" type="button">Continuar</button>
         <button id="btn-reiniciar-fase" class="btn-secundario" type="button">Reiniciar</button>
+        <button id="btn-pausa-otra-aleatoria" class="btn-secundario" type="button" hidden>🎲 Otra aleatoria</button>
         <button id="btn-pausa-mundos" class="btn-secundario" type="button">Mundos</button>
       </div>
     </div>
@@ -193,6 +285,7 @@
       <div class="acciones-modal">
         <button id="btn-siguiente-fase" class="btn-primario" type="button">Siguiente fase ▶</button>
         <button id="btn-repetir" class="btn-secundario" type="button">Repetir</button>
+        <button id="btn-meta-config-aleatoria" class="btn-secundario" type="button" hidden>⚙ Cambiar tipo</button>
         <button id="btn-meta-mundos" class="btn-secundario" type="button">Mundos</button>
       </div>
     </div>
@@ -206,6 +299,7 @@
       <p class="subtitulo">Cruza los aros luminosos (+5 s) y usa los toboganes y turbo para llegar antes de que termine la cuenta atrás.</p>
       <div class="acciones-modal">
         <button id="btn-contra-reintentar" class="btn-primario" type="button">Reintentar</button>
+        <button id="btn-contra-otra-aleatoria" class="btn-secundario" type="button" hidden>🎲 Otra aleatoria</button>
         <button id="btn-contra-mundos" class="btn-secundario" type="button">Mundos</button>
       </div>
     </div>

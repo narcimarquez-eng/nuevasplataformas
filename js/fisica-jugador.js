@@ -363,6 +363,10 @@ export function crearEstadoJugador(colisiones, opts = {}) {
     enPlataforma: null,
     enImpulso: false,
     dobleSaltoDisp: false,
+    saltosAereosRestantes: 0,
+    tGiroDobleSalto: 0,
+    inerciaPlatX: 0,
+    inerciaPlatZ: 0,
     enTobogan: false,
     tInvulnGolpe: 0,
     tTurboPad: 0,
@@ -536,6 +540,10 @@ export function reaparecerJugador(estado, colisiones = null) {
   estado.enPlataforma = null;
   estado.enImpulso = false;
   estado.dobleSaltoDisp = false;
+  estado.saltosAereosRestantes = 0;
+  estado.tGiroDobleSalto = 0;
+  estado.inerciaPlatX = 0;
+  estado.inerciaPlatZ = 0;
   estado.enTobogan = false;
   estado.tTurboPad = 0;
   estado.tImpulsoDash = 0;
@@ -587,6 +595,7 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
   estado.tTurboPad = Math.max(0, (estado.tTurboPad || 0) - clampedDt);
   estado.tImpulsoDash = Math.max(0, (estado.tImpulsoDash || 0) - clampedDt);
   estado.tRecargaImpulso = Math.max(0, (estado.tRecargaImpulso || 0) - clampedDt);
+  estado.tGiroDobleSalto = Math.max(0, (estado.tGiroDobleSalto || 0) - clampedDt);
   if (estado.tCombo > 0) {
     estado.tCombo = Math.max(0, estado.tCombo - clampedDt);
     if (estado.tCombo === 0) estado.comboMonedas = 0;
@@ -638,7 +647,10 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
         pl.prevZ = pl.z;
         pl.prevYTop = pl.yTop;
         const m = pl.movil;
-        const off = Math.sin(tPlat * m.vel + m.fase) * m.amp;
+        const sRaw = Math.sin(tPlat * m.vel + m.fase);
+        // Parada suave en los extremos (±1) conservando la amplitud exacta
+        const sSuave = Math.max(-1, Math.min(1, sRaw * (1.12 - 0.12 * sRaw * sRaw)));
+        const off = sSuave * m.amp;
         if (m.ejeLocal === 'x') {
           pl.x = pl.baseX + off * pl.cos;
           pl.z = pl.baseZ - off * pl.sin;
@@ -648,7 +660,14 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
         } else if (m.ejeLocal === 'y') {
           pl.yTop = pl.baseYTop + off;
           pl.yBot = pl.baseYBot + off;
+        } else if (m.ejeLocal === 'circular') {
+          const off2 = Math.cos(tPlat * m.vel + m.fase) * (m.amp2 || m.amp * 0.65);
+          pl.x = pl.baseX + off * pl.cos + off2 * pl.sin;
+          pl.z = pl.baseZ - off * pl.sin + off2 * pl.cos;
         }
+        pl.vx = (pl.x - pl.prevX) / hDt;
+        pl.vy = (pl.yTop - pl.prevYTop) / hDt;
+        pl.vz = (pl.z - pl.prevZ) / hDt;
       }
       if (pl.fragil) {
         if (pl.estadoFragil === 'temblando') {
@@ -672,24 +691,31 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
       }
     }
 
-    // Arrastre automático cuando el jugador está subido a una plataforma móvil
+    // Arrastre sólido y exacto cuando el jugador está subido a una plataforma móvil
     if (estado.enSuelo && estado.enPlataforma && estado.enPlataforma.movil && estado.enPlataforma.estadoFragil !== 'caida') {
       const pm = estado.enPlataforma;
       estado.x += pm.x - pm.prevX;
       estado.y += pm.yTop - pm.prevYTop;
       estado.z += pm.z - pm.prevZ;
+      estado.ultimoSueloY = estado.y;
+    }
+
+    if (!estado.enSuelo && (estado.inerciaPlatX || estado.inerciaPlatZ)) {
+      const amort = Math.max(0, 1 - 1.7 * hDt);
+      estado.inerciaPlatX *= amort;
+      estado.inerciaPlatZ *= amort;
     }
 
     // Detección de tobogán
     const tob = estado.enSuelo && !estado.enPlataforma ? buscarToboganEn(colisiones, estado.x, estado.z) : null;
     estado.enTobogan = !!tob;
 
-    // 1. Aceleración horizontal (con turbo / pad / tobogán)
+    // 1. Aceleración horizontal (con turbo / pad / tobogán / inercia de plataforma móvil)
     const multTurbo = estado.poderes?.turbo > 0 ? 1.48 : 1;
     const multPad = estado.tTurboPad > 0 ? 1.65 : 1;
     const velMaxEf = P.velMax * Math.max(multTurbo, multPad);
-    let objetivoVx = dirX * velMaxEf * intensidad;
-    let objetivoVz = dirZ * velMaxEf * intensidad;
+    let objetivoVx = dirX * velMaxEf * intensidad + (!estado.enSuelo ? (estado.inerciaPlatX || 0) : 0);
+    let objetivoVz = dirZ * velMaxEf * intensidad + (!estado.enSuelo ? (estado.inerciaPlatZ || 0) : 0);
 
     if (tob) {
       const velTob = 14.2 * (estado.poderes?.turbo > 0 ? 1.15 : 1);
@@ -736,18 +762,31 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
       estado.yaw += diff * Math.min(1, hDt * 14);
     }
 
-    // 2. Coyote time, buffer de salto y doble salto (con supersalto)
+    // 2. Coyote time, buffer de salto y doble salto nativo (triple salto con supersalto)
+    const maxSaltosAire = (estado.poderes?.supersalto || 0) > 0 ? 2 : 1;
     if (estado.enSuelo) {
       estado.tCoyote = P.coyoteTime;
-      estado.dobleSaltoDisp = (estado.poderes?.supersalto || 0) > 0;
+      estado.saltosAereosRestantes = maxSaltosAire;
+      estado.dobleSaltoDisp = true;
       estado.impulsoAereoUsado = false;
+      estado.inerciaPlatX = 0;
+      estado.inerciaPlatZ = 0;
     } else {
       estado.tCoyote = Math.max(0, estado.tCoyote - hDt);
     }
 
     const vSaltoEf = (estado.poderes?.supersalto || 0) > 0 ? 14.2 : P.vSalto;
     if (estado.tBufferSalto > 0 && estado.tCoyote > 0) {
-      estado.vy = vSaltoEf;
+      const pm = estado.enPlataforma;
+      let impAscensor = 0;
+      if (pm && pm.movil) {
+        estado.inerciaPlatX = (pm.vx || 0) * 0.6;
+        estado.inerciaPlatZ = (pm.vz || 0) * 0.6;
+        impAscensor = Math.max(0, Math.min(3.2, (pm.vy || 0) * 0.35));
+        estado.vx += estado.inerciaPlatX * 0.5;
+        estado.vz += estado.inerciaPlatZ * 0.5;
+      }
+      estado.vy = vSaltoEf + impAscensor;
       estado.enSuelo = false;
       estado.enPlataforma = null;
       estado.enImpulso = false;
@@ -755,13 +794,21 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
       estado.tCoyote = 0;
       estado.tBufferSalto = 0;
       estado.saltando = true;
+      estado.saltosAereosRestantes = maxSaltosAire;
+      estado.dobleSaltoDisp = true;
       eventos.push('salto');
-    } else if (estado.tBufferSalto > 0 && estado.tCoyote <= 0 && (estado.poderes?.supersalto || 0) > 0 && estado.dobleSaltoDisp) {
-      estado.vy = 12.6;
-      estado.dobleSaltoDisp = false;
+    } else if (pulsoSalto && p === 0 && estado.tCoyote <= 0 && (estado.saltosAereosRestantes || 0) > 0) {
+      estado.vy = (estado.poderes?.supersalto || 0) > 0 ? 12.6 : 10.9;
+      estado.saltosAereosRestantes--;
+      estado.dobleSaltoDisp = estado.saltosAereosRestantes > 0;
       estado.enImpulso = false;
       estado.tBufferSalto = 0;
       estado.saltando = true;
+      estado.tGiroDobleSalto = 0.38;
+      if (intensidad > 0.1) {
+        estado.vx = estado.vx * 0.45 + dirX * velMaxEf * 0.65;
+        estado.vz = estado.vz * 0.45 + dirZ * velMaxEf * 0.65;
+      }
       eventos.push('doble_salto');
     }
 
@@ -851,10 +898,11 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
         }
       }
 
-      // Apoyo en cara superior (con pequeño margen de perdón en los bordes)
+      // Apoyo en cara superior con barrido anti-túnel para ascensores rápidos
       const margenPie = 0.18;
+      const minTopPrev = Math.min(pl.prevYTop ?? pl.yTop, pl.yTop);
       if (ax <= pl.semiancho + margenPie && az <= pl.semifondo + margenPie) {
-        if (estado.vy <= 0 && prevY >= pl.yTop - tolTope && ny <= pl.yTop + 0.04) {
+        if (estado.vy <= (pl.vy || 0) + 0.5 && prevY >= minTopPrev - tolTope && ny <= pl.yTop + 0.06) {
           if (pl.yTop > maxPlatY) {
             maxPlatY = pl.yTop;
             platApoyo = pl;
@@ -897,6 +945,8 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
         estado.saltando = true;
         estado.tCoyote = 0;
         estado.tBufferSalto = 0;
+        estado.saltosAereosRestantes = maxSaltosAire;
+        estado.dobleSaltoDisp = true;
         estado.ultimoSueloY = platApoyo.yTop;
         eventos.push({ tipo: 'trampolin', id: platApoyo.id });
       } else {
@@ -989,6 +1039,7 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
         if (pot.poder === 'turbo') estado.poderes.turbo = Math.max(estado.poderes.turbo, pot.duracion);
         else if (pot.poder === 'supersalto') {
           estado.poderes.supersalto = Math.max(estado.poderes.supersalto, pot.duracion);
+          estado.saltosAereosRestantes = Math.max(estado.saltosAereosRestantes || 0, 2);
           estado.dobleSaltoDisp = true;
         } else if (pot.poder === 'iman') estado.poderes.iman = Math.max(estado.poderes.iman, pot.duracion);
         else if (pot.poder === 'escudo') estado.poderes.escudo = true;
