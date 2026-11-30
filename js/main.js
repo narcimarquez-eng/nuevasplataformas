@@ -8,9 +8,13 @@ import {
   actualizarJugador,
   reaparecerJugador,
   alturaSombraBajoJugador,
-  calcularProgresoRuta
+  infoSombraBajoJugador,
+  calcularRumboGuia,
+  calcularProgresoRuta,
+  calcularRutaFantasma
 } from './fisica-jugador.js';
-import { GestorPersonaje, CATALOGO_PERSONAJES } from './personaje-visual.js';
+import { GestorPersonaje, CATALOGO_PERSONAJES, CATALOGO_TRAJES } from './personaje-visual.js';
+import { VisualizadorFantasma } from './fantasma-guia.js';
 import { CamaraTercera } from './camara-tercera.js';
 import { GestorControles } from './controles.js';
 import { calidadPorDefecto, aplicarCalidad } from './calidad.js';
@@ -62,13 +66,25 @@ function colorPolvo(superficie, bioma) {
   return '#cbb597';
 }
 
+function vibrar(patron) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(patron);
+    }
+  } catch {
+    // Dispositivo sin API de vibración
+  }
+}
+
 async function iniciar() {
   const params = new URLSearchParams(location.search);
   const progreso = new GestorProgreso();
-  const sonido = new SistemaSonido(progreso.datos.sonidoActivo);
+  const sonido = new SistemaSonido(progreso.datos.sonidoActivo, progreso.datos.musicaActiva);
 
   const calidadInicial = params.get('calidad') || progreso.datos.calidadId || calidadPorDefecto();
   const personajeInicial = params.get('personaje') || progreso.datos.personajeId || 'mascota';
+  const trajeInicial = params.get('traje') || progreso.datos.trajeId || 'clasico';
+  if (params.get('ayuda') === '1') progreso.setModoAyuda(true);
 
   const cont = document.getElementById('lienzo');
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -104,9 +120,11 @@ async function iniciar() {
   aplicarCalidad(calidadInicial, renderer, escena3d);
 
   const particulas = new SistemaParticulas(scene);
+  const visualizadorFantasma = new VisualizadorFantasma(scene);
   const camara = new CamaraTercera(camera, { yaw: 0, pitch: 0.36, distancia: 8.2 });
 
   const gestorPersonaje = new GestorPersonaje(scene, {
+    trajeInicial,
     alCambiarEstado: info => {
       if (info.cargando) mostrarAviso(`Cargando a ${info.nombre}...`, 4000);
       else if (info.error) mostrarAviso(`No se pudo cargar el modelo (${info.error})`, 3200);
@@ -169,6 +187,7 @@ async function iniciar() {
   const elMonedas = document.getElementById('hud-monedas');
   const elCombo = document.getElementById('hud-combo');
   const elControl = document.getElementById('hud-control');
+  const elBrujula = document.getElementById('hud-brujula');
   const elAvanceRelleno = document.getElementById('hud-avance-relleno');
   const elAvanceTxt = document.getElementById('hud-avance-txt');
   const elPoderes = document.getElementById('hud-poderes');
@@ -176,6 +195,74 @@ async function iniciar() {
   const selCalidadInicio = document.getElementById('sel-calidad-inicio');
   const selCalidadPausa = document.getElementById('sel-calidad-pausa');
   const chkModoLibre = document.getElementById('chk-modo-libre');
+  const bannerAyudaTramo = document.getElementById('banner-ayuda-tramo');
+  const btnAyudaInicio = document.getElementById('btn-ayuda-inicio');
+  const btnPausaAyuda = document.getElementById('btn-pausa-ayuda');
+  const btnActivarAyudaRapida = document.getElementById('btn-activar-ayuda-rapida');
+
+  function actualizarBotonesAyuda() {
+    const act = !!progreso.datos.modoAyuda;
+    if (btnAyudaInicio) btnAyudaInicio.textContent = act ? '✨ Ayuda: Sí' : '✨ Ayuda: No';
+    if (btnPausaAyuda) btnPausaAyuda.textContent = act ? '✨ Modo ayuda: Sí' : '✨ Modo ayuda: No';
+    if (btnActivarAyudaRapida) btnActivarAyudaRapida.hidden = act;
+  }
+
+  function establecerModoAyuda(nuevo) {
+    progreso.setModoAyuda(nuevo);
+    if (estado) {
+      estado.modoAyuda = !!nuevo;
+      if (nuevo) {
+        estado.poderes.escudo = true;
+        if (estado.enSuelo) estado.tCoyote = 0.28;
+      } else {
+        estado.enPlaneo = false;
+      }
+    }
+    actualizarBotonesAyuda();
+  }
+
+  function activarFantasmaGuia() {
+    if (!esc || !estado || !colisiones) return false;
+    const ruta = calcularRutaFantasma(esc, estado, colisiones, E);
+    if (ruta.ok && visualizadorFantasma.iniciar(ruta, 2)) {
+      if (bannerAyudaTramo) bannerAyudaTramo.hidden = true;
+      if (pausado) alternarPausa(false);
+      sonido.fantasma();
+      mostrarAviso('👻 Sigue al fantasma guía y los aros dorados de salto', 2600);
+      return true;
+    }
+    mostrarAviso('Sigue la flecha dorada hacia el siguiente tramo', 1800);
+    return false;
+  }
+
+  btnAyudaInicio?.addEventListener('click', () => {
+    sonido.clic();
+    establecerModoAyuda(!progreso.datos.modoAyuda);
+  });
+  btnPausaAyuda?.addEventListener('click', () => {
+    sonido.clic();
+    establecerModoAyuda(!progreso.datos.modoAyuda);
+    mostrarAviso(progreso.datos.modoAyuda ? '✨ Modo ayuda activado (planeo + salto amplio + escudo)' : 'Modo ayuda desactivado', 1900);
+  });
+  btnActivarAyudaRapida?.addEventListener('click', () => {
+    sonido.clic();
+    establecerModoAyuda(true);
+    if (bannerAyudaTramo) bannerAyudaTramo.hidden = true;
+    mostrarAviso('✨ Modo ayuda activado: mantén salto en el aire para planear', 2300);
+  });
+  document.getElementById('btn-ver-fantasma')?.addEventListener('click', () => {
+    sonido.clic();
+    activarFantasmaGuia();
+  });
+  document.getElementById('btn-pausa-fantasma')?.addEventListener('click', () => {
+    sonido.clic();
+    activarFantasmaGuia();
+  });
+  document.getElementById('btn-cerrar-banner-ayuda')?.addEventListener('click', () => {
+    sonido.clic();
+    if (bannerAyudaTramo) bannerAyudaTramo.hidden = true;
+  });
+  actualizarBotonesAyuda();
 
   function actualizarEtiquetasPersonaje() {
     const def = CATALOGO_PERSONAJES.find(p => p.id === gestorPersonaje.personajeId) || CATALOGO_PERSONAJES[0];
@@ -187,8 +274,16 @@ async function iniciar() {
 
   function actualizarBotonesSonido() {
     const on = sonido.activo;
+    const mus = sonido.musicaActiva && on;
     document.getElementById('btn-sonido-inicio').textContent = on ? '🔊 Sonido: Sí' : '🔇 Sonido: No';
     document.getElementById('btn-hud-sonido').textContent = on ? '🔊' : '🔇';
+    const btnMusIni = document.getElementById('btn-musica-inicio');
+    const btnMusHud = document.getElementById('btn-hud-musica');
+    if (btnMusIni) btnMusIni.textContent = sonido.musicaActiva ? '🎵 Música: Sí' : '🎵 Música: No';
+    if (btnMusHud) {
+      btnMusHud.textContent = '🎵';
+      btnMusHud.style.opacity = mus ? '1' : '0.42';
+    }
   }
 
   function cambiarCalidad(nueva) {
@@ -215,8 +310,16 @@ async function iniciar() {
     actualizarBotonesSonido();
     if (sonido.activo) sonido.clic();
   }
+  function alternarMusica() {
+    sonido.setMusicaActiva(!sonido.musicaActiva);
+    progreso.setPreferencias({ musicaActiva: sonido.musicaActiva });
+    actualizarBotonesSonido();
+    if (sonido.activo) sonido.clic();
+  }
   document.getElementById('btn-sonido-inicio').addEventListener('click', alternarSonido);
   document.getElementById('btn-hud-sonido').addEventListener('click', alternarSonido);
+  document.getElementById('btn-musica-inicio')?.addEventListener('click', alternarMusica);
+  document.getElementById('btn-hud-musica')?.addEventListener('click', alternarMusica);
   actualizarBotonesSonido();
 
   function actualizarVisibilidadMovil() {
@@ -244,11 +347,19 @@ async function iniciar() {
       modalPausa.hidden = true;
       modalMeta.hidden = true;
       if (modalTiempoAgotado) modalTiempoAgotado.hidden = true;
+      if (bannerAyudaTramo) bannerAyudaTramo.hidden = true;
+      visualizadorFantasma.detener();
       pausado = false;
+      gestorPersonaje.anilloAterrizaje.visible = false;
+      gestorPersonaje.flechaGuia.visible = false;
+      sonido.actualizarEstadoJuego({ enMenu: true, pausado: false });
+    } else {
+      sonido.setTemaMusical(mundoActual.bioma || 'templado');
     }
     if (pantalla === 'inicio') {
       const tot = progreso.estrellasTotales();
       document.getElementById('inicio-estrellas').textContent = `${tot.conseguidas} / ${tot.posibles}`;
+      actualizarBotonesAyuda();
     }
     if (pantalla === 'mundos') renderizarMundos();
     if (pantalla === 'fases') renderizarFases(mundoActual.id);
@@ -257,32 +368,76 @@ async function iniciar() {
   }
 
   function renderizarTarjetasPersonajes() {
+    const elTesoros = document.getElementById('personajes-tesoros');
+    if (elTesoros) {
+      const tot = progreso.estrellasTotales();
+      elTesoros.textContent = `★ ${tot.conseguidas} / ${tot.posibles} · 💰 ${progreso.datos.monedasAcumuladas || 0} monedas · 🏆 ${progreso.desafiosSuperados()} desafíos`;
+    }
+
     const contPj = document.getElementById('lista-personajes');
     contPj.innerHTML = '';
     CATALOGO_PERSONAJES.forEach((p, idx) => {
+      const desbloq = progreso.personajeDesbloqueado(p.id);
       const activo = p.id === (gestorPersonaje.personajeId || personajeInicial);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'tarjeta-personaje' + (activo ? ' activo' : '');
+      btn.className = 'tarjeta-personaje' + (activo ? ' activo' : '') + (!desbloq ? ' bloqueado' : '');
       btn.dataset.personajeId = p.id;
       btn.innerHTML = `
         <div class="pj-cab">
-          <div class="pj-avatar" style="background:${p.color}">${idx + 1}</div>
+          <div class="pj-avatar" style="background:${p.color}">${desbloq ? (idx + 1) : '🔒'}</div>
           <div>
-            <div class="pj-etiqueta">${p.etiqueta}</div>
+            <div class="pj-etiqueta">${desbloq ? p.etiqueta : `🔒 ${p.estrellasReq} ★ o ${p.monedasReq} 💰`}</div>
             <div class="pj-nombre">${p.nombre}</div>
           </div>
         </div>
         <div class="pj-desc">${p.descripcion}</div>
       `;
       btn.addEventListener('click', async () => {
+        if (!progreso.personajeDesbloqueado(p.id)) {
+          mostrarAviso(`🔒 Consigue ${p.estrellasReq} ★ o ${p.monedasReq} monedas para desbloquear a ${p.nombre}`, 2200);
+          return;
+        }
         sonido.clic();
         progreso.setPreferencias({ personajeId: p.id });
         await gestorPersonaje.seleccionar(p.id);
-        modalPersonajes.hidden = true;
+        renderizarTarjetasPersonajes();
       });
       contPj.appendChild(btn);
     });
+
+    const contTrajes = document.getElementById('lista-trajes');
+    if (contTrajes) {
+      contTrajes.innerHTML = '';
+      const trajeActual = gestorPersonaje.trajeId || progreso.datos.trajeId || 'clasico';
+      for (const t of CATALOGO_TRAJES) {
+        const desbloq = progreso.trajeDesbloqueado(t.id);
+        const activo = t.id === trajeActual;
+        const btnT = document.createElement('button');
+        btnT.type = 'button';
+        btnT.className = 'tarjeta-traje' + (activo ? ' activo' : '') + (!desbloq ? ' bloqueado' : '');
+        btnT.dataset.trajeId = t.id;
+        btnT.innerHTML = `
+          <div class="traje-top">
+            <span class="traje-muestra" style="background:${t.colorMuestra}"></span>
+            <span>${t.icono} ${t.nombre}</span>
+          </div>
+          <div class="traje-req">${!desbloq ? `🔒 ${t.requisitoTxt}` : (activo ? '✔ Equipado' : 'Disponible')}</div>
+        `;
+        btnT.addEventListener('click', async () => {
+          if (!progreso.trajeDesbloqueado(t.id)) {
+            mostrarAviso(`🔒 Requiere ${t.requisitoTxt} para desbloquear ${t.nombre}`, 2200);
+            return;
+          }
+          sonido.clic();
+          progreso.setPreferencias({ trajeId: t.id });
+          await gestorPersonaje.setTraje(t.id);
+          renderizarTarjetasPersonajes();
+          if (modoActual === 'jugando') mostrarAviso(`${t.icono} Ropa equipada: ${t.nombre}`, 1500);
+        });
+        contTrajes.appendChild(btnT);
+      }
+    }
   }
 
   function abrirSelectorPersonajes() {
@@ -411,12 +566,16 @@ async function iniciar() {
       const estrellas = res ? res.estrellas : 0;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'tarjeta-fase';
+      btn.className = 'tarjeta-fase' + (f.esDesafio ? ' desafio-mundo' : '');
       btn.disabled = !abierta;
       btn.dataset.faseId = f.id;
       const limite = f.tiempoContra || Math.round(f.metaTiempo * 0.85) || 90;
+      const usaContra = modoContrarreloj || !!f.forzarContrarreloj;
       let marcas;
-      if (modoContrarreloj) {
+      if (!abierta && f.esDesafio) {
+        const estBase = progreso.estrellasBaseMundo(mundoActual.id);
+        marcas = `🔒 Consigue ${f.estrellasRequeridas || 8} ★ en este mundo (${estBase}/${f.estrellasRequeridas || 8})`;
+      } else if (usaContra) {
         marcas = res && res.contraSuperado
           ? `⏱ Mejor: ${formatearTiempo(res.contraMejorTiempo)} · ${res.contraMedalla || ''}`
           : `⏱ Límite: ${formatearTiempo(limite)} · +5 s por aro`;
@@ -425,10 +584,13 @@ async function iniciar() {
           ? `Mejor: ${formatearTiempo(res.mejorTiempo)} · 🪙 ${res.mejorMonedas}/${res.totalMonedas}`
           : `Objetivo: ${formatearTiempo(f.metaTiempo)}`;
       }
+      const etqDer = !abierta
+        ? (f.esDesafio ? `🔒 ★ ${f.estrellasRequeridas || 8}` : '🔒')
+        : (f.esDesafio ? (f.tipoDesafio === 'reloj' ? '⏱ Carrera' : '⛰ Escalada') : etiquetaDificultad(f.dificultad));
       btn.innerHTML = `
         <div class="fase-cab">
-          <span>Fase ${f.id}</span>
-          <span>${abierta ? etiquetaDificultad(f.dificultad) : '🔒'}</span>
+          <span>${f.esDesafio ? `🏆 Desafío ${f.id}` : `Fase ${f.id}`}</span>
+          <span>${etqDer}</span>
         </div>
         <h3>${f.nombre}</h3>
         ${f.resumen ? `<div class="fase-resumen">${f.resumen}</div>` : ''}
@@ -437,7 +599,7 @@ async function iniciar() {
       `;
       btn.addEventListener('click', () => {
         sonido.clic();
-        cargarFase(mundoActual, f, true);
+        cargarFase(mundoActual, f, true, f.forzarContrarreloj ? { contrarreloj: true } : {});
       });
       rej.appendChild(btn);
     }
@@ -553,6 +715,9 @@ async function iniciar() {
     if (opciones.contrarreloj != null) {
       modoContrarreloj = !!opciones.contrarreloj;
       actualizarBotonesModo();
+    } else if (fase.forzarContrarreloj) {
+      modoContrarreloj = true;
+      actualizarBotonesModo();
     }
     mundoActual = mundo;
     faseActual = fase;
@@ -590,7 +755,14 @@ async function iniciar() {
     escena3d.construir(esc);
     colisiones = prepararColisionesNivel(esc, E);
     const tiempoLimite = fase.tiempoContra || Math.round((fase.metaTiempo || 100) * 0.85);
-    estado = crearEstadoJugador(colisiones, { contrarreloj: modoContrarreloj, tiempoLimite });
+    estado = crearEstadoJugador(colisiones, {
+      contrarreloj: modoContrarreloj,
+      tiempoLimite,
+      modoAyuda: progreso.datos.modoAyuda
+    });
+    visualizadorFantasma.detener();
+    if (bannerAyudaTramo) bannerAyudaTramo.hidden = true;
+    actualizarBotonesAyuda();
     for (const aro of colisiones.arosTiempo || []) {
       const obj = escena3d.objetos.get(aro.id);
       if (obj) obj.visible = modoContrarreloj;
@@ -613,6 +785,7 @@ async function iniciar() {
     pausado = false;
 
     if (entrarAJugar) {
+      sonido.setTemaMusical(mundo.bioma || 'templado');
       mostrarPantalla('juego');
       mostrarAviso(
         modoContrarreloj
@@ -673,8 +846,8 @@ async function iniciar() {
       generarYJugarAleatoria({ semilla: null });
       return;
     }
-    const sig = siguienteFase(faseActual.id);
-    if (sig) cargarFase(sig.mundo, sig.fase, true);
+    const sig = progreso.siguienteFaseJugable(faseActual.id);
+    if (sig) cargarFase(sig.mundo, sig.fase, true, sig.fase.forzarContrarreloj ? { contrarreloj: true } : {});
     else mostrarPantalla('mundos');
   });
   document.getElementById('btn-reaparecer').addEventListener('click', () => {
@@ -685,12 +858,16 @@ async function iniciar() {
     mostrarAviso('Vuelta al punto de control', 1400);
   });
 
-  // Atajos rápidos 1-5 para cambiar de personaje con teclas
+  // Atajos rápidos 1-6 para cambiar de personaje con teclas
   window.addEventListener('keydown', e => {
     sonido.desbloquear();
-    const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
+    const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code);
     if (idx >= 0 && CATALOGO_PERSONAJES[idx]) {
       const p = CATALOGO_PERSONAJES[idx];
+      if (!progreso.personajeDesbloqueado(p.id)) {
+        mostrarAviso(`🔒 ${p.nombre}: requiere ${p.estrellasReq} ★ o ${p.monedasReq} monedas`, 2000);
+        return;
+      }
       progreso.setPreferencias({ personajeId: p.id });
       gestorPersonaje.seleccionar(p.id);
     }
@@ -792,6 +969,71 @@ async function iniciar() {
       const obj = escena3d.objetos.get(est.id);
       if (obj) obj.visible = !est.recogida;
     }
+
+    // Sincronizar criaturas patrulleras, rocas rodantes, péndulos y géiseres
+    const tP = colisiones.tiempoPlataformas || 0;
+    for (const cr of colisiones.criaturas || []) {
+      const obj = escena3d.objetos.get(cr.id);
+      if (!obj) continue;
+      if (cr.estado === 'oculta') {
+        obj.visible = false;
+        continue;
+      }
+      obj.visible = true;
+      obj.position.set(cr.x, cr.y, cr.z);
+      obj.rotation.y = cr.yawVista;
+      const cuerpo = obj.children[0]?.userData?.cuerpoCriatura || obj.userData?.cuerpoCriatura;
+      const pies = obj.children[0]?.userData?.piesCriatura || obj.userData?.piesCriatura;
+      if (cuerpo) {
+        if (cr.estado === 'aplastada') {
+          cuerpo.scale.set(1.42, 0.22, 1.42);
+          cuerpo.position.y = 0;
+        } else {
+          const bote = Math.abs(Math.sin(tP * 8.5 + cr.fase)) * 0.08;
+          cuerpo.scale.set(1, 1 - bote * 0.35, 1);
+          cuerpo.position.y = bote;
+        }
+      }
+      if (pies && cr.estado === 'activa') {
+        const pS = Math.sin(tP * 11 + cr.fase) * 0.16;
+        pies[0].position.z = 0.04 + pS;
+        pies[1].position.z = 0.04 - pS;
+      }
+    }
+
+    for (const rr of colisiones.rocasRodantes || []) {
+      const obj = escena3d.objetos.get(rr.id);
+      if (!obj) continue;
+      obj.visible = rr.escala > 0.04;
+      if (!obj.visible) continue;
+      obj.position.set(rr.x, rr.y, rr.z);
+      obj.rotation.y = rr.yaw;
+      obj.scale.setScalar(rr.escala);
+      const bola = obj.children[0]?.userData?.bolaRodante || obj.userData?.bolaRodante;
+      if (bola) bola.rotation.x = rr.rotRodadura;
+    }
+
+    for (const pd of colisiones.pendulos || []) {
+      const obj = escena3d.objetos.get(pd.id);
+      const brazo = obj?.children[0]?.userData?.brazoPendulo || obj?.userData?.brazoPendulo;
+      if (brazo) brazo.rotation.z = pd.anguloActual;
+    }
+
+    for (const gs of colisiones.geiseres || []) {
+      const obj = escena3d.objetos.get(gs.id);
+      if (!obj) continue;
+      const ud = obj.children[0]?.userData || obj.userData;
+      const chorro = ud?.chorroGeiser;
+      const matBoca = ud?.matBocaGeiser;
+      if (chorro) {
+        const sy = Math.max(0.06, gs.intensidad);
+        const sxz = gs.estadoGeiser === 'activo' ? (0.95 + Math.sin(tP * 22) * 0.12) : 0.65;
+        chorro.scale.set(sxz, sy, sxz);
+      }
+      if (matBoca) {
+        matBoca.emissiveIntensity = gs.estadoGeiser === 'activo' ? 1.5 : (gs.estadoGeiser === 'aviso' ? 1.15 : 0.45);
+      }
+    }
   }
 
   const ETIQUETAS_PODER = {
@@ -800,6 +1042,8 @@ async function iniciar() {
     iman: ['🧲 ¡Imán de monedas!', '#d8b4fe'],
     escudo: ['🛡 ¡Escudo protector!', '#60a5fa']
   };
+
+  let ultimoInfoGuia = null;
 
   function actualizarHudEstado() {
     if (!estado || !colisiones) return;
@@ -815,6 +1059,14 @@ async function iniciar() {
     }
     elMonedas.textContent = `${estado.monedasRecogidas} / ${colisiones.monedas.length}`;
     elControl.textContent = estado.puntoControl.orden > 0 ? `Control ${estado.puntoControl.orden}` : 'Salida';
+    if (elBrujula && ultimoInfoGuia) {
+      const dAng = ultimoInfoGuia.yawObjetivo - camara.yaw;
+      const up = Math.cos(dAng);
+      const right = -Math.sin(dAng);
+      const deg = Math.round((Math.atan2(-up, right) * 180) / Math.PI);
+      elBrujula.style.transform = `rotate(${deg}deg)`;
+      elBrujula.classList.toggle('alerta-rumbo', !!ultimoInfoGuia.desorientado);
+    }
     if (elAvanceRelleno && elAvanceTxt) {
       const pct = Math.round(calcularProgresoRuta(estado, colisiones) * 100);
       elAvanceRelleno.style.width = `${pct}%`;
@@ -830,6 +1082,7 @@ async function iniciar() {
     }
     if (elPoderes) {
       const activos = [];
+      if (estado.modoAyuda) activos.push(['ayuda', '✨ Ayuda']);
       if (estado.poderes.turbo > 0) activos.push(['turbo', `⚡ ${Math.ceil(estado.poderes.turbo)}s`]);
       if (estado.poderes.supersalto > 0) activos.push(['supersalto', `🦘 ${Math.ceil(estado.poderes.supersalto)}s`]);
       if (estado.poderes.iman > 0) activos.push(['iman', `🧲 ${Math.ceil(estado.poderes.iman)}s`]);
@@ -850,31 +1103,41 @@ async function iniciar() {
       if (ev === 'salto') {
         sonido.salto();
         particulas.polvo(estado.x, estado.y, estado.z, 5, colorPolvo(estado.superficie, mundoActual.bioma));
+        vibrar(10);
       } else if (ev === 'doble_salto') {
         sonido.dobleSalto();
-        particulas.destello(estado.x, estado.y + 0.1, estado.z, '#4ade80', 10);
+        particulas.ondaAerea(estado.x, estado.y + 0.08, estado.z, '#7dd3fc');
+        vibrar([10, 18, 12]);
       } else if (ev === 'impulso_dash') {
         sonido.impulso();
         particulas.destello(estado.x, estado.y + 0.55, estado.z, '#22d3ee', 12);
+        camara.sacudir(0.11, 0.14);
+        vibrar(14);
       } else if (ev && ev.tipo === 'trampolin') {
         animTrampolines.set(ev.id, 0.42);
         sonido.trampolin();
         particulas.destello(estado.x, estado.y + 0.15, estado.z, '#fb923c', 14);
+        camara.sacudir(0.14, 0.17);
+        vibrar(16);
       } else if (ev === 'turbo_suelo') {
         sonido.turbo();
         particulas.destello(estado.x, estado.y + 0.25, estado.z, '#22d3ee', 12);
+        camara.sacudir(0.12, 0.15);
+        vibrar(14);
       } else if (ev && ev.tipo === 'potenciador') {
         const obj = escena3d.objetos.get(ev.id);
         if (obj) obj.visible = false;
         sonido.potenciador();
         const [txt, col] = ETIQUETAS_PODER[ev.poder] || ['✨ ¡Potenciador!', '#fde047'];
         particulas.destello(estado.x, estado.y + 0.8, estado.z, col, 18);
+        vibrar(20);
         mostrarAviso(txt, 1700);
       } else if (ev && ev.tipo === 'estrella_aldea') {
         const obj = escena3d.objetos.get(ev.id);
         if (obj) obj.visible = false;
         sonido.estrellaAldea(ev.completada);
         particulas.destello(estado.x, estado.y + 0.85, estado.z, '#fde047', ev.completada ? 24 : 14);
+        vibrar(ev.completada ? [18, 24, 28] : 18);
         if (ev.completada) {
           mostrarAviso(
             estado.modoContrarreloj ? '⭐ ¡Plaza completada! Escudo + Turbo +6 s' : '⭐ ¡Plaza completada! Escudo + Turbo',
@@ -887,30 +1150,57 @@ async function iniciar() {
         sonido.escudoSalva();
         particulas.destello(estado.x, estado.y + 0.8, estado.z, '#60a5fa', 20);
         camara.reiniciarA(estado);
+        camara.sacudir(0.24, 0.24);
+        vibrar([24, 22, 30]);
         mostrarAviso('🛡 ¡El escudo te salvó de caer!', 1800);
-      } else if (ev === 'golpe_obstaculo') {
+      } else if (ev && ev.tipo === 'pisoton_criatura') {
+        sonido.pisoton();
+        particulas.destello(ev.x, ev.y, ev.z, '#fde047', 16);
+        particulas.ondaAerea(ev.x, ev.y - 0.3, ev.z, '#4ade80');
+        camara.sacudir(0.14, 0.16);
+        vibrar([14, 18, 22]);
+      } else if (ev === 'golpe_obstaculo' || ev === 'golpe_criatura' || ev === 'golpe_roca' || ev === 'golpe_pendulo' || ev === 'golpe_geiser') {
         sonido.golpe();
         particulas.destello(estado.x, estado.y + 0.6, estado.z, '#f87171', 14);
-        mostrarAviso('💫 ¡Cuidado con las aspas!', 1200);
+        camara.sacudir(0.32, 0.28);
+        vibrar([35, 25, 45]);
+        const msgGolpe = ev === 'golpe_criatura' ? '👾 ¡Salta encima para aplastarlo!'
+          : ev === 'golpe_roca' ? '🪨 ¡Cuidado con la roca rodante!'
+          : ev === 'golpe_pendulo' ? '🪓 ¡Esquiva el péndulo!'
+          : ev === 'golpe_geiser' ? '🌋 ¡Géiser en erupción!'
+          : '💫 ¡Cuidado con las aspas!';
+        mostrarAviso(msgGolpe, 1300);
       } else if (ev && ev.tipo === 'aro_tiempo') {
         const obj = escena3d.objetos.get(ev.id);
         if (obj) obj.visible = false;
         sonido.aroTiempo();
         particulas.destello(estado.x, estado.y + 1.0, estado.z, '#22d3ee', 16);
+        vibrar(14);
         mostrarAviso(`⏱ +${ev.segundos || 5} s extra`, 1300);
       } else if (ev === 'tiempo_agotado') {
         sonido.tiempoAgotado();
+        vibrar([40, 30, 50]);
         if (modalTiempoAgotado) modalTiempoAgotado.hidden = false;
       } else if (ev && ev.tipo === 'fragil_cruje') {
         sonido.crujido();
         particulas.polvo(estado.x, estado.y, estado.z, 4, colorPolvo(estado.superficie, mundoActual.bioma));
       } else if (ev && ev.tipo === 'fragil_cae') {
         sonido.derrumbe();
+        camara.sacudir(0.14, 0.18);
         const pl = colisiones.plataformas.find(q => q.id === ev.id);
         if (pl) particulas.polvo(pl.x, pl.yTop, pl.z, 9, colorPolvo('madera', mundoActual.bioma));
       } else if (ev === 'aterrizaje') {
-        sonido.aterrizaje(estado.superficie);
-        particulas.polvo(estado.x, estado.y, estado.z, 6, colorPolvo(estado.superficie, mundoActual.bioma));
+        const velImp = estado.ultimoImpactoVel || 0;
+        const fuerte = velImp >= 13.5;
+        sonido.aterrizaje(estado.superficie, fuerte);
+        if (fuerte) {
+          particulas.anilloPolvo(estado.x, estado.y, estado.z, colorPolvo(estado.superficie, mundoActual.bioma), 14);
+          camara.sacudir(Math.min(0.28, 0.11 + (velImp - 13.5) * 0.014), 0.22);
+          vibrar(18);
+        } else {
+          particulas.polvo(estado.x, estado.y, estado.z, 6, colorPolvo(estado.superficie, mundoActual.bioma));
+        }
+        estado.ultimoImpactoVel = 0;
       } else if (ev && ev.tipo === 'moneda') {
         const obj = escena3d.objetos.get(ev.id);
         if (obj) obj.visible = false;
@@ -924,30 +1214,54 @@ async function iniciar() {
           matCp.color.set('#22c55e');
           matCp.emissive.set('#22c55e');
         }
+        if (bannerAyudaTramo) bannerAyudaTramo.hidden = true;
         sonido.checkpoint();
         particulas.destello(estado.x, estado.y + 0.5, estado.z, '#4ade80', 12);
+        vibrar(20);
         mostrarAviso(`¡Punto de control ${ev.orden}!`, 1700);
+      } else if (ev && ev.tipo === 'ofrecer_fantasma') {
+        actualizarBotonesAyuda();
+        if (bannerAyudaTramo && !visualizadorFantasma.activo) {
+          bannerAyudaTramo.hidden = false;
+        }
       } else if (ev === 'agua') {
         sonido.agua(esVolcan);
         particulas.salpicadura(estado.x, estado.y, estado.z, esVolcan);
         camara.reiniciarA(estado);
+        camara.sacudir(0.24, 0.22);
+        vibrar([30, 30, 40]);
         mostrarAviso(esVolcan ? '¡A la lava! Vuelta al control' : '¡Al agua! Vuelta al control', 1500);
       } else if (ev === 'vacio') {
         sonido.vacio();
         camara.reiniciarA(estado);
+        camara.sacudir(0.24, 0.22);
+        vibrar([30, 30, 40]);
         mostrarAviso('¡Cuidado con el barranco!', 1500);
       } else if (ev === 'meta') {
+        if (bannerAyudaTramo) bannerAyudaTramo.hidden = true;
+        visualizadorFantasma.detener();
         sonido.meta();
+        vibrar([20, 30, 25, 30, 45]);
         particulas.destello(estado.x, estado.y + 1, estado.z, '#fbbf24', 22);
         const esAleatoria = !!faseActual.aleatoria;
-        const res = esAleatoria
-          ? evaluarVictoria(faseActual, estado.tiempoNivel, estado.monedasRecogidas, colisiones.monedas.length)
-          : progreso.registrarVictoria(
-              faseActual,
-              estado.tiempoNivel,
-              estado.monedasRecogidas,
-              colisiones.monedas.length
-            );
+        let res;
+        let nuevosDesbloqueos = [];
+        if (esAleatoria) {
+          res = evaluarVictoria(faseActual, estado.tiempoNivel, estado.monedasRecogidas, colisiones.monedas.length);
+          nuevosDesbloqueos = progreso.sumarTesorosPartida(estado.monedasRecogidas, estado.aldeasCompletadas);
+        } else {
+          res = progreso.registrarVictoria(
+            faseActual,
+            estado.tiempoNivel,
+            estado.monedasRecogidas,
+            colisiones.monedas.length,
+            estado.aldeasCompletadas
+          );
+          nuevosDesbloqueos = res.nuevosDesbloqueos || [];
+        }
+        if (nuevosDesbloqueos.length > 0) {
+          sonido.recompensa();
+        }
         let bloqueContra = '';
         if (estado.modoContrarreloj) {
           let medalla;
@@ -964,6 +1278,18 @@ async function iniciar() {
           ? `¡Contrarreloj: ${faseActual.nombre}!`
           : `${faseActual.nombre} completada`;
         document.getElementById('meta-aviso-record').hidden = esAleatoria || !res.nuevoRecordTiempo;
+        const elDesbloq = document.getElementById('meta-desbloqueos');
+        if (elDesbloq) {
+          if (nuevosDesbloqueos.length > 0) {
+            elDesbloq.hidden = false;
+            elDesbloq.innerHTML = nuevosDesbloqueos
+              .map(txt => `<div class="item-desbloqueo">✨ ${txt}</div>`)
+              .join('');
+          } else {
+            elDesbloq.hidden = true;
+            elDesbloq.innerHTML = '';
+          }
+        }
         document.getElementById('meta-criterios').innerHTML = `
           ${bloqueContra}
           <div class="${res.estrellaMeta ? 'criterio-ok' : 'criterio-no'}">${res.estrellaMeta ? '✔' : '○'} ★ Alcanzar la cumbre</div>
@@ -979,8 +1305,8 @@ async function iniciar() {
           btnSig.hidden = false;
           if (btnMetaConfigAleatoria) btnMetaConfigAleatoria.hidden = false;
         } else {
-          const sig = siguienteFase(faseActual.id);
-          btnSig.textContent = 'Siguiente fase ▶';
+          const sig = progreso.siguienteFaseJugable(faseActual.id);
+          btnSig.textContent = (sig && sig.fase.esDesafio) ? `🏆 Desafío ${sig.fase.id} ▶` : 'Siguiente fase ▶';
           btnSig.hidden = !sig;
           if (btnMetaConfigAleatoria) btnMetaConfigAleatoria.hidden = true;
         }
@@ -990,7 +1316,9 @@ async function iniciar() {
   }
 
   // Carga inicial según URL o menú principal
-  await gestorPersonaje.seleccionar(personajeInicial);
+  const pjIniSeguro = progreso.personajeDesbloqueado(personajeInicial) ? personajeInicial : 'mascota';
+  const trIniSeguro = progreso.trajeDesbloqueado(trajeInicial) ? trajeInicial : 'clasico';
+  await gestorPersonaje.seleccionar(pjIniSeguro, trIniSeguro);
   if (params.get('aleatoria')) {
     generarYJugarAleatoria({
       tipoId: params.get('aleatoria'),
@@ -1027,9 +1355,13 @@ async function iniciar() {
   // Exponer estado para pruebas en Playwright
   window.__JUEGO__ = {
     MUNDOS,
+    CATALOGO_PERSONAJES,
+    CATALOGO_TRAJES,
     TIPOS_FASE_ALEATORIA,
     ESTILOS_RECORRIDO_ALEATORIO,
     progreso,
+    sonido,
+    fantasma: visualizadorFantasma,
     get esc() { return esc; },
     escena3d,
     camara,
@@ -1049,6 +1381,12 @@ async function iniciar() {
       progreso.setPreferencias({ personajeId: id });
       return gestorPersonaje.seleccionar(id);
     },
+    cambiarTraje: id => {
+      progreso.setPreferencias({ trajeId: id });
+      return gestorPersonaje.setTraje(id);
+    },
+    setModoAyuda: establecerModoAyuda,
+    activarFantasmaGuia,
     mostrarPantalla,
     reiniciar: reiniciarNivel,
     pausar: alternarPausa
@@ -1114,12 +1452,28 @@ async function iniciar() {
       }
 
       camara.actualizar(estado, ent, dt, esc, colisiones, E);
-      const ySombra = alturaSombraBajoJugador(estado, esc, colisiones, E);
-      gestorPersonaje.actualizar(estado, dt, ySombra);
+      const infoSombra = infoSombraBajoJugador(estado, esc, colisiones, E);
+      ultimoInfoGuia = calcularRumboGuia(estado, colisiones, dt);
+      gestorPersonaje.actualizar(estado, dt, infoSombra, ultimoInfoGuia);
+      visualizadorFantasma.actualizar(dt);
       particulas.actualizar(dt);
+      sonido.actualizarEstadoJuego({
+        enMenu: false,
+        pausado: !modalMeta.hidden || !!(modalTiempoAgotado && !modalTiempoAgotado.hidden),
+        contrarreloj: estado.modoContrarreloj,
+        tiempoRestante: estado.tiempoRestante,
+        turbo: estado.poderes.turbo > 0 || estado.enTobogan || estado.tTurboPad > 0
+      });
 
       escena3d.actualizarSombrasJugador(estado.x, estado.y, estado.z);
       escena3d.actualizar(dt, camera);
+    } else {
+      sonido.actualizarEstadoJuego({
+        enMenu: false,
+        pausado: true,
+        contrarreloj: !!(estado && estado.modoContrarreloj),
+        tiempoRestante: estado ? estado.tiempoRestante : 30
+      });
     }
 
     actualizarHudEstado();

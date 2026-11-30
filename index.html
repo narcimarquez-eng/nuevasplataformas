@@ -14,7 +14,7 @@
   <!-- Menú Principal -->
   <section id="pantalla-inicio" class="pantalla-menu">
     <div class="menu-caja inicio-caja">
-      <div class="badge-estrellas">★ <span id="inicio-estrellas">0 / 60</span></div>
+      <div class="badge-estrellas">★ <span id="inicio-estrellas">0 / 75</span></div>
       <h1>Nuevas Plataformas 3D</h1>
       <p class="subtitulo">Sube de los valles a las cumbres por 5 mundos llenos de saltos, ríos, montañas y aldeanos.</p>
       <div class="acciones-inicio">
@@ -32,6 +32,8 @@
             <option value="alta">Alta</option>
           </select>
         </label>
+        <button id="btn-ayuda-inicio" class="btn-hud" type="button" title="Más tiempo para saltar en bordes y planeo suave">✨ Ayuda: No</button>
+        <button id="btn-musica-inicio" class="btn-hud" type="button">🎵 Música: Sí</button>
         <button id="btn-sonido-inicio" class="btn-hud" type="button">🔊 Sonido: Sí</button>
       </div>
     </div>
@@ -183,8 +185,8 @@
         <span class="icono">🚩</span>
         <span id="hud-control">Salida</span>
       </div>
-      <div class="pill pill-avance" title="Progreso hacia la cumbre">
-        <span class="icono">🏁</span>
+      <div class="pill pill-avance" title="Progreso y brújula hacia la cumbre">
+        <span id="hud-brujula" class="icono-brujula" aria-hidden="true">➤</span>
         <div class="barra-avance"><div id="hud-avance-relleno" class="barra-avance-relleno"></div></div>
         <span id="hud-avance-txt">0%</span>
       </div>
@@ -195,6 +197,7 @@
       <button id="btn-hud-personaje" class="btn-hud btn-pj" type="button" title="Cambiar personaje (teclas 1-5)">
         👤 <span id="hud-nombre-pj">Brincón</span>
       </button>
+      <button id="btn-hud-musica" class="btn-hud" type="button" title="Activar o silenciar música">🎵</button>
       <button id="btn-hud-sonido" class="btn-hud" type="button" title="Activar o silenciar sonido">🔊</button>
       <button id="btn-reaparecer" class="btn-hud" type="button" title="Volver al punto de control (R)">↩ Control</button>
       <button id="btn-pausa" class="btn-hud" type="button" title="Pausa (P o Esc)">⏸</button>
@@ -204,13 +207,21 @@
   <!-- Aviso flotante -->
   <div id="aviso" class="aviso" hidden></div>
 
+  <!-- Oferta contextual de fantasma guía tras varias caídas en el mismo tramo -->
+  <div id="banner-ayuda-tramo" class="banner-ayuda" hidden>
+    <span class="banner-ayuda-txt">¿Se resiste este paso?</span>
+    <button id="btn-ver-fantasma" class="btn-ayuda-accion" type="button">👻 Ver cómo cruzar</button>
+    <button id="btn-activar-ayuda-rapida" class="btn-ayuda-sec" type="button">✨ Modo ayuda</button>
+    <button id="btn-cerrar-banner-ayuda" class="btn-ayuda-cerrar" type="button" aria-label="Cerrar">✕</button>
+  </div>
+
   <!-- Ayuda rápida en PC -->
   <div id="ayuda-pc" class="ayuda-pc" hidden>
     <span>WASD / Flechas: mover</span>
     <span>Espacio (×2): doble salto</span>
     <span>Shift: impulso</span>
     <span>Ratón o Q/E: cámara</span>
-    <span>1–5: cambiar personaje</span>
+    <span>1–6: cambiar personaje</span>
     <span>R: control</span>
   </div>
 
@@ -233,15 +244,18 @@
     </div>
   </div>
 
-  <!-- Selector visual de personajes (Mascota + 4 Aldeanos) -->
+  <!-- Selector visual de personajes y ropa desbloqueable -->
   <div id="modal-personajes" class="modal" hidden>
     <div class="modal-caja modal-personajes-caja">
       <div class="cabecera-modal">
-        <h2>Elige personaje</h2>
+        <h2>Personajes y Ropa</h2>
         <button id="btn-cerrar-personajes" class="btn-hud" type="button">✕</button>
       </div>
-      <p class="subtitulo-compacto">Alterna entre la mascota arcade y los 4 aldeanos con ropa actual (teclas 1–5 en PC).</p>
+      <p class="subtitulo-compacto">Consigue ★ estrellas y 💰 monedas para desbloquear nuevos trajes y a Astro (teclas 1–6 en PC).</p>
+      <div id="personajes-tesoros" class="tesoros-modal">★ 0 / 75 · 💰 0 monedas · 🏆 0 desafíos</div>
       <div id="lista-personajes" class="rejilla-personajes"></div>
+      <h3 class="subtitulo-seccion-modal">Ropa y accesorios</h3>
+      <div id="lista-trajes" class="rejilla-trajes"></div>
     </div>
   </div>
 
@@ -259,10 +273,12 @@
             <option value="alta">Alta</option>
           </select>
         </label>
-        <button id="btn-pausa-personaje" class="btn-hud" type="button">👤 Cambiar personaje</button>
+        <button id="btn-pausa-ayuda" class="btn-hud" type="button">✨ Modo ayuda: No</button>
+        <button id="btn-pausa-personaje" class="btn-hud" type="button">👤 Personaje y ropa</button>
       </div>
       <div class="acciones-modal">
         <button id="btn-continuar" class="btn-primario" type="button">Continuar</button>
+        <button id="btn-pausa-fantasma" class="btn-secundario" type="button">👻 Ver cómo cruzar</button>
         <button id="btn-reiniciar-fase" class="btn-secundario" type="button">Reiniciar</button>
         <button id="btn-pausa-otra-aleatoria" class="btn-secundario" type="button" hidden>🎲 Otra aleatoria</button>
         <button id="btn-pausa-mundos" class="btn-secundario" type="button">Mundos</button>
@@ -276,6 +292,7 @@
       <div id="meta-estrellas-fila" class="fila-estrellas">★ ★ ★</div>
       <h2 id="meta-titulo">¡Cumbre alcanzada!</h2>
       <p id="meta-aviso-record" class="aviso-record" hidden>¡Nuevo récord de tiempo!</p>
+      <div id="meta-desbloqueos" class="meta-desbloqueos" hidden></div>
       <div id="meta-criterios" class="criterios-estrellas"></div>
       <div class="resumen-meta">
         <div><span>Tiempo</span><strong id="meta-tiempo">00:00.0</strong></div>

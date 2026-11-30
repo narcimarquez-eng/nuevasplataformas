@@ -1,7 +1,7 @@
-// Pool ligero de partículas 3D (polvo al correr/aterrizar, destellos de moneda, salpicadura y meta).
+// Pool ligero de partículas 3D (polvo al correr/aterrizar, onda de impacto, onda de doble salto, destellos y salpicaduras).
 import * as THREE from 'three';
 
-const MAX_PARTICULAS = 64;
+const MAX_PARTICULAS = 96;
 
 export class SistemaParticulas {
   constructor(scene) {
@@ -62,6 +62,47 @@ export class SistemaParticulas {
         0.8 + Math.random() * 0.5,
         0.38,
         4.5
+      );
+    }
+  }
+
+  // Anillo radial de polvo al caer desde gran altura
+  anilloPolvo(x, y, z, color = '#d6c3a5', cantidad = 14) {
+    for (let i = 0; i < cantidad; i++) {
+      const a = (i / cantidad) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+      const v = 2.4 + Math.random() * 1.3;
+      this._emitirUna(
+        x + Math.cos(a) * 0.25,
+        y + 0.1,
+        z + Math.sin(a) * 0.25,
+        Math.cos(a) * v,
+        0.65 + Math.random() * 0.7,
+        Math.sin(a) * v,
+        color,
+        1.15 + Math.random() * 0.35,
+        0.46,
+        3.2
+      );
+    }
+  }
+
+  // Onda horizontal luminosa bajo las botas al ejecutar el doble salto en el aire
+  ondaAerea(x, y, z, color = '#7dd3fc') {
+    const n = 14;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const v = 2.8;
+      this._emitirUna(
+        x + Math.cos(a) * 0.22,
+        y,
+        z + Math.sin(a) * 0.22,
+        Math.cos(a) * v,
+        0.15,
+        Math.sin(a) * v,
+        i % 2 === 0 ? color : '#f8fafc',
+        0.92,
+        0.32,
+        0.6
       );
     }
   }

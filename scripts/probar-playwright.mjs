@@ -172,6 +172,38 @@ async function main() {
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'dorada_salida_viva.png') });
     console.log('Captura: dorada_salida_viva.png');
 
+    // Captura Bloque B (1): Criatura patrullera 'setita' en Fase 1-1 con moneda alta de pisotón + péndulos/géiseres verificados
+    const infoBloqueB = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const E = window.Escenario;
+      const cr = j.colisiones.criaturas && j.colisiones.criaturas[0];
+      if (cr) {
+        const eje = j.esc.juego.eje;
+        let q = eje[0];
+        for (const p of eje) { if (p.s >= 14.2) { q = p; break; } }
+        j.estado.x = q.x;
+        j.estado.z = q.z;
+        j.estado.y = E.alturaEn(j.esc, q.x, q.z) + 0.05;
+        j.estado.yaw = Math.atan2(cr.x - q.x, cr.z - q.z);
+        j.camara.distBase = 6.2;
+        j.camara.distActual = 6.2;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.16, 0.04);
+      }
+      return {
+        criaturas: (j.colisiones.criaturas || []).length,
+        peligros: (j.esc.juego.peligros || []).length,
+        mallaCriatura: !!(cr && j.escena3d.objetos.get(cr.id))
+      };
+    });
+    console.log('Info Bloque B (1-1):', infoBloqueB);
+    if (infoBloqueB.criaturas < 2 || infoBloqueB.peligros < 2 || !infoBloqueB.mallaCriatura) {
+      throw new Error(`Fallo en validación del Bloque B en 1-1: ${JSON.stringify(infoBloqueB)}`);
+    }
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque_b_criatura_pisoton.png') });
+    console.log('Captura: bloque_b_criatura_pisoton.png');
+
     // Captura 1: Villa del Canal en Fase 1-1 con puertas amuralladas, canal urbano, puentes, gabarra, toldos, pasarela de tejados y campanario
     await situarEnTramo(page, 'aldea', 14.5, 0.18);
     await page.waitForTimeout(1600);
@@ -322,12 +354,34 @@ async function main() {
       throw new Error(`Faltan carriles guía 3D en plataformas móviles: ${JSON.stringify(infoMoviles)}`);
     }
     await page.waitForTimeout(120);
+    const infoBloqueA = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      return {
+        temaMusical: j.sonido?.temaActual,
+        musicaActiva: j.sonido?.musicaActiva,
+        anilloVisible: !!j.personaje?.anilloAterrizaje?.visible,
+        flechaVisible: !!j.personaje?.flechaGuia?.visible,
+        escudoEnEscena: !!j.personaje?.burbujaEscudo?.parent,
+        brujulaTransform: document.getElementById('hud-brujula')?.style?.transform || ''
+      };
+    });
+    console.log('Info Bloque A (1-2 en aire):', infoBloqueA);
+    if (infoBloqueA.temaMusical !== 'templado' || !infoBloqueA.musicaActiva
+      || !infoBloqueA.anilloVisible || !infoBloqueA.flechaVisible
+      || !infoBloqueA.escudoEnEscena || !infoBloqueA.brujulaTransform.includes('rotate(')) {
+      throw new Error(`Fallo en validación del Bloque A: ${JSON.stringify(infoBloqueA)}`);
+    }
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'dorada_moviles_doblesalto.png') });
-    console.log('Captura: dorada_moviles_doblesalto.png');
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque_a_anillo_brujula.png') });
+    console.log('Captura: bloque_a_anillo_brujula.png');
 
-    // Captura 5 y 6: Mundo 5 Volcán aclarado (5-2 lago de lava + 5-3 aldea volcánica)
+    // Captura 5 y 6: Mundo 5 Volcán aclarado + verificar cambio automático de tema musical a 'volcanico'
     await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('5-2', { contrarreloj: false }); });
     await page.waitForTimeout(1500);
+    const temaVolcan = await page.evaluate(() => window.__JUEGO__.sonido?.temaActual);
+    if (temaVolcan !== 'volcanico') {
+      throw new Error(`El tema musical no cambió a 'volcanico' en 5-2: ${temaVolcan}`);
+    }
     const infoVolcan = await page.evaluate(() => ({
       bioma: window.__JUEGO__.esc?.terreno?.bioma,
       hora: window.__JUEGO__.esc?.ambiente?.hora,
@@ -342,6 +396,28 @@ async function main() {
     await situarEnTramo(page, 'lago_salto', -0.4, 0.32);
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_volcan_lava.png') });
     console.log('Captura: mejora_volcan_lava.png');
+
+    // Captura Bloque B (2): Criatura de magma + géiser volcánico en erupción en Fase 5-1
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('5-1', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const gs = j.colisiones.geiseres && j.colisiones.geiseres[0];
+      if (gs) {
+        j.colisiones.tiempoPlataformas = gs.periodo * 0.85 - gs.fase + gs.periodo * 4;
+        j.estado.x = gs.x - 3.6;
+        j.estado.z = gs.z - 3.6;
+        j.estado.y = gs.yBase + 0.1;
+        j.estado.yaw = Math.atan2(gs.x - j.estado.x, gs.z - j.estado.z);
+        j.camara.distBase = 7.2;
+        j.camara.distActual = 7.2;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.18, 0.06);
+      }
+    });
+    await page.waitForTimeout(120);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque_b_volcan_peligros.png') });
+    console.log('Captura: bloque_b_volcan_peligros.png');
 
     await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('5-3', { contrarreloj: false }); });
     await page.waitForTimeout(1600);
@@ -456,6 +532,86 @@ async function main() {
     await page.waitForTimeout(600);
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'aleatoria_volcan_islas_lava.png') });
     console.log('Captura: aleatoria_volcan_islas_lava.png');
+
+    // Bloque C (1): Desafío final de Mundo 1-5 con personaje desbloqueable 'Astro · Autómata' y corona dorada ('campeon_oro')
+    await page.evaluate(async () => {
+      const j = window.__JUEGO__;
+      await j.cambiarPersonaje('automa_solar');
+      await j.cambiarTraje('campeon_oro');
+      j.cargarFasePorId('1-5', { contrarreloj: false });
+    });
+    await page.waitForTimeout(1600);
+    const infoDesafio = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.estado.y += 1.1;
+      j.estado.enSuelo = false;
+      j.estado.vy = 4.5;
+      j.camara.distBase = 6.2;
+      j.camara.distActual = 6.2;
+      j.camara.reiniciarA(j.estado);
+      j.camara.ajustarAngulo(2.55, 0.08);
+      return {
+        faseId: j.faseActual?.id,
+        esDesafio: !!j.faseActual?.esDesafio,
+        entorno: j.esc?.juego?.entorno,
+        trazado: j.esc?.juego?.trazado,
+        personajeId: j.personaje?.personajeId,
+        trajeId: j.personaje?.trajeId
+      };
+    });
+    console.log('Info Bloque C (Desafío 1-5 + Astro):', infoDesafio);
+    if (infoDesafio.faseId !== '1-5' || !infoDesafio.esDesafio || infoDesafio.personajeId !== 'automa_solar' || infoDesafio.trajeId !== 'campeon_oro') {
+      throw new Error(`Fallo en validación Desafío 1-5 / Astro: ${JSON.stringify(infoDesafio)}`);
+    }
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque_c_desafio_mundo.png') });
+    console.log('Captura: bloque_c_desafio_mundo.png');
+
+    // Bloque C (2): Modo ayuda + Fantasma guía «Ver cómo cruzar» con silueta holográfica y balizas de salto en 1-3
+    await page.evaluate(async () => {
+      const j = window.__JUEGO__;
+      await j.cambiarPersonaje('mascota');
+      await j.cambiarTraje('esmeralda');
+      j.cargarFasePorId('1-3', { contrarreloj: false });
+    });
+    await page.waitForTimeout(1400);
+    await situarEnTramo(page, 'rio', -2.6, 0.16);
+    const infoFantasma = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.setModoAyuda(true);
+      const ok = j.activarFantasmaGuia();
+      return {
+        ok,
+        fantasmaActivo: !!j.fantasma?.activo,
+        migas: j.fantasma?.grupoMigas?.children?.length || 0,
+        modoAyuda: !!j.estado?.modoAyuda,
+        tieneEscudo: !!j.estado?.poderes?.escudo
+      };
+    });
+    await page.waitForTimeout(650);
+    console.log('Info Bloque C (Fantasma + Modo Ayuda):', infoFantasma);
+    if (!infoFantasma.ok || !infoFantasma.fantasmaActivo || infoFantasma.migas < 4 || !infoFantasma.modoAyuda || !infoFantasma.tieneEscudo) {
+      throw new Error(`Fallo en Fantasma Guía / Modo Ayuda: ${JSON.stringify(infoFantasma)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque_c_fantasma_ayuda.png') });
+    console.log('Captura: bloque_c_fantasma_ayuda.png');
+
+    // Bloque C (3): Selector visual de Personajes (6) y Ropa desbloqueable (5)
+    await page.click('#btn-hud-personaje');
+    await page.waitForSelector('#modal-personajes:not([hidden])');
+    await page.waitForTimeout(250);
+    const infoModalRopa = await page.evaluate(() => ({
+      numPersonajes: document.querySelectorAll('#lista-personajes .tarjeta-personaje').length,
+      numTrajes: document.querySelectorAll('#lista-trajes .tarjeta-traje').length
+    }));
+    console.log('Info Modal Personajes y Ropa:', infoModalRopa);
+    if (infoModalRopa.numPersonajes !== 6 || infoModalRopa.numTrajes !== 5) {
+      throw new Error(`Modal Personajes/Ropa incompleto: ${JSON.stringify(infoModalRopa)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque_c_personajes_ropa.png') });
+    console.log('Captura: bloque_c_personajes_ropa.png');
+    await page.click('#btn-cerrar-personajes');
+    await page.evaluate(() => { window.__JUEGO__.setModoAyuda(false); });
 
     await ctxPc.close();
 

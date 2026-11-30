@@ -12,6 +12,18 @@ export class CamaraTercera {
     this.objetivo = new THREE.Vector3();
     this.posicionActual = new THREE.Vector3();
     this.iniciada = false;
+    this.sacudidaInt = 0;
+    this.sacudidaTiempo = 0;
+    this.sacudidaDur = 0.2;
+    this.relojSacudida = 0;
+  }
+
+  sacudir(intensidad = 0.22, duracion = 0.22) {
+    if (intensidad > this.sacudidaInt * (this.sacudidaTiempo / Math.max(0.05, this.sacudidaDur))) {
+      this.sacudidaInt = intensidad;
+      this.sacudidaDur = Math.max(0.06, duracion);
+      this.sacudidaTiempo = this.sacudidaDur;
+    }
   }
 
   ajustarAngulo(dYaw, dPitch = 0) {
@@ -125,13 +137,24 @@ export class CamaraTercera {
     const posY = Math.max(minY, this.objetivo.y + dirAtrasY * this.distActual);
 
     this.posicionActual.set(posX, posY, posZ);
-    this.camera.position.copy(this.posicionActual);
-    this.camera.lookAt(this.objetivo.x, this.objetivo.y + 0.15, this.objetivo.z);
+    let offX = 0, offY = 0, offZ = 0;
+    if (this.sacudidaTiempo > 0) {
+      this.sacudidaTiempo = Math.max(0, this.sacudidaTiempo - dt);
+      this.relojSacudida += dt * 46;
+      const env = (this.sacudidaTiempo / this.sacudidaDur) ** 1.5;
+      const amp = this.sacudidaInt * env;
+      offX = Math.sin(this.relojSacudida * 1.13) * amp * 0.75;
+      offY = Math.cos(this.relojSacudida * 1.71) * amp;
+      offZ = Math.sin(this.relojSacudida * 0.89 + 1.2) * amp * 0.65;
+    }
+    this.camera.position.set(posX + offX, posY + offY, posZ + offZ);
+    this.camera.lookAt(this.objetivo.x + offX * 0.35, this.objetivo.y + 0.15 + offY * 0.45, this.objetivo.z + offZ * 0.35);
 
-    // Sensación de velocidad suavizando el FOV en tobogán, turbo o impulso
+    // Sensación de velocidad progresiva con el FOV en tobogán, turbo o impulso
+    const extraVel = Math.max(0, Math.min(1, (velH - 8.6) / 6.5));
     const rapido = !!(estado.enTobogan || estado.tTurboPad > 0 || estado.tImpulsoDash > 0 || (estado.poderes && estado.poderes.turbo > 0));
-    const fovObj = rapido ? 68 : 60;
-    const nuevoFov = this.camera.fov + (fovObj - this.camera.fov) * Math.min(1, dt * 6);
+    const fovObj = rapido ? (66 + extraVel * 3.5) : (60 + extraVel * 2.0);
+    const nuevoFov = this.camera.fov + (fovObj - this.camera.fov) * Math.min(1, dt * 6.5);
     if (Math.abs(nuevoFov - this.camera.fov) > 0.05) {
       this.camera.fov = nuevoFov;
       this.camera.updateProjectionMatrix();

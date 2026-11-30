@@ -1,16 +1,12 @@
-// Personajes jugables: mascota estilizada procedural y 4 aldeanos optimizados (.glb).
+// Personajes jugables: mascota estilizada procedural, autómata solar desbloqueable y 4 aldeanos (.glb) + 5 trajes.
 // Gestiona carga en caché, subclips de salto, transiciones de animación, squash & stretch y sombra proyectada.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { METADATOS_PERSONAJES, CATALOGO_TRAJES } from './progreso.js';
 
-export const CATALOGO_PERSONAJES = [
-  { id: 'mascota', nombre: 'Brincón · Mascota', etiqueta: 'Mascota Arcade', tipo: 'mascota', color: '#2563eb', descripcion: 'Ligero, expresivo y muy ágil' },
-  { id: 'aldeano_sport', nombre: 'Sofía · Deporte', etiqueta: 'Aldeana · Fitness', tipo: 'glb', archivo: 'assets/personajes/aldeano_sport.glb', color: '#0ea5e9', descripcion: 'Conjunto deportivo azul y malla ágil' },
-  { id: 'aldeano_streetwear', nombre: 'Álex · Urbano', etiqueta: 'Aldeano · Streetwear', tipo: 'glb', archivo: 'assets/personajes/aldeano_streetwear.glb', color: '#f97316', descripcion: 'Estilo urbano moderno y sudadera' },
-  { id: 'aldeano_winter', nombre: 'Hugo · Invierno', etiqueta: 'Aldeano · Plumífero', tipo: 'glb', archivo: 'assets/personajes/aldeano_winter.glb', color: '#38bdf8', descripcion: 'Abrigo acolchado para alta montaña' },
-  { id: 'aldeano_summer', nombre: 'Lucía · Verano', etiqueta: 'Aldeana · Verano', tipo: 'glb', archivo: 'assets/personajes/aldeano_summer.glb', color: '#eab308', descripcion: 'Ropa fresca de verano y sol' }
-];
+export const CATALOGO_PERSONAJES = METADATOS_PERSONAJES;
+export { CATALOGO_TRAJES };
 
 function crearTexturaSombra() {
   const c = document.createElement('canvas');
@@ -28,7 +24,7 @@ function crearTexturaSombra() {
 }
 
 const CACHE_TEX_ROPA = new Map();
-let CACHE_MATS_MASCOTA = null;
+const CACHE_MATS_MASCOTA = new Map();
 
 function cargarTexRopa(clave, sufijo, srgb, rx = 2, ry = 2) {
   const k = `${clave}/${sufijo}/${rx}x${ry}`;
@@ -120,8 +116,9 @@ function crearTexturaPiel() {
   return t;
 }
 
-function obtenerMaterialesMascota() {
-  if (CACHE_MATS_MASCOTA) return CACHE_MATS_MASCOTA;
+function obtenerMaterialesMascota(trajeId = 'clasico') {
+  const traje = CATALOGO_TRAJES.find(t => t.id === trajeId) || CATALOGO_TRAJES[0];
+  if (CACHE_MATS_MASCOTA.has(traje.id)) return CACHE_MATS_MASCOTA.get(traje.id);
 
   const matDenim = new THREE.MeshPhysicalMaterial({
     map: cargarTexRopa('ropa_denim', 'diff', true, 6, 6),
@@ -129,7 +126,7 @@ function obtenerMaterialesMascota() {
     normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: cargarTexRopa('ropa_denim', 'rough', false, 6, 6),
     roughness: 0.92,
-    color: '#3e6ec4',
+    color: traje.denim,
     sheen: 0.55,
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color('#93c5fd')
@@ -141,14 +138,14 @@ function obtenerMaterialesMascota() {
     normalScale: new THREE.Vector2(0.95, 0.95),
     roughnessMap: cargarTexRopa('ropa_algodon', 'rough', false, 7, 7),
     roughness: 0.9,
-    color: '#dc2626',
+    color: traje.camisa,
     sheen: 0.62,
     sheenRoughness: 0.75,
     sheenColor: new THREE.Color('#fca5a5')
   });
 
   const matGorra = matCamisa.clone();
-  matGorra.color = new THREE.Color('#e11d2a');
+  matGorra.color = new THREE.Color(traje.gorra);
 
   const matBufanda = new THREE.MeshPhysicalMaterial({
     map: cargarTexRopa('ropa_punto', 'diff', true, 5, 3),
@@ -156,7 +153,7 @@ function obtenerMaterialesMascota() {
     normalScale: new THREE.Vector2(1.25, 1.25),
     roughnessMap: cargarTexRopa('ropa_punto', 'rough', false, 5, 3),
     roughness: 0.95,
-    color: '#f59e0b',
+    color: traje.bufanda,
     sheen: 0.72,
     sheenRoughness: 0.8,
     sheenColor: new THREE.Color('#fde68a')
@@ -169,7 +166,7 @@ function obtenerMaterialesMascota() {
     roughnessMap: cargarTexRopa('ropa_cuero', 'rough', false, 3, 3),
     roughness: 0.62,
     metalness: 0.06,
-    color: '#be7d4e'
+    color: traje.cuero
   });
 
   const matCueroOscuro = new THREE.MeshStandardMaterial({
@@ -239,7 +236,8 @@ function obtenerMaterialesMascota() {
     metalness: 0.05
   });
 
-  CACHE_MATS_MASCOTA = {
+  const pack = {
+    traje,
     matDenim,
     matCamisa,
     matGorra,
@@ -256,7 +254,70 @@ function obtenerMaterialesMascota() {
     matPelo,
     matOjo
   };
-  return CACHE_MATS_MASCOTA;
+  CACHE_MATS_MASCOTA.set(traje.id, pack);
+  return pack;
+}
+
+function construirAccesorioCabeza(accesorio) {
+  if (!accesorio) return null;
+  const g = new THREE.Group();
+  const matOro = new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.22, metalness: 0.88 });
+  if (accesorio === 'pluma') {
+    const curva = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.24, 0.16, 0.04),
+      new THREE.Vector3(0.31, 0.32, -0.04),
+      new THREE.Vector3(0.28, 0.48, -0.18)
+    ]);
+    const tallo = new THREE.Mesh(new THREE.TubeGeometry(curva, 12, 0.012, 6, false), matOro);
+    const hoja = new THREE.Mesh(
+      new THREE.ConeGeometry(0.065, 0.30, 8),
+      new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.55 })
+    );
+    hoja.scale.set(0.45, 1, 1.1);
+    hoja.position.set(0.29, 0.34, -0.07);
+    hoja.rotation.set(-0.42, 0, -0.22);
+    g.add(tallo, hoja);
+  } else if (accesorio === 'diadema') {
+    const aro = new THREE.Mesh(new THREE.TorusGeometry(0.302, 0.018, 8, 24).rotateX(Math.PI / 2), matOro);
+    aro.position.set(0, 0.145, 0.0);
+    aro.rotation.x = -0.09;
+    const gema = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.055, 0),
+      new THREE.MeshStandardMaterial({ color: '#2dd4bf', emissive: '#0d9488', emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.3 })
+    );
+    gema.position.set(0, 0.19, 0.30);
+    g.add(aro, gema);
+  } else if (accesorio === 'gafas') {
+    const matMontura = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.4, metalness: 0.4 });
+    const matLente = new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0284c7', emissiveIntensity: 0.45, roughness: 0.12, metalness: 0.7 });
+    const cinta = new THREE.Mesh(new THREE.TorusGeometry(0.305, 0.018, 8, 24).rotateX(Math.PI / 2), matMontura);
+    cinta.position.set(0, 0.19, 0);
+    cinta.rotation.x = -0.14;
+    g.add(cinta);
+    for (const sx of [-1, 1]) {
+      const marco = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.036, 16).rotateX(Math.PI / 2), matMontura);
+      marco.position.set(sx * 0.095, 0.225, 0.285);
+      marco.rotation.x = -0.22;
+      const lente = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.04, 16).rotateX(Math.PI / 2), matLente);
+      lente.position.copy(marco.position);
+      lente.rotation.copy(marco.rotation);
+      g.add(marco, lente);
+    }
+  } else if (accesorio === 'corona') {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.19, 0.10, 20), matOro);
+    base.position.set(0, 0.40, -0.01);
+    g.add(base);
+    const matRubi = new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#991b1b', emissiveIntensity: 0.4, roughness: 0.2 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const pico = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.13, 6), matOro);
+      pico.position.set(Math.sin(a) * 0.185, 0.50, -0.01 + Math.cos(a) * 0.185);
+      const joya = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), matRubi);
+      joya.position.set(Math.sin(a) * 0.198, 0.40, -0.01 + Math.cos(a) * 0.198);
+      g.add(pico, joya);
+    }
+  }
+  return g;
 }
 
 function formaRedondeada(ancho, alto, radio) {
@@ -300,8 +361,8 @@ function geoSuelaBota() {
   return g;
 }
 
-function construirMascota() {
-  const M = obtenerMaterialesMascota();
+function construirMascota(trajeId = 'clasico') {
+  const M = obtenerMaterialesMascota(trajeId);
   const raiz = new THREE.Group();
   const cuerpoPivote = new THREE.Group();
   raiz.add(cuerpoPivote);
@@ -662,6 +723,9 @@ function construirMascota() {
   emblema.rotation.x = -0.24;
   cabeza.add(emblema);
 
+  const accCabeza = construirAccesorioCabeza(M.traje?.accesorio);
+  if (accCabeza) cabeza.add(accCabeza);
+
   // 5. Brazos de algodón rojo con puño y guantes esculpidos
   const brazoIzq = new THREE.Group();
   brazoIzq.position.set(0.268, 0.925, 0.0);
@@ -797,12 +861,212 @@ function construirMascota() {
   };
 }
 
+function construirAutomata(trajeId = 'clasico') {
+  const traje = CATALOGO_TRAJES.find(t => t.id === trajeId) || CATALOGO_TRAJES[0];
+  const raiz = new THREE.Group();
+  const cuerpoPivote = new THREE.Group();
+  raiz.add(cuerpoPivote);
+
+  const colorAcento = traje.id === 'clasico' ? '#14b8a6' : traje.camisa;
+  const matChasis = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.28, metalness: 0.72 });
+  const matAcento = new THREE.MeshStandardMaterial({ color: colorAcento, roughness: 0.34, metalness: 0.58 });
+  const matOscuro = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.22, metalness: 0.65 });
+  const matOro = new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.24, metalness: 0.85 });
+  const matEnergia = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#06b6d4',
+    emissiveIntensity: 1.35,
+    roughness: 0.15
+  });
+
+  // Torso capsular redondeado + núcleo solar frontal + mochila propulsora doble
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.30, 10, 20), matChasis);
+  torso.position.y = 0.74;
+  cuerpoPivote.add(torso);
+
+  const faja = new THREE.Mesh(new THREE.CylinderGeometry(0.272, 0.265, 0.14, 20), matAcento);
+  faja.position.y = 0.68;
+  cuerpoPivote.add(faja);
+
+  const nucleo = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.04, 18).rotateX(Math.PI / 2), matEnergia);
+  nucleo.position.set(0, 0.80, 0.25);
+  cuerpoPivote.add(nucleo);
+
+  const aroNucleo = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.014, 8, 20), matOro);
+  aroNucleo.position.set(0, 0.80, 0.258);
+  cuerpoPivote.add(aroNucleo);
+
+  const llamasPropulsor = [];
+  for (const sx of [-1, 1]) {
+    const tobera = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.28, 14), matOscuro);
+    tobera.position.set(sx * 0.12, 0.77, -0.25);
+    tobera.rotation.x = 0.14;
+    cuerpoPivote.add(tobera);
+
+    const llama = new THREE.Mesh(
+      new THREE.ConeGeometry(0.068, 0.26, 12),
+      new THREE.MeshBasicMaterial({ color: '#22d3ee', transparent: true, opacity: 0.85 })
+    );
+    llama.rotation.x = Math.PI + 0.14;
+    llama.position.set(sx * 0.12, 0.56, -0.28);
+    llama.scale.setScalar(0.35);
+    cuerpoPivote.add(llama);
+    llamasPropulsor.push(llama);
+  }
+
+  // Cabeza redondeada con visor panorámico y antena solar
+  const cabeza = new THREE.Group();
+  cabeza.position.set(0, 1.24, 0.02);
+  cuerpoPivote.add(cabeza);
+
+  const casco = new THREE.Mesh(new THREE.SphereGeometry(0.285, 22, 18), matChasis);
+  casco.scale.set(1.06, 0.94, 1.0);
+  cabeza.add(casco);
+
+  const franjaCasco = new THREE.Mesh(new THREE.TorusGeometry(0.278, 0.022, 8, 22).rotateY(Math.PI / 2), matAcento);
+  cabeza.add(franjaCasco);
+
+  const visor = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.22, 8, 16).rotateZ(Math.PI / 2), matOscuro);
+  visor.scale.set(1, 1, 0.55);
+  visor.position.set(0, 0.02, 0.225);
+  cabeza.add(visor);
+
+  const ojos = [];
+  for (const sx of [-1, 1]) {
+    const ojo = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.045, 6, 10), matEnergia);
+    ojo.position.set(sx * 0.09, 0.025, 0.282);
+    cabeza.add(ojo);
+    ojos.push(ojo);
+  }
+
+  const mastilAntena = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.02, 0.18, 8), matOro);
+  mastilAntena.position.set(0, 0.34, -0.02);
+  cabeza.add(mastilAntena);
+  const puntaAntena = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), matEnergia);
+  puntaAntena.position.set(0, 0.44, -0.02);
+  cabeza.add(puntaAntena);
+
+  const accCabeza = construirAccesorioCabeza(traje.accesorio);
+  if (accCabeza) {
+    accCabeza.position.y += 0.04;
+    cabeza.add(accCabeza);
+  }
+
+  // Brazos y piernas articulados con base exacta en y = 0
+  const brazoIzq = new THREE.Group();
+  brazoIzq.position.set(0.31, 0.91, 0);
+  const brazoDer = new THREE.Group();
+  brazoDer.position.set(-0.31, 0.91, 0);
+  for (const b of [brazoIzq, brazoDer]) {
+    const hom = new THREE.Mesh(new THREE.SphereGeometry(0.078, 12, 10), matOro);
+    const ante = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.19, 8, 12), matChasis);
+    ante.position.y = -0.15;
+    const mano = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), matAcento);
+    mano.position.y = -0.31;
+    b.add(hom, ante, mano);
+    cuerpoPivote.add(b);
+  }
+
+  const piernaIzq = new THREE.Group();
+  piernaIzq.position.set(0.135, 0.48, 0);
+  const piernaDer = new THREE.Group();
+  piernaDer.position.set(-0.135, 0.48, 0);
+  const geoSuela = geoSuelaBota();
+  for (const p of [piernaIzq, piernaDer]) {
+    const muslo = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.20, 8, 12), matOscuro);
+    muslo.position.y = -0.16;
+    const bota = new THREE.Group();
+    bota.position.set(0, -0.48, 0);
+    const suela = new THREE.Mesh(geoSuela, matEnergia);
+    const empeine = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.14, 8, 14).rotateX(Math.PI / 2), matAcento);
+    empeine.scale.set(1.04, 0.82, 1.0);
+    empeine.position.set(0, 0.10, 0.03);
+    bota.add(suela, empeine);
+    p.add(muslo, bota);
+    cuerpoPivote.add(p);
+  }
+
+  raiz.traverse(o => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+
+  return {
+    raiz,
+    cuerpoPivote,
+    cabeza,
+    brazoIzq,
+    brazoDer,
+    piernaIzq,
+    piernaDer,
+    ojos,
+    puntaAntena,
+    llamasPropulsor
+  };
+}
+
+/**
+ * Construye una silueta holográfica translúcida para el fantasma guía «Ver cómo cruzar».
+ */
+export function construirMallaFantasma() {
+  const grupo = new THREE.Group();
+  const matHolo = new THREE.MeshBasicMaterial({
+    color: '#38bdf8',
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false
+  });
+  const matBrillo = new THREE.MeshBasicMaterial({
+    color: '#fde047',
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false
+  });
+
+  const cuerpo = new THREE.Group();
+  grupo.add(cuerpo);
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.36, 8, 16), matHolo);
+  torso.position.y = 0.76;
+  const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 14), matHolo);
+  cabeza.position.set(0, 1.28, 0.02);
+  const visera = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 0.22), matBrillo);
+  visera.position.set(0, 1.38, 0.16);
+  cuerpo.add(torso, cabeza, visera);
+
+  const brazoIzq = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.24, 6, 10), matHolo);
+  brazoIzq.position.set(0.29, 0.82, 0);
+  const brazoDer = brazoIzq.clone();
+  brazoDer.position.x = -0.29;
+  const piernaIzq = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.28, 6, 10), matHolo);
+  piernaIzq.position.set(0.13, 0.28, 0);
+  const piernaDer = piernaIzq.clone();
+  piernaDer.position.x = -0.13;
+  cuerpo.add(brazoIzq, brazoDer, piernaIzq, piernaDer);
+
+  const aroPie = new THREE.Mesh(
+    new THREE.RingGeometry(0.36, 0.52, 24).rotateX(-Math.PI / 2),
+    matBrillo
+  );
+  aroPie.position.y = 0.04;
+  grupo.add(aroPie);
+
+  grupo.renderOrder = 8;
+  return { grupo, cuerpo, brazoIzq, brazoDer, piernaIzq, piernaDer, aroPie, matHolo, matBrillo };
+}
+
 export class GestorPersonaje {
   constructor(escena, opts = {}) {
     this.escena = escena;
     this.grupoRaiz = new THREE.Group();
     this.grupoRaiz.name = 'jugador';
     this.escena.add(this.grupoRaiz);
+
+    this.grupoModelo = new THREE.Group();
+    this.grupoModelo.name = 'jugador_modelo';
+    this.grupoRaiz.add(this.grupoModelo);
 
     // Sombra proyectada circular bajo los pies para precisar cada aterrizaje
     const matSombra = new THREE.MeshBasicMaterial({
@@ -815,6 +1079,56 @@ export class GestorPersonaje {
     this.sombra = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.35).rotateX(-Math.PI / 2), matSombra);
     this.sombra.renderOrder = 3;
     this.escena.add(this.sombra);
+
+    // Anillo vertical de aterrizaje en el aire (celeste en suelo firme/plataforma; coral de aviso sobre agua/abismo)
+    this.anilloAterrizaje = new THREE.Group();
+    this.matAnilloExt = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4
+    });
+    this.matAnilloCentro = new THREE.MeshBasicMaterial({
+      color: '#f8fafc',
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4
+    });
+    const aroExt = new THREE.Mesh(new THREE.RingGeometry(0.48, 0.64, 32).rotateX(-Math.PI / 2), this.matAnilloExt);
+    const puntoCentro = new THREE.Mesh(new THREE.CircleGeometry(0.13, 20).rotateX(-Math.PI / 2), this.matAnilloCentro);
+    aroExt.renderOrder = 5;
+    puntoCentro.renderOrder = 5;
+    this.anilloAterrizaje.add(aroExt, puntoCentro);
+    this.anilloAterrizaje.visible = false;
+    this.escena.add(this.anilloAterrizaje);
+
+    // Flecha guía discreta 3D apuntando hacia el siguiente tramo de la ruta / meta
+    const shFlecha = new THREE.Shape();
+    shFlecha.moveTo(0, 0.24);
+    shFlecha.lineTo(0.22, -0.14);
+    shFlecha.lineTo(0.08, -0.06);
+    shFlecha.lineTo(0, -0.18);
+    shFlecha.lineTo(-0.08, -0.06);
+    shFlecha.lineTo(-0.22, -0.14);
+    shFlecha.closePath();
+    const geoFlecha = new THREE.ExtrudeGeometry(shFlecha, { depth: 0.04, bevelEnabled: false }).rotateX(-Math.PI / 2);
+    this.matFlechaGuia = new THREE.MeshBasicMaterial({
+      color: '#fbbf24',
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false
+    });
+    this.flechaGuia = new THREE.Mesh(geoFlecha, this.matFlechaGuia);
+    this.flechaGuia.renderOrder = 6;
+    this.flechaGuia.visible = false;
+    this.yawGuiaSuave = 0;
+    this.escena.add(this.flechaGuia);
 
     // Aura visual para potenciadores activos y burbuja de escudo salvavidas
     this.burbujaEscudo = new THREE.Mesh(
@@ -849,6 +1163,7 @@ export class GestorPersonaje {
     this.cacheGlb = new Map();
 
     this.personajeId = null;
+    this.trajeId = opts.trajeInicial || 'clasico';
     this.activo = null;
     this.reloj = 0;
     this.fasePaso = 0;
@@ -859,17 +1174,41 @@ export class GestorPersonaje {
     this.alCambiarEstado = opts.alCambiarEstado || null;
   }
 
-  async seleccionar(id) {
+  async setTraje(trajeId) {
+    const defT = CATALOGO_TRAJES.find(t => t.id === trajeId) || CATALOGO_TRAJES[0];
+    if (this.trajeId === defT.id && this.activo) return defT;
+    this.trajeId = defT.id;
+    if (this.personajeId) {
+      await this.seleccionar(this.personajeId, this.trajeId, true);
+    }
+    return defT;
+  }
+
+  async seleccionar(id, trajeOpcional = null, forzarReconstruir = false) {
     const def = CATALOGO_PERSONAJES.find(p => p.id === id) || CATALOGO_PERSONAJES[0];
-    if (this.personajeId === def.id && this.activo) return def;
+    if (trajeOpcional) {
+      const defT = CATALOGO_TRAJES.find(t => t.id === trajeOpcional);
+      if (defT) this.trajeId = defT.id;
+    }
+    if (!forzarReconstruir && this.personajeId === def.id && this.activo) return def;
 
     if (def.tipo === 'mascota') {
       this._limpiarActivo();
-      const m = construirMascota();
-      this.grupoRaiz.add(m.raiz);
+      const m = construirMascota(this.trajeId);
+      this.grupoModelo.add(m.raiz);
       this.activo = { tipo: 'mascota', partes: m };
       this.personajeId = def.id;
-      this.alCambiarEstado && this.alCambiarEstado({ cargando: false, id: def.id, nombre: def.nombre });
+      this.alCambiarEstado && this.alCambiarEstado({ cargando: false, id: def.id, nombre: def.nombre, trajeId: this.trajeId });
+      return def;
+    }
+
+    if (def.tipo === 'automata') {
+      this._limpiarActivo();
+      const m = construirAutomata(this.trajeId);
+      this.grupoModelo.add(m.raiz);
+      this.activo = { tipo: 'automata', partes: m };
+      this.personajeId = def.id;
+      this.alCambiarEstado && this.alCambiarEstado({ cargando: false, id: def.id, nombre: def.nombre, trajeId: this.trajeId });
       return def;
     }
 
@@ -884,6 +1223,7 @@ export class GestorPersonaje {
 
       this._limpiarActivo();
       const modelo = gltf.scene.clone(true);
+      const trajeAct = CATALOGO_TRAJES.find(t => t.id === this.trajeId) || CATALOGO_TRAJES[0];
       modelo.traverse(o => {
         if (o.isMesh) {
           o.castShadow = true;
@@ -893,7 +1233,15 @@ export class GestorPersonaje {
 
       const pivote = new THREE.Group();
       pivote.add(modelo);
-      this.grupoRaiz.add(pivote);
+      if (trajeAct.accesorio) {
+        const acc = construirAccesorioCabeza(trajeAct.accesorio);
+        if (acc) {
+          acc.position.set(0, 1.38, 0.02);
+          acc.scale.setScalar(0.88);
+          pivote.add(acc);
+        }
+      }
+      this.grupoModelo.add(pivote);
 
       const mixer = new THREE.AnimationMixer(modelo);
       const acciones = this._prepararAcciones(mixer, gltf.animations || []);
@@ -910,7 +1258,7 @@ export class GestorPersonaje {
         estadoAnim: 'reposo'
       };
       this.personajeId = def.id;
-      this.alCambiarEstado && this.alCambiarEstado({ cargando: false, id: def.id, nombre: def.nombre });
+      this.alCambiarEstado && this.alCambiarEstado({ cargando: false, id: def.id, nombre: def.nombre, trajeId: this.trajeId });
       return def;
     } catch (err) {
       console.error('Error cargando personaje GLB:', err);
@@ -921,8 +1269,8 @@ export class GestorPersonaje {
   }
 
   _limpiarActivo() {
-    while (this.grupoRaiz.children.length) {
-      this.grupoRaiz.remove(this.grupoRaiz.children[0]);
+    while (this.grupoModelo.children.length) {
+      this.grupoModelo.remove(this.grupoModelo.children[0]);
     }
     this.activo = null;
   }
@@ -978,14 +1326,17 @@ export class GestorPersonaje {
     this.activo.estadoAnim = nombre;
   }
 
-  actualizar(estado, dt, ySombra) {
+  actualizar(estado, dt, infoSombra, infoGuia = null) {
+    const ySombra = typeof infoSombra === 'number' ? infoSombra : (infoSombra ? infoSombra.ySombra : estado.y);
+    const sobrePeligro = !!(infoSombra && typeof infoSombra === 'object' && infoSombra.sobrePeligro);
+
     this.reloj += dt;
     this.grupoRaiz.position.set(estado.x, estado.y, estado.z);
     this.grupoRaiz.rotation.y = estado.yaw;
 
     // Squash & stretch al despegar y aterrizar
     if (!this.enSueloPrev && estado.enSuelo) {
-      this.squashY = 0.78;
+      this.squashY = (estado.ultimoImpactoVel || 0) >= 13.5 ? 0.68 : 0.78;
       this.temporizadorAterrizaje = 0.16;
     } else if (this.enSueloPrev && !estado.enSuelo && estado.vy > 2) {
       this.squashY = 1.18;
@@ -1003,48 +1354,101 @@ export class GestorPersonaje {
     this.yawPrev = estado.yaw;
     const inclinacionGiro = THREE.MathUtils.clamp(-dYaw * 2.2, -0.22, 0.22);
 
-    // Sombra proyectada bajo el jugador
+    // Sombra proyectada + anillo táctico vertical de aterrizaje en el aire
     const alturaSobreSuelo = Math.max(0, estado.y - ySombra);
     this.sombra.position.set(estado.x, ySombra + 0.04, estado.z);
-    const escSombra = Math.max(0.42, 1 - alturaSobreSuelo * 0.085);
+    const escSombra = Math.max(0.45, 1 - alturaSobreSuelo * 0.075);
     this.sombra.scale.setScalar(escSombra);
-    this.sombra.material.opacity = Math.max(0.18, 0.9 - alturaSobreSuelo * 0.09);
+    this.sombra.material.opacity = sobrePeligro ? 0.22 : Math.max(0.24, 0.9 - alturaSobreSuelo * 0.08);
 
-    // Efectos de escudo y potenciadores alrededor del personaje
+    const mostrarAnillo = !estado.enSuelo && alturaSobreSuelo > 0.14 && !estado.metaAlcanzada;
+    this.anilloAterrizaje.visible = mostrarAnillo;
+    if (mostrarAnillo) {
+      this.anilloAterrizaje.position.set(estado.x, ySombra + 0.05, estado.z);
+      const escAnillo = THREE.MathUtils.clamp(1.04 - alturaSobreSuelo * 0.04, 0.62, 1.06);
+      const pulso = sobrePeligro ? (1 + Math.sin(this.reloj * 14) * 0.08) : 1;
+      this.anilloAterrizaje.scale.setScalar(escAnillo * pulso);
+      this.matAnilloExt.color.set(sobrePeligro ? '#fb7185' : '#38bdf8');
+      this.matAnilloCentro.color.set(sobrePeligro ? '#fdba74' : '#f8fafc');
+      this.matAnilloExt.opacity = sobrePeligro ? 0.92 : THREE.MathUtils.clamp(0.45 + alturaSobreSuelo * 0.1, 0.5, 0.9);
+      this.matAnilloCentro.opacity = sobrePeligro ? 0.78 : 0.72;
+    }
+
+    // Flecha guía discreta hacia la ruta / meta
+    if (infoGuia && !estado.metaAlcanzada && !estado.tiempoAgotado) {
+      this.flechaGuia.visible = true;
+      let diffG = infoGuia.yawObjetivo - this.yawGuiaSuave;
+      while (diffG > Math.PI) diffG -= Math.PI * 2;
+      while (diffG < -Math.PI) diffG += Math.PI * 2;
+      this.yawGuiaSuave += diffG * Math.min(1, dt * 10);
+      const bob = infoGuia.desorientado ? Math.sin(this.reloj * 6.5) * 0.1 : 0;
+      const distF = 1.12 + bob;
+      this.flechaGuia.position.set(
+        estado.x + Math.sin(this.yawGuiaSuave) * distF,
+        estado.y + 0.11,
+        estado.z + Math.cos(this.yawGuiaSuave) * distF
+      );
+      this.flechaGuia.rotation.y = this.yawGuiaSuave + Math.PI;
+      const opObj = infoGuia.desorientado ? (0.72 + Math.sin(this.reloj * 6.5) * 0.14) : 0.28;
+      this.matFlechaGuia.opacity += (opObj - this.matFlechaGuia.opacity) * Math.min(1, dt * 6);
+      this.matFlechaGuia.color.set(infoGuia.desorientado ? '#fde047' : '#fbbf24');
+    } else {
+      this.flechaGuia.visible = false;
+    }
+
+    // Efectos de escudo, planeo suave y potenciadores alrededor del personaje
     const pod = estado.poderes || {};
     this.burbujaEscudo.visible = !!pod.escudo;
     if (pod.escudo) {
       this.burbujaEscudo.scale.setScalar(1 + Math.sin(this.reloj * 4.5) * 0.04);
     }
-    const hayAura = (pod.turbo > 0) || (pod.supersalto > 0) || (pod.iman > 0) || (estado.tTurboPad > 0) || (estado.tImpulsoDash > 0);
+    const hayAura = (pod.turbo > 0) || (pod.supersalto > 0) || (pod.iman > 0)
+      || (estado.tTurboPad > 0) || (estado.tImpulsoDash > 0) || !!estado.enPlaneo;
     this.aroPoder.visible = hayAura;
     if (hayAura) {
       const colAura = (pod.turbo > 0 || estado.tTurboPad > 0 || estado.tImpulsoDash > 0)
         ? '#06b6d4'
         : pod.supersalto > 0
           ? '#22c55e'
-          : '#c084fc';
+          : estado.enPlaneo
+            ? '#7dd3fc'
+            : '#c084fc';
       this.aroPoder.material.color.set(colAura);
-      this.aroPoder.scale.setScalar(1 + Math.sin(this.reloj * 9) * 0.1);
+      this.aroPoder.position.y = estado.enPlaneo ? 0.92 : 0.06;
+      this.aroPoder.scale.setScalar((estado.enPlaneo ? 1.25 : 1) + Math.sin(this.reloj * 9) * 0.1);
     }
 
     if (!this.activo) return;
 
-    if (this.activo.tipo === 'mascota') {
+    if (this.activo.tipo === 'mascota' || this.activo.tipo === 'automata') {
       const m = this.activo.partes;
+      const esAuto = this.activo.tipo === 'automata';
       m.cuerpoPivote.scale.set(invXZ, this.squashY, invXZ);
       m.cuerpoPivote.rotation.z += (inclinacionGiro - m.cuerpoPivote.rotation.z) * Math.min(1, dt * 10);
 
-      // Parpadeo natural con párpados superiores
-      const cerrado = (this.reloj % 4.2) > 4.06;
-      const rotParpado = cerrado ? 0.14 : -1.05;
-      for (const pd of m.parpados || []) {
-        pd.rotation.x += (rotParpado - pd.rotation.x) * Math.min(1, dt * 26);
+      if (!esAuto) {
+        const cerrado = (this.reloj % 4.2) > 4.06;
+        const rotParpado = cerrado ? 0.14 : -1.05;
+        for (const pd of m.parpados || []) {
+          pd.rotation.x += (rotParpado - pd.rotation.x) * Math.min(1, dt * 26);
+        }
+      } else {
+        const propActivo = !estado.enSuelo || estado.tImpulsoDash > 0 || estado.enTobogan || velHoriz > 6.5;
+        const escLlama = propActivo ? (0.85 + Math.sin(this.reloj * 28) * 0.25) : 0.22;
+        for (const ll of m.llamasPropulsor || []) {
+          ll.scale.set(0.8, escLlama, 0.8);
+          ll.material.opacity = propActivo ? 0.88 : 0.28;
+        }
+        if (m.puntaAntena) {
+          m.puntaAntena.scale.setScalar(1 + Math.sin(this.reloj * 6) * 0.12);
+        }
       }
 
       let baseBufandaX = 0;
       let ampOndaBufanda = 0.08;
       let velOndaBufanda = 3.2;
+      m.brazoIzq.rotation.z = 0;
+      m.brazoDer.rotation.z = 0;
 
       if (estado.metaAlcanzada) {
         const saltoF = Math.abs(Math.sin(this.reloj * 7)) * 0.35;
@@ -1077,13 +1481,22 @@ export class GestorPersonaje {
         if (estado.tGiroDobleSalto > 0) {
           const progGiro = 1 - estado.tGiroDobleSalto / 0.38;
           m.cuerpoPivote.rotation.x = progGiro * Math.PI * 2;
+        } else if (estado.enPlaneo) {
+          m.cuerpoPivote.rotation.x = 0.24;
         } else {
           m.cuerpoPivote.rotation.x = subiendo ? 0.08 : 0.18;
         }
-        m.cabeza.rotation.x = subiendo ? -0.14 : 0.12;
+        m.cabeza.rotation.x = subiendo ? -0.14 : (estado.enPlaneo ? -0.18 : 0.12);
         m.cabeza.rotation.y *= Math.max(0, 1 - dt * 10);
-        m.brazoIzq.rotation.x = subiendo ? -2.3 : -1.3 + Math.sin(this.reloj * 16) * 0.25;
-        m.brazoDer.rotation.x = subiendo ? -2.3 : -1.3 - Math.sin(this.reloj * 16) * 0.25;
+        if (estado.enPlaneo) {
+          m.brazoIzq.rotation.x = -0.25;
+          m.brazoDer.rotation.x = -0.25;
+          m.brazoIzq.rotation.z = -1.25 + Math.sin(this.reloj * 10) * 0.08;
+          m.brazoDer.rotation.z = 1.25 - Math.sin(this.reloj * 10) * 0.08;
+        } else {
+          m.brazoIzq.rotation.x = subiendo ? -2.3 : -1.3 + Math.sin(this.reloj * 16) * 0.25;
+          m.brazoDer.rotation.x = subiendo ? -2.3 : -1.3 - Math.sin(this.reloj * 16) * 0.25;
+        }
         m.piernaIzq.rotation.x = subiendo ? -0.65 : 0.35 + Math.sin(this.reloj * 16) * 0.25;
         m.piernaDer.rotation.x = subiendo ? 0.55 : -0.25 - Math.sin(this.reloj * 16) * 0.25;
         baseBufandaX = subiendo ? -0.38 : 0.55;
@@ -1130,14 +1543,15 @@ export class GestorPersonaje {
         velOndaBufanda = 3.0;
       }
 
-      // Onda encadenada en los 3 segmentos de la bufanda de punto
-      const segs = m.bufandaSegs || [m.bufandaCola];
-      segs.forEach((seg, i) => {
-        if (!seg) return;
-        const fase = this.reloj * velOndaBufanda - i * 1.1;
-        seg.rotation.x = (i === 0 ? baseBufandaX : baseBufandaX * 0.35) + Math.sin(fase) * ampOndaBufanda * (1 + i * 0.35);
-        seg.rotation.y = inclinacionGiro * (0.35 + i * 0.25) + Math.cos(fase * 0.7) * ampOndaBufanda * 0.45;
-      });
+      if (!esAuto) {
+        const segs = m.bufandaSegs || [m.bufandaCola];
+        segs.forEach((seg, i) => {
+          if (!seg) return;
+          const fase = this.reloj * velOndaBufanda - i * 1.1;
+          seg.rotation.x = (i === 0 ? baseBufandaX : baseBufandaX * 0.35) + Math.sin(fase) * ampOndaBufanda * (1 + i * 0.35);
+          seg.rotation.y = inclinacionGiro * (0.35 + i * 0.25) + Math.cos(fase * 0.7) * ampOndaBufanda * 0.45;
+        });
+      }
       return;
     }
 

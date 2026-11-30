@@ -1,16 +1,113 @@
-// Guardado local de progreso, estrellas, mejores marcas, desbloqueo y preferencias.
-import { MUNDOS, todasLasFases, siguienteFase } from './catalogo-mundos.js';
+// Guardado local de progreso, estrellas, recompensas desbloqueables, mejores marcas y preferencias.
+import { MUNDOS, todasLasFases, obtenerFase, siguienteFase } from './catalogo-mundos.js';
 
 const CLAVE_STORAGE = 'nuevasPlataformas.progreso.v1';
+
+export const METADATOS_PERSONAJES = [
+  { id: 'mascota', nombre: 'Brincón · Mascota', etiqueta: 'Mascota Arcade', tipo: 'mascota', color: '#2563eb', descripcion: 'Ligero, expresivo y muy ágil', estrellasReq: 0, monedasReq: 0 },
+  { id: 'aldeano_sport', nombre: 'Sofía · Deporte', etiqueta: 'Aldeana · Fitness', tipo: 'glb', archivo: 'assets/personajes/aldeano_sport.glb', color: '#0ea5e9', descripcion: 'Conjunto deportivo azul y malla ágil', estrellasReq: 0, monedasReq: 0 },
+  { id: 'aldeano_streetwear', nombre: 'Álex · Urbano', etiqueta: 'Aldeano · Streetwear', tipo: 'glb', archivo: 'assets/personajes/aldeano_streetwear.glb', color: '#f97316', descripcion: 'Estilo urbano moderno y sudadera', estrellasReq: 0, monedasReq: 0 },
+  { id: 'aldeano_winter', nombre: 'Hugo · Invierno', etiqueta: 'Aldeano · Plumífero', tipo: 'glb', archivo: 'assets/personajes/aldeano_winter.glb', color: '#38bdf8', descripcion: 'Abrigo acolchado para alta montaña', estrellasReq: 0, monedasReq: 0 },
+  { id: 'aldeano_summer', nombre: 'Lucía · Verano', etiqueta: 'Aldeana · Verano', tipo: 'glb', archivo: 'assets/personajes/aldeano_summer.glb', color: '#eab308', descripcion: 'Ropa fresca de verano y sol', estrellasReq: 0, monedasReq: 0 },
+  { id: 'automa_solar', nombre: 'Astro · Autómata', etiqueta: 'Recompensa · 12 ★ o 200 💰', tipo: 'automata', color: '#14b8a6', descripcion: 'Robot explorador solar con visor luminoso y propulsores', estrellasReq: 12, monedasReq: 200 }
+];
+
+export const CATALOGO_TRAJES = [
+  {
+    id: 'clasico',
+    nombre: 'Clásico Explorador',
+    icono: '🧢',
+    colorMuestra: '#dc2626',
+    camisa: '#dc2626',
+    gorra: '#e11d2a',
+    denim: '#3e6ec4',
+    bufanda: '#f59e0b',
+    cuero: '#be7d4e',
+    accesorio: null,
+    estrellasReq: 0,
+    monedasReq: 0,
+    desafiosReq: 0,
+    requisitoTxt: 'Inicial'
+  },
+  {
+    id: 'esmeralda',
+    nombre: 'Guardabosques',
+    icono: '🌿',
+    colorMuestra: '#16a34a',
+    camisa: '#15803d',
+    gorra: '#166534',
+    denim: '#78553a',
+    bufanda: '#eab308',
+    cuero: '#925d36',
+    accesorio: 'pluma',
+    estrellasReq: 6,
+    monedasReq: 90,
+    desafiosReq: 0,
+    requisitoTxt: '6 ★ o 90 💰'
+  },
+  {
+    id: 'arena_real',
+    nombre: 'Viajero del Oasis',
+    icono: '🏜',
+    colorMuestra: '#0d9488',
+    camisa: '#0f766e',
+    gorra: '#0d9488',
+    denim: '#d6c3a5',
+    bufanda: '#f97316',
+    cuero: '#b45309',
+    accesorio: 'diadema',
+    estrellasReq: 15,
+    monedasReq: 180,
+    desafiosReq: 0,
+    requisitoTxt: '15 ★ o 180 💰'
+  },
+  {
+    id: 'aurora',
+    nombre: 'Alpinista Boreal',
+    icono: '❄',
+    colorMuestra: '#0284c7',
+    camisa: '#0284c7',
+    gorra: '#0369a1',
+    denim: '#312e81',
+    bufanda: '#ec4899',
+    cuero: '#475569',
+    accesorio: 'gafas',
+    estrellasReq: 26,
+    monedasReq: 340,
+    desafiosReq: 0,
+    requisitoTxt: '26 ★ o 340 💰'
+  },
+  {
+    id: 'campeon_oro',
+    nombre: 'Campeón Dorado',
+    icono: '👑',
+    colorMuestra: '#f59e0b',
+    camisa: '#f8fafc',
+    gorra: '#f59e0b',
+    denim: '#1e293b',
+    bufanda: '#ef4444',
+    cuero: '#d97706',
+    accesorio: 'corona',
+    estrellasReq: 40,
+    monedasReq: 600,
+    desafiosReq: 3,
+    requisitoTxt: '40 ★ o 3 🏆'
+  }
+];
 
 function crearEstadoInicial() {
   return {
     desbloqueadas: { '1-1': true },
     resultados: {}, // faseId -> { estrellas, mejorTiempo, mejorMonedas, totalMonedas }
+    monedasAcumuladas: 0,
+    estrellasAldeaTotales: 0,
     modoLibre: false,
+    modoAyuda: false,
     personajeId: 'mascota',
+    trajeId: 'clasico',
     calidadId: null,
-    sonidoActivo: true
+    sonidoActivo: true,
+    musicaActiva: true
   };
 }
 
@@ -43,10 +140,15 @@ export class GestorProgreso {
       return {
         desbloqueadas: Object.assign(base.desbloqueadas, parsed.desbloqueadas || {}),
         resultados: parsed.resultados || {},
+        monedasAcumuladas: Math.max(0, Number(parsed.monedasAcumuladas) || 0),
+        estrellasAldeaTotales: Math.max(0, Number(parsed.estrellasAldeaTotales) || 0),
         modoLibre: !!parsed.modoLibre,
+        modoAyuda: !!parsed.modoAyuda,
         personajeId: parsed.personajeId || 'mascota',
+        trajeId: parsed.trajeId || 'clasico',
         calidadId: parsed.calidadId || null,
-        sonidoActivo: parsed.sonidoActivo !== false
+        sonidoActivo: parsed.sonidoActivo !== false,
+        musicaActiva: parsed.musicaActiva !== false
       };
     } catch {
       return crearEstadoInicial();
@@ -63,8 +165,24 @@ export class GestorProgreso {
     }
   }
 
+  estrellasBaseMundo(mundoId) {
+    const mundo = MUNDOS.find(m => m.id === mundoId);
+    if (!mundo) return 0;
+    let suma = 0;
+    for (const f of mundo.fases) {
+      if (f.esDesafio) continue;
+      suma += (this.datos.resultados[f.id]?.estrellas || 0);
+    }
+    return suma;
+  }
+
   estaDesbloqueada(faseId) {
-    return !!this.datos.modoLibre || !!this.datos.desbloqueadas[faseId];
+    if (this.datos.modoLibre || this.datos.desbloqueadas[faseId]) return true;
+    const { mundo, fase } = obtenerFase(faseId);
+    if (fase && fase.id === faseId && fase.esDesafio) {
+      return this.estrellasBaseMundo(mundo.id) >= (fase.estrellasRequeridas || 8);
+    }
+    return false;
   }
 
   mundoDesbloqueado(mundoId) {
@@ -75,6 +193,11 @@ export class GestorProgreso {
 
   setModoLibre(v) {
     this.datos.modoLibre = !!v;
+    this._guardar();
+  }
+
+  setModoAyuda(v) {
+    this.datos.modoAyuda = !!v;
     this._guardar();
   }
 
@@ -89,7 +212,7 @@ export class GestorProgreso {
 
   estrellasMundo(mundoId) {
     const mundo = MUNDOS.find(m => m.id === mundoId);
-    if (!mundo) return { conseguidas: 0, posibles: 12 };
+    if (!mundo) return { conseguidas: 0, posibles: 15 };
     let conseguidas = 0;
     for (const f of mundo.fases) {
       conseguidas += (this.datos.resultados[f.id]?.estrellas || 0);
@@ -106,8 +229,100 @@ export class GestorProgreso {
     return { conseguidas, posibles: todas.length * 3 };
   }
 
+  desafiosSuperados() {
+    let n = 0;
+    for (const m of MUNDOS) {
+      for (const f of m.fases) {
+        if (f.esDesafio && (this.datos.resultados[f.id]?.estrellas || 0) >= 1) n++;
+      }
+    }
+    return n;
+  }
+
+  personajeDesbloqueado(personajeId) {
+    if (this.datos.modoLibre) return true;
+    const def = METADATOS_PERSONAJES.find(p => p.id === personajeId);
+    if (!def || (!def.estrellasReq && !def.monedasReq)) return true;
+    const est = this.estrellasTotales().conseguidas;
+    const mon = this.datos.monedasAcumuladas || 0;
+    return (def.estrellasReq > 0 && est >= def.estrellasReq)
+      || (def.monedasReq > 0 && mon >= def.monedasReq);
+  }
+
+  trajeDesbloqueado(trajeId) {
+    if (this.datos.modoLibre) return true;
+    const def = CATALOGO_TRAJES.find(t => t.id === trajeId);
+    if (!def || (!def.estrellasReq && !def.monedasReq && !def.desafiosReq)) return true;
+    const est = this.estrellasTotales().conseguidas;
+    const mon = this.datos.monedasAcumuladas || 0;
+    const des = this.desafiosSuperados();
+    return (def.estrellasReq > 0 && est >= def.estrellasReq)
+      || (def.monedasReq > 0 && mon >= def.monedasReq)
+      || (def.desafiosReq > 0 && des >= def.desafiosReq);
+  }
+
+  _capturarEstadoRecompensas() {
+    const pjs = new Set(METADATOS_PERSONAJES.filter(p => this.personajeDesbloqueado(p.id)).map(p => p.id));
+    const trajes = new Set(CATALOGO_TRAJES.filter(t => this.trajeDesbloqueado(t.id)).map(t => t.id));
+    const desafios = new Set();
+    for (const m of MUNDOS) {
+      for (const f of m.fases) {
+        if (f.esDesafio && this.estaDesbloqueada(f.id)) desafios.add(f.id);
+      }
+    }
+    return { pjs, trajes, desafios };
+  }
+
+  _diferenciaRecompensas(antes) {
+    const nuevos = [];
+    for (const m of MUNDOS) {
+      for (const f of m.fases) {
+        if (f.esDesafio && !antes.desafios.has(f.id) && this.estaDesbloqueada(f.id)) {
+          nuevos.push(`🏆 Desafío desbloqueado: ${f.id} · ${f.nombre}`);
+          this.datos.desbloqueadas[f.id] = true;
+        }
+      }
+    }
+    for (const p of METADATOS_PERSONAJES) {
+      if (!antes.pjs.has(p.id) && this.personajeDesbloqueado(p.id)) {
+        nuevos.push(`🤖 Nuevo personaje: ${p.nombre}`);
+      }
+    }
+    for (const t of CATALOGO_TRAJES) {
+      if (!antes.trajes.has(t.id) && this.trajeDesbloqueado(t.id)) {
+        nuevos.push(`${t.icono} Ropa desbloqueada: ${t.nombre}`);
+      }
+    }
+    return nuevos;
+  }
+
+  sumarTesorosPartida(monedas = 0, aldeasCompletadas = 0) {
+    const antes = this._capturarEstadoRecompensas();
+    this.datos.monedasAcumuladas = (this.datos.monedasAcumuladas || 0) + Math.max(0, Math.floor(monedas));
+    this.datos.estrellasAldeaTotales = (this.datos.estrellasAldeaTotales || 0) + Math.max(0, Math.floor(aldeasCompletadas));
+    const nuevosDesbloqueos = this._diferenciaRecompensas(antes);
+    this._guardar();
+    return nuevosDesbloqueos;
+  }
+
+  siguienteFaseJugable(faseId) {
+    const { mundo, fase } = obtenerFase(faseId);
+    if (fase && !fase.esDesafio && fase.numero === 4) {
+      const desafio = mundo.fases.find(f => f.esDesafio);
+      if (desafio && this.estaDesbloqueada(desafio.id) && !this.datos.resultados[desafio.id]) {
+        return { mundo, fase: desafio };
+      }
+    }
+    return siguienteFase(faseId);
+  }
+
   primeraFasePendiente() {
     const todas = todasLasFases();
+    for (const item of todas) {
+      if (!item.fase.esDesafio && this.estaDesbloqueada(item.fase.id) && !this.datos.resultados[item.fase.id]) {
+        return item;
+      }
+    }
     for (const item of todas) {
       if (this.estaDesbloqueada(item.fase.id) && !this.datos.resultados[item.fase.id]) {
         return item;
@@ -117,20 +332,24 @@ export class GestorProgreso {
   }
 
   /**
-   * Calcula las estrellas de la partida y guarda si mejora marcas o desbloquea la siguiente fase.
+   * Calcula las estrellas de la partida, acumula monedas/tesoros y devuelve las recompensas desbloqueadas.
    */
-  registrarVictoria(fase, tiempo, monedas, totalMonedas) {
+  registrarVictoria(fase, tiempo, monedas, totalMonedas, aldeasCompletadas = 0) {
+    const antes = this._capturarEstadoRecompensas();
     const evalRes = evaluarVictoria(fase, tiempo, monedas, totalMonedas);
     const { estrellas, estrellaMeta, estrellaMonedas, estrellaTiempo, reqMonedas } = evalRes;
 
     const previo = this.datos.resultados[fase.id];
     const nuevoRecordTiempo = !previo || tiempo < previo.mejorTiempo;
-    this.datos.resultados[fase.id] = {
+    this.datos.resultados[fase.id] = Object.assign({}, previo || {}, {
       estrellas: Math.max(estrellas, previo?.estrellas || 0),
       mejorTiempo: previo ? Math.min(tiempo, previo.mejorTiempo) : tiempo,
       mejorMonedas: previo ? Math.max(monedas, previo.mejorMonedas) : monedas,
       totalMonedas
-    };
+    });
+
+    this.datos.monedasAcumuladas = (this.datos.monedasAcumuladas || 0) + Math.max(0, Math.floor(monedas));
+    this.datos.estrellasAldeaTotales = (this.datos.estrellasAldeaTotales || 0) + Math.max(0, Math.floor(aldeasCompletadas));
 
     const sig = siguienteFase(fase.id);
     let desbloqueoNueva = null;
@@ -139,6 +358,7 @@ export class GestorProgreso {
       desbloqueoNueva = sig;
     }
 
+    const nuevosDesbloqueos = this._diferenciaRecompensas(antes);
     this._guardar();
     return {
       estrellas,
@@ -147,7 +367,8 @@ export class GestorProgreso {
       estrellaTiempo,
       reqMonedas,
       nuevoRecordTiempo,
-      desbloqueoNueva
+      desbloqueoNueva,
+      nuevosDesbloqueos
     };
   }
 
@@ -172,6 +393,9 @@ export class GestorProgreso {
       : previo.medallaContra;
 
     this.datos.resultados[fase.id] = Object.assign({}, previo, {
+      contraSuperado: true,
+      contraMejorTiempo: mejorContra,
+      contraMedalla: mejorMedalla,
       mejorContrarreloj: mejorContra,
       medallaContra: mejorMedalla
     });

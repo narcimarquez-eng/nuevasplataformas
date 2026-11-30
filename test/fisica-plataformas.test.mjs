@@ -5,11 +5,14 @@ import fs from 'node:fs';
 import {
   prepararColisionesNivel,
   crearEstadoJugador,
-  actualizarJugador
+  actualizarJugador,
+  infoSombraBajoJugador,
+  calcularRumboGuia,
+  calcularRutaFantasma
 } from '../js/fisica-jugador.js';
-import { MUNDOS, todasLasFases } from '../js/catalogo-mundos.js';
+import { MUNDOS, todasLasFases, obtenerFase } from '../js/catalogo-mundos.js';
 import { TIPOS_FASE_ALEATORIA, generarFaseAleatoria } from '../js/generador-fases.js';
-import { evaluarVictoria } from '../js/progreso.js';
+import { evaluarVictoria, GestorProgreso, CATALOGO_TRAJES, METADATOS_PERSONAJES } from '../js/progreso.js';
 
 function cargarEscenarioCore() {
   const codigo = fs.readFileSync(new URL('../vendor/mundos/js/escenario-core.js', import.meta.url), 'utf8');
@@ -35,6 +38,8 @@ function obtenerEscenarioFase(mundo, fase) {
       intro: fase.intro,
       bloques: fase.bloques,
       final: fase.final,
+      trazado: fase.trazado,
+      entorno: fase.entorno,
       hora: mundo.hora,
       niebla: mundo.niebla
     }));
@@ -157,9 +162,10 @@ function simularTramoHacia(estado, esc, colisiones, destino, opts = {}) {
   };
 }
 
-test('Las 20 fases oficiales (5 mundos) son jugables, variadas y tienen entorno cercano al nivel', () => {
+test('Las 25 fases oficiales (5 mundos × 5 fases, incluidos desafíos finales) son jugables y variadas', () => {
   const todas = todasLasFases();
-  assert.equal(todas.length, 20);
+  assert.equal(todas.length, 25);
+  assert.equal(todas.filter(x => x.fase.esDesafio).length, 5, 'Cada mundo debe tener exactamente 1 desafío final');
   const tiposUsados = new Set();
   const modosAldeaUsados = new Set();
   const firmas = new Set();
@@ -396,6 +402,41 @@ test('Mecánicas de plataformas: salto variable, coyote, buffer, agua, trampolí
     actualizarJugador(estAsc, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escMov, colMov, Escenario);
   }
   assert.ok(estAsc.enSuelo && estAsc.enPlataforma === plAsc, 'El ascensor en subida debe recoger limpiamente al jugador sin atravesarlo');
+
+  // Anillo vertical bajo los pies (distingue plataforma firme vs agua/peligro) y guía de rumbo
+  const estSombra = crearEstadoJugador(col);
+  estSombra.x = pl.x;
+  estSombra.z = pl.z;
+  estSombra.y = pl.yTop + 2.4;
+  estSombra.enSuelo = false;
+  const infPlat = infoSombraBajoJugador(estSombra, esc, col, Escenario);
+  assert.ok(infPlat.sobrePlataforma && !infPlat.sobrePeligro && Math.abs(infPlat.ySombra - pl.yTop) < 0.05,
+    'Sobre una plataforma debe proyectar el anillo vertical justo en su cara superior');
+
+  estSombra.x = wxAgua;
+  estSombra.z = wzAgua;
+  estSombra.y = ag.yNivel + 2.5;
+  const infAgua = infoSombraBajoJugador(estSombra, esc, col, Escenario);
+  assert.ok(infAgua.sobrePeligro && Math.abs(infAgua.ySombra - ag.yNivel) < 0.05,
+    'Sobre agua o lava debe proyectar el anillo en la lámina de agua marcando peligro');
+
+  const guia0 = calcularRumboGuia(estLargo, col, 0.5);
+  assert.ok(Number.isFinite(guia0.yawObjetivo) && guia0.desorientado === false, 'Al iniciar debe calcular rumbo válido sin alerta');
+  estLargo.yaw = guia0.yawObjetivo + Math.PI;
+  const guiaReves = calcularRumboGuia(estLargo, col, 0);
+  assert.equal(guiaReves.desorientado, true, 'Mirar en sentido contrario a la ruta debe activar aviso de rumbo');
+
+  // Registro de velocidad de impacto al aterrizar desde gran altura
+  const estImp = crearEstadoJugador(col);
+  estImp.y = yBase + 4.8;
+  estImp.vy = -12;
+  estImp.enSuelo = false;
+  let vioImpactoFuerte = false;
+  for (let i = 0; i < 40; i++) {
+    const ev = actualizarJugador(estImp, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc, col, Escenario);
+    if (ev.includes('aterrizaje') && estImp.ultimoImpactoVel >= 13.5) vioImpactoFuerte = true;
+  }
+  assert.ok(vioImpactoFuerte, 'Caer desde gran altura debe registrar ultimoImpactoVel >= 13.5 m/s para cámara/polvo');
 });
 
 test('Potenciadores, tobogán, obstáculos giratorios y modo Contrarreloj', () => {
@@ -939,4 +980,209 @@ test('5. Mundo Volcán aclarado y generador de fases aleatorias de 6 tipos jugab
   assert.ok(firmasRecorrido.size >= 4, `Se esperaban >= 4 combinaciones distintas de entorno:trazado, obtenidas: ${firmasRecorrido.size}`);
   assert.ok(primerosBloques.size >= 4, `Se esperaban >= 4 bloques iniciales distintos, obtenidos: ${primerosBloques.size}`);
   assert.ok(new Set(rumbosSalida).size >= 3, `El rumbo de salida del eje debe variar entre partidas`);
+});
+
+test('6. Bloque B: criaturas patrulleras por bioma (pisotón, embestida y golpe lateral) y peligros dinámicos (rocas, péndulos y géiseres)', () => {
+  const especiesVistas = new Set();
+  const peligrosVistos = new Set();
+
+  for (const { mundo, fase } of todasLasFases()) {
+    const esc = obtenerEscenarioFase(mundo, fase);
+    const criaturas = esc.juego.criaturas || [];
+    const peligros = esc.juego.peligros || [];
+    assert.ok(criaturas.length >= 2, `Fase ${fase.id}: debe tener >= 2 criaturas patrulleras`);
+    assert.ok(peligros.length >= 2, `Fase ${fase.id}: debe tener >= 2 peligros dinámicos`);
+    for (const c of criaturas) especiesVistas.add(c.especie);
+    for (const p of peligros) peligrosVistos.add(p.tipo);
+  }
+
+  for (const esp of ['setita', 'erizo', 'escarabajo', 'yeti', 'magma']) {
+    assert.ok(especiesVistas.has(esp), `Falta la especie de criatura '${esp}' en los 5 mundos`);
+  }
+  for (const tipoP of ['roca_rodante', 'pendulo', 'geiser']) {
+    assert.ok(peligrosVistos.has(tipoP), `Falta el peligro '${tipoP}' en el catálogo`);
+  }
+
+  // 1) Pisotón desde arriba con súper rebote manteniendo salto + rearme de doble salto
+  const esc1 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[0]);
+  const col1 = prepararColisionesNivel(esc1, Escenario);
+  assert.ok(col1.criaturas.length >= 2, 'Fase 1-1 debe preparar criaturas en colisiones');
+  const cr = col1.criaturas[0];
+  actualizarJugador(crearEstadoJugador(col1), { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc1, col1, Escenario);
+
+  const estPis = crearEstadoJugador(col1);
+  estPis.x = cr.x;
+  estPis.z = cr.z;
+  estPis.y = cr.y + cr.alto + 0.12;
+  estPis.vy = -5.0;
+  estPis.enSuelo = false;
+  estPis.tCoyote = 0;
+  estPis.saltosAereosRestantes = 0;
+  let aplasto = false;
+  let vyRebote = 0;
+  for (let i = 0; i < 8 && !aplasto; i++) {
+    estPis.x = cr.x;
+    estPis.z = cr.z;
+    const ev = actualizarJugador(estPis, { moverX: 0, moverZ: 0, saltar: true }, 1 / 60, esc1, col1, Escenario);
+    if (ev.some(e => e && e.tipo === 'pisoton_criatura')) {
+      aplasto = true;
+      vyRebote = estPis.vy;
+    }
+  }
+  assert.ok(aplasto && cr.estado === 'aplastada' && vyRebote >= 14.5 && estPis.saltosAereosRestantes >= 1,
+    `El pisotón debe aplastar a la criatura y rebotar >= 14.5 m/s (vy=${vyRebote.toFixed(2)})`);
+
+  // 2) Derribo con impulso/dash sin daño y golpe lateral cuando no se salta ni se embiste
+  const cr2 = col1.criaturas[1];
+  const estDashCr = crearEstadoJugador(col1);
+  estDashCr.x = cr2.x - 0.35;
+  estDashCr.z = cr2.z;
+  estDashCr.y = cr2.y;
+  estDashCr.tImpulsoDash = 0.18;
+  const evDashCr = actualizarJugador(estDashCr, { moverX: 1, moverZ: 0, saltar: false }, 1 / 60, esc1, col1, Escenario);
+  assert.ok(evDashCr.some(e => e && e.tipo === 'pisoton_criatura' && e.porImpulso) && estDashCr.tInvulnGolpe === 0,
+    'Embestir con impulso debe derribar a la criatura sin sufrir daño');
+
+  // Reactivar para probar choque lateral
+  cr2.estado = 'activa';
+  cr2.tEstado = 0;
+  const estGolpeCr = crearEstadoJugador(col1);
+  let recibioGolpeCr = false;
+  for (let i = 0; i < 6 && !recibioGolpeCr; i++) {
+    estGolpeCr.x = cr2.x + 0.3;
+    estGolpeCr.z = cr2.z;
+    estGolpeCr.y = cr2.y;
+    estGolpeCr.vy = 0;
+    estGolpeCr.enSuelo = true;
+    const ev = actualizarJugador(estGolpeCr, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc1, col1, Escenario);
+    if (ev.includes('golpe_criatura')) recibioGolpeCr = true;
+  }
+  assert.ok(recibioGolpeCr && estGolpeCr.tInvulnGolpe > 0.5, 'Chocar de lado contra una criatura activa debe empujar al jugador');
+
+  // 3) Géiser: seguro en calma y empuja hacia arriba en erupción activa
+  const escVol = obtenerEscenarioFase(MUNDOS[4], MUNDOS[4].fases[0]);
+  const colVol = prepararColisionesNivel(escVol, Escenario);
+  const gs = colVol.geiseres[0];
+  assert.ok(gs, 'Fase 5-1 debe contar con al menos un géiser');
+  colVol.tiempoPlataformas = gs.periodo * 0.2 - gs.fase + gs.periodo * 4;
+  const estGeiser = crearEstadoJugador(colVol);
+  estGeiser.x = gs.x;
+  estGeiser.z = gs.z;
+  estGeiser.y = gs.yBase + 0.1;
+  estGeiser.enSuelo = true;
+  const evCalma = actualizarJugador(estGeiser, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escVol, colVol, Escenario);
+  assert.ok(!evCalma.includes('golpe_geiser'), 'En fase de calma el géiser no debe golpear');
+
+  colVol.tiempoPlataformas = gs.periodo * 0.85 - gs.fase + gs.periodo * 4;
+  estGeiser.x = gs.x;
+  estGeiser.z = gs.z;
+  estGeiser.y = gs.yBase + 0.2;
+  estGeiser.tInvulnGolpe = 0;
+  const evActivo = actualizarJugador(estGeiser, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escVol, colVol, Escenario);
+  assert.ok(evActivo.includes('golpe_geiser') && estGeiser.vy > 7.5, 'En erupción activa el géiser debe lanzar al jugador');
+});
+
+test('7. Bloque C: desafíos finales de mundo, recompensas por estrellas/monedas, Modo ayuda y fantasma guía', () => {
+  // 1) Desbloqueo por estrellas/monedas sin bloquear el avance normal entre mundos
+  const prog = new GestorProgreso();
+  assert.equal(METADATOS_PERSONAJES.length, 6, 'Debe haber 6 personajes (5 iniciales + Astro desbloqueable)');
+  assert.equal(CATALOGO_TRAJES.length, 5, 'Debe haber 5 trajes/atuendos');
+  assert.equal(prog.personajeDesbloqueado('automa_solar'), false, 'Astro empieza bloqueado');
+  assert.equal(prog.trajeDesbloqueado('esmeralda'), false, 'Traje esmeralda empieza bloqueado');
+  assert.equal(prog.estaDesbloqueada('1-5'), false, 'Desafío 1-5 empieza bloqueado hasta lograr 8 ★ en Mundo 1');
+
+  // Completar 1-4 con 1 estrella desbloquea 2-1 aunque no se tenga 1-5 abierto
+  const f14 = obtenerFase('1-4').fase;
+  const res14 = prog.registrarVictoria(f14, 999, 0, 20);
+  assert.ok(res14.desbloqueoNueva && res14.desbloqueoNueva.fase.id === '2-1', 'Superar 1-4 debe desbloquear siempre 2-1');
+  assert.equal(prog.estaDesbloqueada('2-1'), true);
+  assert.equal(prog.estaDesbloqueada('1-5'), false);
+
+  // Sumar 3★ en 1-1, 3★ en 1-2 y 2★ en 1-3 -> 9 ★ en Mundo 1 -> desbloquea traje esmeralda (6 ★) y desafío 1-5 (8 ★)
+  prog.registrarVictoria(obtenerFase('1-1').fase, 40, 20, 20);
+  const res12 = prog.registrarVictoria(obtenerFase('1-2').fase, 40, 20, 20);
+  assert.equal(prog.trajeDesbloqueado('esmeralda'), true, 'Con 7 ★ debe desbloquear el traje Guardabosques');
+  assert.ok(res12.nuevosDesbloqueos.some(s => s.includes('Guardabosques')), 'Debe notificar el nuevo traje desbloqueado');
+
+  const res13 = prog.registrarVictoria(obtenerFase('1-3').fase, 200, 20, 20); // 2 estrellas (meta + monedas) -> total 9 ★ en Mundo 1
+  assert.equal(prog.estaDesbloqueada('1-5'), true, 'Con >= 8 ★ en Mundo 1 debe desbloquear el desafío 1-5');
+  assert.ok(res13.nuevosDesbloqueos.some(s => s.includes('1-5')), 'Debe anunciar el desbloqueo del desafío 1-5');
+  assert.equal(prog.siguienteFaseJugable('1-4').fase.id, '1-5', 'Al estar 1-5 abierto y pendiente, Siguiente desde 1-4 sugiere 1-5');
+
+  // Acumular monedas en partidas aleatorias desbloquea a Astro (200 🪙) sin necesitar 12 ★
+  const desbloqMonedas = prog.sumarTesorosPartida(160, 1);
+  assert.equal(prog.personajeDesbloqueado('automa_solar'), true, '200+ monedas acumuladas deben desbloquear a Astro · Autómata');
+  assert.ok(desbloqMonedas.some(s => s.includes('Astro')), 'sumarTesorosPartida debe notificar desbloqueo de Astro');
+
+  // 2) Modo ayuda: coyote time ampliado (0.28 s), planeo suave (vy >= -4.6 m/s) y escudo inicial
+  const esc1 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[0]);
+  const col1 = prepararColisionesNivel(esc1, Escenario);
+  const pl = col1.plataformas[0];
+
+  const estAyuda = crearEstadoJugador(col1, { modoAyuda: true });
+  assert.equal(estAyuda.poderes.escudo, true, 'Modo ayuda debe iniciar con escudo protector');
+  estAyuda.x = pl.x + (pl.semiancho + 1.6) * pl.cos;
+  estAyuda.z = pl.z - (pl.semiancho + 1.6) * pl.sin;
+  estAyuda.y = pl.yTop;
+  estAyuda.enSuelo = true;
+  estAyuda.enPlataforma = pl;
+  estAyuda.tCoyote = 0.28;
+  // Esperar 12 frames (0.20 s > 0.14 s normal) cayendo del borde antes de pulsar salto
+  for (let i = 0; i < 12; i++) {
+    actualizarJugador(estAyuda, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc1, col1, Escenario);
+  }
+  const evSaltoTardio = actualizarJugador(estAyuda, { moverX: 0, moverZ: 0, saltar: true }, 1 / 60, esc1, col1, Escenario);
+  assert.ok(evSaltoTardio.includes('salto') && estAyuda.vy > 8, 'Modo ayuda debe permitir saltar tras 0.20 s fuera del borde');
+
+  // Planeo suave manteniendo salto al caer
+  const estPlaneo = crearEstadoJugador(col1, { modoAyuda: true });
+  estPlaneo.y += 18;
+  estPlaneo.enSuelo = false;
+  estPlaneo.tCoyote = 0;
+  estPlaneo.saltoPrevio = true; // mantener pulsado sin disparar doble salto
+  let vioPlaneo = false;
+  for (let i = 0; i < 60; i++) {
+    actualizarJugador(estPlaneo, { moverX: 0, moverZ: 0, saltar: true }, 1 / 60, esc1, col1, Escenario);
+    if (estPlaneo.enPlaneo) vioPlaneo = true;
+  }
+  assert.ok(vioPlaneo && estPlaneo.vy >= -4.6, `El planeo en Modo ayuda debe limitar la caída a ~-4.5 m/s (vy=${estPlaneo.vy.toFixed(2)})`);
+
+  // 3) Oferta contextual tras 2 caídas en el mismo tramo + simulación limpia del fantasma guía
+  const ag = col1.aguas[col1.aguas.length - 1];
+  let wxAgua = ag.x, wzAgua = ag.z;
+  for (let off = -4; off <= 4; off += 0.5) {
+    const px = ag.x + off * ag.cos, pz = ag.z - off * ag.sin;
+    if (Escenario.alturaEn(esc1, px, pz) < ag.yNivel - 0.5) { wxAgua = px; wzAgua = pz; break; }
+  }
+  const estCaidas = crearEstadoJugador(col1);
+  let ofrecioFantasma = false;
+  for (let k = 0; k < 2; k++) {
+    estCaidas.x = wxAgua;
+    estCaidas.z = wzAgua;
+    estCaidas.y = ag.yNivel - 0.1;
+    estCaidas.enSuelo = false;
+    estCaidas.enPlataforma = null;
+    const evC = actualizarJugador(estCaidas, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc1, col1, Escenario);
+    if (evC.some(e => e && e.tipo === 'ofrecer_fantasma')) ofrecioFantasma = true;
+  }
+  assert.ok(ofrecioFantasma && estCaidas.caidasEnTramo === 2, 'Tras 2 caídas en el mismo sitio debe ofrecer el fantasma guía');
+
+  // Comprobar calcularRutaFantasma en distintos tipos de obstáculo (escalones inicial, aldea, agua/lago y muro)
+  const rutaInicio = calcularRutaFantasma(esc1, crearEstadoJugador(col1), col1, Escenario);
+  assert.ok(rutaInicio.ok && rutaInicio.frames.length >= 20, 'El fantasma guía desde el inicio debe resolver el primer tramo');
+
+  const trAldea = esc1.juego.tramos.find(t => t.tipo === 'aldea');
+  const rutaAldea = calcularRutaFantasma(esc1, crearEstadoJugador(col1), col1, Escenario, { tramoForzado: trAldea });
+  assert.ok(rutaAldea.ok && rutaAldea.tramoTipo === 'aldea' && rutaAldea.frames.length >= 40 && rutaAldea.frames.some(f => f.salto),
+    'El fantasma guía debe cruzar limpiamente el pueblo de 1-1 grabando saltos');
+
+  const rutaLago = calcularRutaFantasma(esc1, estCaidas, col1, Escenario);
+  assert.ok(rutaLago.ok && rutaLago.frames.length >= 15, 'El fantasma guía debe resolver el tramo donde cayó el jugador');
+
+  const esc14 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[3]);
+  const col14 = prepararColisionesNivel(esc14, Escenario);
+  const trMuro = esc14.juego.tramos.find(t => t.tipo === 'muro');
+  const rutaMuro = calcularRutaFantasma(esc14, crearEstadoJugador(col14), col14, Escenario, { tramoForzado: trMuro });
+  assert.ok(rutaMuro.ok && rutaMuro.tramoTipo === 'muro' && rutaMuro.frames.some(f => f.salto),
+    'El fantasma guía debe escalar limpiamente un tramo de muro vertical');
 });

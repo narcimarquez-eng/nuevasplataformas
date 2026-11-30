@@ -1,0 +1,152 @@
+// Visualizador 3D del fantasma guía («Ver cómo cruzar»):
+// Reproduce en bucle la trayectoria grabada por calcularRutaFantasma con silueta holográfica
+// y deja balizas luminosas en el arco aéreo y en los puntos exactos donde saltar.
+import * as THREE from 'three';
+import { construirMallaFantasma } from './personaje-visual.js';
+
+export class VisualizadorFantasma {
+  constructor(escena) {
+    this.escena = escena;
+    this.personaje = construirMallaFantasma();
+    this.personaje.grupo.visible = false;
+    this.escena.add(this.personaje.grupo);
+
+    this.grupoMigas = new THREE.Group();
+    this.grupoMigas.name = 'fantasma_migas';
+    this.grupoMigas.visible = false;
+    this.escena.add(this.grupoMigas);
+
+    this.geoMigaPaso = new THREE.SphereGeometry(0.11, 10, 8);
+    this.geoMigaSalto = new THREE.TorusGeometry(0.42, 0.06, 8, 20).rotateX(Math.PI / 2);
+    this.matMigaPaso = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false
+    });
+    this.matMigaSalto = new THREE.MeshBasicMaterial({
+      color: '#fde047',
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false
+    });
+
+    this.frames = [];
+    this.duracion = 0;
+    this.reloj = 0;
+    this.pausaFin = 0;
+    this.ciclosRestantes = 0;
+    this.activo = false;
+  }
+
+  _reconstruirMigas(frames) {
+    while (this.grupoMigas.children.length) {
+      this.grupoMigas.remove(this.grupoMigas.children[0]);
+    }
+    for (let i = 0; i < frames.length; i++) {
+      const f = frames[i];
+      if (f.salto || f.dobleSalto) {
+        const aro = new THREE.Mesh(this.geoMigaSalto, this.matMigaSalto);
+        aro.position.set(f.x, f.y + (f.dobleSalto ? 0.25 : 0.08), f.z);
+        if (f.dobleSalto) aro.scale.setScalar(0.82);
+        aro.renderOrder = 7;
+        this.grupoMigas.add(aro);
+      } else if (i % 4 === 0) {
+        const pto = new THREE.Mesh(this.geoMigaPaso, this.matMigaPaso);
+        pto.position.set(f.x, f.y + 0.55, f.z);
+        pto.renderOrder = 7;
+        this.grupoMigas.add(pto);
+      }
+    }
+  }
+
+  iniciar(ruta, ciclos = 2) {
+    if (!ruta || !ruta.ok || !Array.isArray(ruta.frames) || ruta.frames.length < 4) {
+      return false;
+    }
+    this.frames = ruta.frames;
+    this.duracion = Math.max(0.2, ruta.duracion || (ruta.frames.length / 30));
+    this.reloj = 0;
+    this.pausaFin = 0;
+    this.ciclosRestantes = Math.max(1, ciclos);
+    this.activo = true;
+    this._reconstruirMigas(this.frames);
+    this.personaje.grupo.visible = true;
+    this.grupoMigas.visible = true;
+    this.actualizar(0);
+    return true;
+  }
+
+  detener() {
+    this.activo = false;
+    this.personaje.grupo.visible = false;
+    this.grupoMigas.visible = false;
+  }
+
+  actualizar(dt) {
+    if (!this.activo || !this.frames.length) return;
+
+    const pulso = 0.44 + Math.sin(performance.now() * 0.006) * 0.10;
+    this.personaje.matHolo.opacity = pulso;
+    this.matMigaSalto.opacity = 0.68 + Math.sin(performance.now() * 0.008) * 0.18;
+
+    if (this.pausaFin > 0) {
+      this.pausaFin -= dt;
+      if (this.pausaFin <= 0) {
+        this.ciclosRestantes--;
+        if (this.ciclosRestantes <= 0) {
+          this.detener();
+          return;
+        }
+        this.reloj = 0;
+      }
+      return;
+    }
+
+    this.reloj += dt;
+    const posFrame = this.reloj * 30;
+    const idx = Math.min(this.frames.length - 1, Math.floor(posFrame));
+    const sig = Math.min(this.frames.length - 1, idx + 1);
+    const frac = Math.max(0, Math.min(1, posFrame - idx));
+
+    const a = this.frames[idx];
+    const b = this.frames[sig];
+    const x = a.x + (b.x - a.x) * frac;
+    const y = a.y + (b.y - a.y) * frac;
+    const z = a.z + (b.z - a.z) * frac;
+
+    let dYaw = b.yaw - a.yaw;
+    while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+    while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+    const yaw = a.yaw + dYaw * frac;
+
+    const g = this.personaje;
+    g.grupo.position.set(x, y, z);
+    g.grupo.rotation.y = yaw;
+    g.aroPie.scale.setScalar(1 + Math.sin(this.reloj * 9) * 0.1);
+
+    const velH = Math.hypot(a.vx || 0, a.vz || 0);
+    if (!a.enSuelo) {
+      const subiendo = (a.vy || 0) > 0;
+      g.brazoIzq.rotation.x = subiendo ? -2.1 : -1.2;
+      g.brazoDer.rotation.x = subiendo ? -2.1 : -1.2;
+      g.piernaIzq.rotation.x = subiendo ? -0.55 : 0.3;
+      g.piernaDer.rotation.x = subiendo ? 0.45 : -0.25;
+    } else if (velH > 0.5) {
+      const s = Math.sin(this.reloj * 14);
+      g.piernaIzq.rotation.x = s * 0.7;
+      g.piernaDer.rotation.x = -s * 0.7;
+      g.brazoIzq.rotation.x = -s * 0.65;
+      g.brazoDer.rotation.x = s * 0.65;
+    } else {
+      g.piernaIzq.rotation.x = 0;
+      g.piernaDer.rotation.x = 0;
+      g.brazoIzq.rotation.x = 0;
+      g.brazoDer.rotation.x = 0;
+    }
+
+    if (idx >= this.frames.length - 1) {
+      this.pausaFin = 0.65;
+    }
+  }
+}

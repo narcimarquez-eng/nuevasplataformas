@@ -1,4 +1,4 @@
-// Catálogo oficial de los 5 mundos y sus 20 fases con dificultad gradual.
+// Catálogo oficial de los 5 mundos y sus 25 fases (4 de campaña + 1 desafío final por mundo).
 // Cada fase usa una semilla fija comprobada del generador de Mundos-.
 
 export const MUNDOS = [
@@ -24,7 +24,11 @@ export const MUNDOS = [
         resumen: 'Lago abierto · Río · Quebradizas' },
       { id: '1-4', numero: 4, nombre: 'Cumbre de Valdehondo', semilla: 1414, dificultad: 0.52, ancho: 9.2, factorSalto: 0.88, metaTiempo: 112, tiempoContra: 78,
         intro: 'trampolin', bloques: ['aldea', 'tobogan', 'muro'], final: 'moviles',
-        resumen: 'Pueblo escalonado · Tobogán · Muro' }
+        resumen: 'Pueblo escalonado · Tobogán · Muro' },
+      { id: '1-5', numero: 5, nombre: 'Gran Ascenso Esmeralda', semilla: 1515, dificultad: 0.62, ancho: 8.8, factorSalto: 0.90, metaTiempo: 124, tiempoContra: 84,
+        esDesafio: true, tipoDesafio: 'escalada', estrellasRequeridas: 8, entorno: 'cumbre', trazado: 'espiral',
+        intro: 'trampolin', bloques: ['trampolines_escalada', 'muro', 'pasarela', 'moviles'], final: 'trampolines',
+        resumen: '🏆 Desafío de mundo · Escalada en espiral (+40 m)' }
     ]
   },
   {
@@ -49,7 +53,11 @@ export const MUNDOS = [
         resumen: 'Burgo de tejados · Ruta doble · Muro' },
       { id: '2-4', numero: 4, nombre: 'Cresta del Ocaso', semilla: 2424, dificultad: 0.68, ancho: 8.5, factorSalto: 0.92, metaTiempo: 115, tiempoContra: 74,
         intro: 'descenso', bloques: ['tobogan', 'fragiles', 'lago_salto'], final: 'trampolines',
-        resumen: 'Tobogán · Lago · Salto final' }
+        resumen: 'Tobogán · Lago · Salto final' },
+      { id: '2-5', numero: 5, nombre: 'Reloj de Hojarasca', semilla: 2525, dificultad: 0.72, ancho: 8.4, factorSalto: 0.92, metaTiempo: 118, tiempoContra: 78,
+        esDesafio: true, tipoDesafio: 'reloj', forzarContrarreloj: true, estrellasRequeridas: 8, entorno: 'canon', trazado: 'ese',
+        intro: 'descenso', bloques: ['tobogan', 'fragiles', 'molinos', 'lago_salto'], final: 'pasarela',
+        resumen: '🏆 Desafío contrarreloj · Sprint por el cañón' }
     ]
   },
   {
@@ -74,7 +82,11 @@ export const MUNDOS = [
         resumen: 'Tobogán · Muelles · Muro' },
       { id: '3-4', numero: 4, nombre: 'Gran Desfiladero', semilla: 3535, dificultad: 0.78, ancho: 8.0, factorSalto: 0.94, metaTiempo: 120, tiempoContra: 78,
         intro: 'fragiles', bloques: ['moviles', 'molinos', 'rio'], final: 'muro',
-        resumen: 'Móviles · Molinos · Cañón' }
+        resumen: 'Móviles · Molinos · Cañón' },
+      { id: '3-5', numero: 5, nombre: 'Aguja del Espejismo', semilla: 3636, dificultad: 0.82, ancho: 8.0, factorSalto: 0.94, metaTiempo: 128, tiempoContra: 86,
+        esDesafio: true, tipoDesafio: 'escalada', estrellasRequeridas: 8, entorno: 'canon', trazado: 'zigzag',
+        intro: 'pilares', bloques: ['muro', 'trampolines_escalada', 'moviles', 'fragiles'], final: 'trampolines',
+        resumen: '🏆 Desafío de mundo · Escalada del desfiladero (+36 m)' }
     ]
   },
   {
@@ -99,7 +111,11 @@ export const MUNDOS = [
         resumen: 'Molinos · Muro · Doble vía' },
       { id: '4-4', numero: 4, nombre: 'Pico Boreal', semilla: 4646, dificultad: 0.88, ancho: 7.6, factorSalto: 0.96, metaTiempo: 125, tiempoContra: 82,
         intro: 'fragiles', bloques: ['lago_salto', 'tobogan', 'trampolines_escalada'], final: 'trampolines',
-        resumen: 'Lago glaciar · Tobogán · Cima' }
+        resumen: 'Lago glaciar · Tobogán · Cima' },
+      { id: '4-5', numero: 5, nombre: 'Avalancha Contrarreloj', semilla: 4848, dificultad: 0.90, ancho: 7.8, factorSalto: 0.95, metaTiempo: 122, tiempoContra: 82,
+        esDesafio: true, tipoDesafio: 'reloj', forzarContrarreloj: true, estrellasRequeridas: 8, entorno: 'descenso', trazado: 'ese',
+        intro: 'clasico', bloques: ['tobogan', 'lago_salto', 'fragiles', 'tobogan'], final: 'trampolines',
+        resumen: '🏆 Desafío contrarreloj · Descenso glaciar' }
     ]
   },
   {
@@ -124,7 +140,11 @@ export const MUNDOS = [
         resumen: 'Ciudadela de tejados · Muro · Molinos' },
       { id: '5-4', numero: 4, nombre: 'Cráter Supremo', semilla: 5757, dificultad: 0.96, ancho: 7.2, factorSalto: 0.98, metaTiempo: 145, tiempoContra: 92,
         intro: 'fragiles', bloques: ['tobogan', 'molinos', 'lago_salto', 'trampolines_canon'], final: 'trampolines',
-        resumen: 'Cráter supremo · Prueba total' }
+        resumen: 'Cráter supremo · Prueba total' },
+      { id: '5-5', numero: 5, nombre: 'Corona del Magma', semilla: 5959, dificultad: 0.98, ancho: 7.4, factorSalto: 0.98, metaTiempo: 152, tiempoContra: 98,
+        esDesafio: true, tipoDesafio: 'escalada', estrellasRequeridas: 9, entorno: 'islas', trazado: 'herradura',
+        intro: 'pasarela', bloques: ['lago_salto', 'muro', 'molinos', 'moviles', 'trampolines_escalada'], final: 'trampolines',
+        resumen: '👑 Gran Desafío Final · Islas y escalada de lava' }
     ]
   }
 ];
@@ -151,9 +171,15 @@ export function obtenerFase(faseId) {
   return { mundo: MUNDOS[0], fase: MUNDOS[0].fases[0] };
 }
 
+/**
+ * Siguiente fase principal de campaña (salta los desafíos opcionales N-5 para no bloquear el avance entre mundos).
+ */
 export function siguienteFase(faseId) {
   const todas = todasLasFases();
   const idx = todas.findIndex(item => item.fase.id === faseId);
-  if (idx >= 0 && idx + 1 < todas.length) return todas[idx + 1];
+  if (idx < 0) return null;
+  for (let k = idx + 1; k < todas.length; k++) {
+    if (!todas[k].fase.esDesafio) return todas[k];
+  }
   return null;
 }

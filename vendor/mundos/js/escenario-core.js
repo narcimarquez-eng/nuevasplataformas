@@ -280,6 +280,18 @@
   registrarTipo({ id: 'guirnalda_calle', nombre: 'Guirnalda de calle', icono: '🎏', grupo: 'rpg',
     props: { ancho: 15, alto: 5.4 },
     campos: [NUM('ancho', 'Ancho', 6, 30, 0.5), NUM('alto', 'Altura', 3, 10, 0.2)] });
+  registrarTipo({ id: 'criatura_patrulla', nombre: 'Criatura patrullera', icono: '👾', grupo: 'juego',
+    props: { especie: 'setita', radio: 0.62, alto: 1.05, amp: 2.3, vel: 1.5, fase: 0, ejeLocal: 'x' },
+    campos: [{ k: 'especie', n: 'Especie', t: 'texto' }, NUM('amp', 'Amplitud', 0.5, 8, 0.1), NUM('vel', 'Velocidad', 0.4, 4, 0.1)] });
+  registrarTipo({ id: 'roca_rodante', nombre: 'Roca rodante', icono: '🪨', grupo: 'juego',
+    props: { sIni: 20, sFin: 4, lat: 0, radio: 0.96, vel: 6.8, fase: 0 },
+    campos: [NUM('radio', 'Radio', 0.5, 2.5, 0.1), NUM('vel', 'Velocidad', 2, 16, 0.5)] });
+  registrarTipo({ id: 'pendulo', nombre: 'Péndulo oscilante', icono: '🪓', grupo: 'juego',
+    props: { altoPivote: 6.0, largoBrazo: 5.05, radioMaza: 0.82, angMax: 0.68, vel: 1.75, fase: 0 },
+    campos: [NUM('angMax', 'Ángulo máx.', 0.2, 1.2, 0.05), NUM('vel', 'Velocidad', 0.5, 4, 0.1)] });
+  registrarTipo({ id: 'geiser', nombre: 'Géiser / Surtidor', icono: '🌋', grupo: 'juego',
+    props: { radio: 0.92, altoChorro: 3.5, periodo: 4.2, fase: 0 },
+    campos: [NUM('altoChorro', 'Altura chorro', 1.5, 8, 0.2), NUM('periodo', 'Periodo (s)', 2, 10, 0.2)] });
   registrarTipo({ id: 'luz', nombre: 'Luz', icono: '💡', grupo: 'juego', props: { color: '#ffd38a', intensidad: 40, alcance: 30 },
     campos: [COLOR('color'), NUM('intensidad', 'Intensidad', 0, 2000, 1), NUM('alcance', 'Alcance (m)', 1, 300, 1)] });
   registrarTipo({ id: 'cartel', nombre: 'Cartel', icono: '🪧', grupo: 'juego', props: { texto: 'Cartel', color: '#8b5a2b' }, campos: [{ k: 'texto', n: 'Texto', t: 'texto' }, COLOR('color')] });
@@ -3391,6 +3403,7 @@
         if (!problemas.length) break;
       }
       decorarRutaViva(esc, nivel, opts);
+      poblarPeligrosYCriaturas(esc, nivel, opts);
       esc.terreno.hierbaAuto = opts.hierbaAuto != null ? opts.hierbaAuto : estiloBioma.hierba;
       esc.terreno.cotaNieve = estiloBioma.cotaNieve;
       if (opts.hora != null) esc.ambiente.hora = opts.hora;
@@ -3451,8 +3464,206 @@
         potenciadores: esc.elementos.filter(e => e.tipo === 'potenciador').map(e => ({ id: e.id, poder: e.props.poder })),
         obstaculos: esc.elementos.filter(e => e.tipo === 'obstaculo').map(e => ({ id: e.id, subtipo: e.props.subtipo })),
         arosTiempo: esc.elementos.filter(e => e.tipo === 'aro_tiempo').map(e => ({ id: e.id, segundos: e.props.segundos })),
-        estrellasAldea: esc.elementos.filter(e => e.tipo === 'estrella_aldea').map(e => ({ id: e.id, aldeaId: e.props.aldeaId, orden: e.props.orden })) };
+        estrellasAldea: esc.elementos.filter(e => e.tipo === 'estrella_aldea').map(e => ({ id: e.id, aldeaId: e.props.aldeaId, orden: e.props.orden })),
+        criaturas: esc.elementos.filter(e => e.tipo === 'criatura_patrulla').map(e => ({ id: e.id, especie: e.props.especie })),
+        peligros: esc.elementos.filter(e => e.tipo === 'roca_rodante' || e.tipo === 'pendulo' || e.tipo === 'geiser').map(e => ({ id: e.id, tipo: e.tipo })) };
     } });
+
+  // Distribuye criaturas patrulleras (aplastables con pisotón) y peligros dinámicos (rocas rodantes,
+  // péndulos y géiseres) adaptados al bioma y dificultad, con semilla independiente.
+  function poblarPeligrosYCriaturas(esc, nivel, opts) {
+    opts = opts || {};
+    const eje = nivel.eje;
+    if (!eje || eje.length < 6) return;
+    const bioma = esc.terreno.bioma || 'templado';
+    const dif = opts.dificultad != null ? clamp(opts.dificultad, 0, 1) : 0.55;
+    const rngP = crearAzar((((opts.semilla || 1) * 2246822519) + 3266489917) >>> 0);
+    const especieBioma = bioma === 'volcanico' ? 'magma'
+      : bioma === 'nevado' ? 'yeti'
+      : bioma === 'desierto' ? 'escarabajo'
+      : bioma === 'otono' ? 'erizo'
+      : 'setita';
+
+    const en = s => {
+      const sc = clamp(s, 0, eje.length - 1.001);
+      const i = Math.min(eje.length - 2, Math.floor(sc)), f = sc - i, q = eje[i];
+      return { x: q.x + q.tx * f, z: q.z + q.tz * f, tx: q.tx, tz: q.tz };
+    };
+    const aMundo = (s, lat) => { const q = en(s); return { x: q.x - q.tz * lat, z: q.z + q.tx * lat }; };
+    const rotEn = s => { const q = en(s); return Math.round(Math.atan2(q.tx, q.tz) * 180 / Math.PI); };
+    const ponerExacto = (el, hBaseAbs) => { el.y = hBaseAbs - alturaEn(esc, el.x, el.z); return el; };
+
+    let totalCriaturas = 0;
+    let totalPeligros = 0;
+
+    const crearCriatura = (s, lat, hSuelo, amp = 2.2, ejeLocal = 'x', conMonedaAlta = true) => {
+      const q = aMundo(s, lat);
+      if (!dentro(esc, q.x, q.z)) return null;
+      const rx = Math.round(q.x * 10) / 10, rz = Math.round(q.z * 10) / 10;
+      const hReal = hSuelo != null ? hSuelo : alturaEn(esc, rx, rz);
+      const vel = Math.round(rngP.range(1.35, 1.75 + dif * 0.45) * 100) / 100;
+      const el = ponerExacto(crearElemento(esc, 'criatura_patrulla', rx, rz, {
+        especie: especieBioma,
+        radio: 0.62,
+        alto: 1.05,
+        amp: Math.round(amp * 100) / 100,
+        vel,
+        fase: Math.round(rngP.range(0, 6.2) * 100) / 100,
+        ejeLocal
+      }), hReal);
+      el.rotY = rotEn(s);
+      if (conMonedaAlta) {
+        const mAlta = crearElemento(esc, 'moneda', rx, rz);
+        ponerExacto(mAlta, hReal + 3.35);
+      }
+      totalCriaturas++;
+      return el;
+    };
+
+    const crearRocaRodante = (sIni, sFin, lat) => {
+      const q = aMundo(sIni, lat);
+      if (!dentro(esc, q.x, q.z)) return null;
+      const el = crearElemento(esc, 'roca_rodante', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, {
+        sIni: Math.round(sIni * 10) / 10,
+        sFin: Math.round(sFin * 10) / 10,
+        lat: Math.round(lat * 100) / 100,
+        radio: 0.96,
+        vel: Math.round((6.2 + dif * 2.4) * 100) / 100,
+        fase: Math.round(rngP.range(0, 1) * 100) / 100
+      });
+      el.rotY = rotEn(sIni);
+      totalPeligros++;
+      return el;
+    };
+
+    const crearPendulo = (s, hSuelo, fase = 0) => {
+      const q = en(s);
+      if (!dentro(esc, q.x, q.z)) return null;
+      const rx = Math.round(q.x * 10) / 10, rz = Math.round(q.z * 10) / 10;
+      const hReal = hSuelo != null ? hSuelo : alturaEn(esc, rx, rz);
+      const el = ponerExacto(crearElemento(esc, 'pendulo', rx, rz, {
+        altoPivote: 6.0,
+        largoBrazo: 5.05,
+        radioMaza: 0.82,
+        angMax: Math.round((0.64 + dif * 0.12) * 100) / 100,
+        vel: Math.round((1.55 + dif * 0.45) * 100) / 100,
+        fase: Math.round(fase * 100) / 100
+      }), hReal);
+      el.rotY = rotEn(s);
+      totalPeligros++;
+      return el;
+    };
+
+    const crearGeiser = (s, lat, hSuelo, fase = 0) => {
+      const q = aMundo(s, lat);
+      if (!dentro(esc, q.x, q.z)) return null;
+      const rx = Math.round(q.x * 10) / 10, rz = Math.round(q.z * 10) / 10;
+      const hReal = hSuelo != null ? hSuelo : alturaEn(esc, rx, rz);
+      const el = ponerExacto(crearElemento(esc, 'geiser', rx, rz, {
+        radio: 0.92,
+        altoChorro: 3.5,
+        periodo: Math.round((4.5 - dif * 0.8) * 100) / 100,
+        fase: Math.round(fase * 100) / 100
+      }), hReal);
+      el.rotY = rotEn(s);
+      totalPeligros++;
+      return el;
+    };
+
+    let idxTramo = 0;
+    for (const tr of nivel.tramos || []) {
+      const largo = tr.s1 - tr.s0;
+      idxTramo++;
+
+      // Criatura inicial estilo 1-1 a 14,5 m de la salida en inicios largos para enseñar el pisotón sin riesgo
+      if (tr.inicio && largo >= 20) {
+        crearCriatura(tr.s0 + 18.5, 0, tr.h0, 2.3, 'x', true);
+        continue;
+      }
+
+      if (tr.cumbre) {
+        // Un péndulo ceremonial a la entrada de la explanada de cumbre (lejos del arco de meta)
+        if (largo >= 18 && (dif >= 0.45 || totalPeligros < 2)) {
+          crearPendulo(tr.s0 + 3.2, tr.h1, rngP.range(0, 3.14));
+        }
+        continue;
+      }
+
+      // Rampas: rocas rodantes bajando + criatura o péndulo
+      if (tr.tipo === 'rampa' && largo >= 15) {
+        if (tr.h1 > tr.h0 + 1.5) {
+          const latR = (idxTramo % 2 === 0 ? 1 : -1) * 1.35;
+          crearRocaRodante(tr.s1 - 2.2, tr.s0 + 2.2, latR);
+          if (dif >= 0.65 && largo >= 24) {
+            crearRocaRodante(tr.s1 - 2.2, tr.s0 + 2.2, -latR);
+          }
+        } else {
+          crearPendulo(tr.s0 + largo * 0.5, (tr.h0 + tr.h1) * 0.5, idxTramo * 1.1);
+        }
+        if (largo >= 22) {
+          const sCr = tr.s0 + largo * 0.48;
+          crearCriatura(sCr, 0, lerp(tr.h0, tr.h1, 0.48), 2.2, 'x', true);
+        }
+        continue;
+      }
+
+      // Escalones amplios: criatura patrullera sobre un peldaño intermedio y géiser en dificultad media/alta
+      if (tr.tipo === 'escalones' && tr.n >= 2) {
+        const kEsc = Math.min(tr.n, 2);
+        const sPel = tr.s0 + 1 + (kEsc - 0.45) * tr.huella;
+        const hPel = tr.h0 + kEsc * tr.alto;
+        crearCriatura(sPel, 0, hPel, 2.3, 'x', true);
+        if (bioma === 'volcanico' || bioma === 'nevado' || bioma === 'desierto' || dif >= 0.45) {
+          const sG = tr.s0 + 1 + (1 - 0.45) * tr.huella;
+          crearGeiser(sG, (idxTramo % 2 ? 1 : -1) * 1.45, tr.h0 + tr.alto, idxTramo * 0.9);
+        }
+        continue;
+      }
+
+      // Llanos normales sin punto de control: péndulo oscilante + géiser o criatura
+      if (tr.tipo === 'llano' && !tr.control) {
+        if (largo >= 9) {
+          if (idxTramo % 2 === 0) crearPendulo(tr.s0 + largo * 0.5, tr.h0, idxTramo * 1.3);
+          else crearGeiser(tr.s0 + largo * 0.5, 0, tr.h0, idxTramo * 0.8);
+        }
+        continue;
+      }
+
+      // Salida de puntos de control largos (a >= 4,6 m del arco de reaparición sc = s0 + largo/2)
+      if (tr.tipo === 'llano' && tr.control && largo >= 11.5 && (dif >= 0.52 || totalPeligros < 2)) {
+        const sBorde = tr.s1 - 1.3;
+        if (bioma === 'volcanico' || bioma === 'desierto') {
+          crearGeiser(sBorde, (idxTramo % 2 ? 1 : -1) * 1.5, tr.h0, idxTramo * 1.2);
+        } else {
+          crearPendulo(sBorde, tr.h0, idxTramo * 1.4);
+        }
+      }
+
+      // Dentro de los pueblos: criatura patrullando en la plaza final (dejando libre lat = 0)
+      if (tr.tipo === 'aldea') {
+        const ladoA = tr.ladoAldea || 1;
+        crearCriatura(tr.s1 - 12.5, 2.7 * ladoA, tr.h1, 1.15, 'x', true);
+      }
+
+      // En tramos de molinos: géiser lateral en el carril opuesto (-2,2) para enriquecer el ritmo
+      if (tr.tipo === 'molinos' && (bioma === 'volcanico' || bioma === 'nevado' || dif >= 0.5)) {
+        crearGeiser(tr.s0 + largo * 0.5, -2.25, tr.h0, idxTramo * 1.1);
+      }
+    }
+
+    // Garantía mínima: toda fase cuenta al menos con 2 criaturas y 2 peligros dinámicos
+    if (totalCriaturas < 2) {
+      const trCand = (nivel.tramos || []).find(t => t.tipo === 'llano' && t.control && (t.s1 - t.s0) >= 11);
+      if (trCand) crearCriatura(trCand.s1 - 1.4, 2.2, trCand.h0, 1.1, 'x', true);
+    }
+    if (totalPeligros < 2) {
+      const trCand = (nivel.tramos || []).filter(t => t.tipo === 'llano' && t.control && (t.s1 - t.s0) >= 10);
+      for (const tc of trCand) {
+        if (totalPeligros >= 2) break;
+        crearPendulo(tc.s1 - 1.2, tc.h0, totalPeligros * 1.5);
+      }
+    }
+  }
 
   // Pobla los márgenes de la ruta, salidas, puntos de control, abismos, aldeas y cumbres
   // usando una semilla propia para mantener intacto el determinismo de las 20 fases de campaña.

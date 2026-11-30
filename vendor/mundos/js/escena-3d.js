@@ -1515,6 +1515,221 @@ registrarDibujo('guirnalda_calle', (el) => {
   }
   return g;
 });
+
+registrarDibujo('criatura_patrulla', (el) => {
+  const g = new THREE.Group();
+  const esp = el.props.especie || 'setita';
+  const pivote = new THREE.Group();
+  const matOjoBlanco = mat('#f8fafc', { roughness: 0.2 });
+  const matPupila = mat('#0f172a', { roughness: 0.15 });
+  const matPie = mat(esp === 'magma' ? '#292524' : esp === 'yeti' ? '#0284c7' : '#78350f', { roughness: 0.65 });
+
+  const pieIzq = malla(new THREE.SphereGeometry(0.18, 10, 8), matPie);
+  const pieDer = malla(new THREE.SphereGeometry(0.18, 10, 8), matPie);
+  pieIzq.scale.set(0.95, 0.65, 1.35);
+  pieDer.scale.set(0.95, 0.65, 1.35);
+  pieIzq.position.set(-0.22, 0.12, 0.04);
+  pieDer.position.set(0.22, 0.12, 0.04);
+  pivote.add(pieIzq, pieDer);
+
+  if (esp === 'setita') {
+    const tallo = malla(new THREE.CylinderGeometry(0.28, 0.34, 0.52, 14), mat('#fef3c7', { roughness: 0.6 }));
+    tallo.position.y = 0.38;
+    const copa = malla(new THREE.SphereGeometry(0.56, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), mat('#ef4444', { roughness: 0.42 }));
+    copa.position.y = 0.56;
+    pivote.add(tallo, copa);
+    for (const [mx, my, mz] of [[0, 1.05, 0], [-0.34, 0.86, 0.22], [0.34, 0.86, -0.2], [0.18, 0.9, 0.36], [-0.22, 0.88, -0.34]]) {
+      const mota = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), mat('#fffbeb', { roughness: 0.5 }));
+      mota.scale.set(1, 0.45, 1);
+      mota.position.set(mx, my, mz);
+      pivote.add(mota);
+    }
+  } else if (esp === 'erizo') {
+    const cuerpo = malla(new THREE.SphereGeometry(0.48, 14, 12), mat('#b45309', { roughness: 0.65 }));
+    cuerpo.scale.set(1.0, 0.86, 1.12);
+    cuerpo.position.y = 0.48;
+    const capucha = malla(new THREE.SphereGeometry(0.44, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat('#78350f', { roughness: 0.72 }));
+    capucha.position.set(0, 0.56, -0.06);
+    const diana = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.08, 12), mat('#fde68a', { emissive: '#d97706', emissiveIntensity: 0.25, roughness: 0.4 }));
+    diana.position.set(0, 0.98, -0.02);
+    pivote.add(cuerpo, capucha, diana);
+  } else if (esp === 'escarabajo') {
+    const caparazon = malla(new THREE.SphereGeometry(0.52, 16, 12), mat('#d97706', { roughness: 0.25, metalness: 0.68, emissive: '#92400e', emissiveIntensity: 0.2 }));
+    caparazon.scale.set(0.96, 0.78, 1.18);
+    caparazon.position.y = 0.48;
+    const franja = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.98), mat('#2dd4bf', { emissive: '#0d9488', emissiveIntensity: 0.45, roughness: 0.25 }));
+    franja.position.set(0, 0.68, -0.02);
+    const cuerno = malla(new THREE.ConeGeometry(0.11, 0.38, 8), mat('#fef08a', { metalness: 0.6, roughness: 0.3 }));
+    cuerno.rotation.x = 0.65;
+    cuerno.position.set(0, 0.72, 0.52);
+    pivote.add(caparazon, franja, cuerno);
+  } else if (esp === 'yeti') {
+    const bola = malla(new THREE.SphereGeometry(0.5, 16, 12), mat('#e0f2fe', { roughness: 0.55, emissive: '#38bdf8', emissiveIntensity: 0.12 }));
+    bola.position.y = 0.54;
+    pivote.add(bola);
+    for (const sx of [-1, 1]) {
+      const cuerno = malla(new THREE.ConeGeometry(0.1, 0.34, 7), mat('#38bdf8', { emissive: '#0284c7', emissiveIntensity: 0.45, roughness: 0.2 }));
+      cuerno.position.set(sx * 0.3, 1.02, 0);
+      cuerno.rotation.z = -sx * 0.35;
+      pivote.add(cuerno);
+    }
+  } else {
+    const nucleo = new THREE.Mesh(new THREE.SphereGeometry(0.47, 14, 12), mat('#ff6a00', { emissive: '#ea580c', emissiveIntensity: 1.1, roughness: 0.35 }));
+    nucleo.position.y = 0.50;
+    const coraza = malla(new THREE.SphereGeometry(0.52, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), matPolyHaven('islote_volcanico', '#57534e'));
+    coraza.position.y = 0.54;
+    pivote.add(nucleo, coraza);
+  }
+
+  const yOjos = esp === 'setita' ? 0.44 : 0.56;
+  const zOjos = esp === 'setita' ? 0.28 : 0.43;
+  for (const sx of [-1, 1]) {
+    const blanco = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 8), matOjoBlanco);
+    blanco.position.set(sx * 0.16, yOjos, zOjos);
+    const pup = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), esp === 'magma' ? mat('#fde047', { emissive: '#facc15', emissiveIntensity: 1.2 }) : matPupila);
+    pup.position.set(sx * 0.16, yOjos, zOjos + 0.075);
+    const ceja = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.05), matPupila);
+    ceja.position.set(sx * 0.16, yOjos + 0.11, zOjos + 0.05);
+    ceja.rotation.z = sx * 0.28;
+    pivote.add(blanco, pup, ceja);
+  }
+
+  g.add(pivote);
+  g.userData.cuerpoCriatura = pivote;
+  g.userData.piesCriatura = [pieIzq, pieDer];
+  return g;
+});
+
+registrarDibujo('roca_rodante', (el, ctx) => {
+  const g = new THREE.Group();
+  const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
+  const r = el.props.radio || 0.96;
+  const bola = new THREE.Group();
+  let matBola;
+  if (bioma === 'nevado') {
+    matBola = matPolyHaven('islote_nevado', '#f1f5f9', { roughness: 0.45 });
+  } else if (bioma === 'volcanico') {
+    matBola = matPolyHaven('islote_volcanico', '#78716c');
+  } else if (bioma === 'desierto') {
+    matBola = matPolyHaven('islote_desierto', '#d97706');
+  } else {
+    matBola = matPolyHaven('piedra', '#94a3b8');
+  }
+  const nucleo = malla(uvEnMetros(new THREE.IcosahedronGeometry(r, 2), 1.6), matBola);
+  bola.add(nucleo);
+  const colorVeta = bioma === 'volcanico' ? '#ff5a00' : bioma === 'nevado' ? '#38bdf8' : '#475569';
+  const aroGiro = new THREE.Mesh(
+    new THREE.TorusGeometry(r * 0.96, 0.07, 8, 20),
+    mat(colorVeta, { emissive: bioma === 'volcanico' ? '#ea580c' : '#000000', emissiveIntensity: bioma === 'volcanico' ? 1.1 : 0, roughness: 0.5 })
+  );
+  bola.add(aroGiro);
+  bola.position.y = r;
+  g.add(bola);
+  g.userData.bolaRodante = bola;
+  return g;
+});
+
+registrarDibujo('pendulo', (el, ctx) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
+  const altoP = p.altoPivote || 6.0;
+  const largoB = p.largoBrazo || 5.05;
+  const rMaza = p.radioMaza || 0.82;
+  const vano = 11.4;
+  const matMadera = matPolyHaven('madera', '#8c6239');
+  const matPiedra = matPolyHaven('piedra', '#94a3b8');
+  const matHierro = mat('#1e293b', { roughness: 0.32, metalness: 0.85 });
+
+  for (const sx of [-1, 1]) {
+    const xCol = sx * (vano * 0.5);
+    const basa = malla(new THREE.BoxGeometry(1.1, 0.9, 1.1), matPiedra);
+    basa.position.set(xCol, 0.45, 0);
+    const poste = malla(uvEnMetros(new THREE.CylinderGeometry(0.28, 0.34, altoP, 10), 1.8), matMadera);
+    poste.position.set(xCol, altoP * 0.5, 0);
+    g.add(basa, poste);
+  }
+  const travesano = malla(uvEnMetros(new THREE.BoxGeometry(vano + 1.2, 0.42, 0.48), 2.0), matMadera);
+  travesano.position.set(0, altoP + 0.12, 0);
+  const cojinete = malla(new THREE.CylinderGeometry(0.32, 0.32, 0.72, 12).rotateX(Math.PI * 0.5), matHierro);
+  cojinete.position.set(0, altoP, 0);
+  g.add(travesano, cojinete);
+
+  const pivote = new THREE.Group();
+  pivote.position.set(0, altoP, 0);
+  const cadena = malla(new THREE.CylinderGeometry(0.09, 0.09, largoB, 8), matHierro);
+  cadena.position.y = -largoB * 0.5;
+  const maza = malla(
+    new THREE.CylinderGeometry(rMaza * 0.72, rMaza * 0.72, rMaza * 2.1, 14).rotateZ(Math.PI * 0.5),
+    bioma === 'volcanico' ? matPolyHaven('islote_volcanico', '#57534e') : matMadera
+  );
+  maza.position.y = -largoB;
+  const colAlerta = bioma === 'nevado' ? '#38bdf8' : '#ef4444';
+  for (const sx of [-0.65, 0, 0.65]) {
+    const anilla = malla(
+      new THREE.TorusGeometry(rMaza * 0.74, 0.075, 8, 18).rotateY(Math.PI * 0.5),
+      mat(colAlerta, { emissive: colAlerta, emissiveIntensity: 0.45, roughness: 0.3, metalness: 0.6 })
+    );
+    anilla.position.set(sx * rMaza, -largoB, 0);
+    pivote.add(anilla);
+  }
+  pivote.add(cadena, maza);
+  g.add(pivote);
+  g.userData.brazoPendulo = pivote;
+  return g;
+});
+
+registrarDibujo('geiser', (el, ctx) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
+  const r = p.radio || 0.92;
+  const alto = p.altoChorro || 3.5;
+  const esFuego = bioma === 'volcanico' || bioma === 'desierto';
+  const colNucleo = esFuego ? '#ff6a00' : '#38bdf8';
+  const colHalo = esFuego ? '#fde047' : '#e0f2fe';
+
+  const crater = malla(
+    uvEnMetros(new THREE.CylinderGeometry(r * 0.72, r * 1.12, 0.38, 14), 1.6),
+    matPolyHaven(bioma === 'volcanico' ? 'islote_volcanico' : 'piedra', '#64748b')
+  );
+  crater.position.y = 0.16;
+  const matBoca = mat(colNucleo, { emissive: colNucleo, emissiveIntensity: 0.75, roughness: 0.3 });
+  const boca = new THREE.Mesh(new THREE.CircleGeometry(r * 0.62, 16).rotateX(-Math.PI * 0.5), matBoca);
+  boca.position.y = 0.36;
+  g.add(crater, boca);
+
+  const chorro = new THREE.Group();
+  const matChorro = new THREE.MeshBasicMaterial({
+    color: colNucleo,
+    transparent: true,
+    opacity: 0.82,
+    depthWrite: false
+  });
+  const matEspuma = new THREE.MeshBasicMaterial({
+    color: colHalo,
+    transparent: true,
+    opacity: 0.75,
+    depthWrite: false
+  });
+  const colExt = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.78, r * 0.48, alto, 14), matChorro);
+  colExt.position.y = alto * 0.5;
+  const colInt = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.42, r * 0.25, alto * 1.04, 10), matEspuma);
+  colInt.position.y = alto * 0.52;
+  const corona = new THREE.Mesh(new THREE.SphereGeometry(r * 0.82, 12, 10), matEspuma);
+  corona.scale.set(1, 0.55, 1);
+  corona.position.y = alto;
+  chorro.add(colExt, colInt, corona);
+  chorro.position.y = 0.25;
+  chorro.scale.set(0.6, 0.08, 0.6);
+  g.add(chorro);
+
+  g.userData.chorroGeiser = chorro;
+  g.userData.matBocaGeiser = matBoca;
+  g.userData.matChorroGeiser = matChorro;
+  return g;
+});
+
 registrarDibujo('luz', (el, ctx) => {
   const g = new THREE.Group(), p = el.props;
   const bombilla = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), new THREE.MeshBasicMaterial({ color: p.color }));
