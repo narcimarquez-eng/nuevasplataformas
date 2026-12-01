@@ -1250,6 +1250,123 @@ async function main() {
       throw new Error('Falta marcador .hito-jefe en la barra de avance de 1-5');
     }
 
+    // Bloque 5: Insignias en tarjetas de fase, selector de estelas y modal de logros
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.progreso.registrarGemaSecreta('1-1', 'g_test');
+      j.progreso.registrarVictoria(j.MUNDOS[0].fases[0], 42.0, 20, 20, 1, 0);
+      j.progreso.guardarFantasmaRecord('1-1', 42.0, [[0, 0, 0, 0, 0], [42, 50, 10, 50, 0.5]]);
+      j.progreso.setPreferencias({ estelaId: 'esmeralda' });
+      j.mostrarPantalla('fases');
+    });
+    await page.waitForTimeout(300);
+    const infoFasesB5 = await page.evaluate(() => ({
+      badges: document.querySelectorAll('#rejilla-fases .badge-fase').length
+    }));
+    await page.evaluate(() => { window.__JUEGO__.abrirModalLogros(); });
+    await page.waitForTimeout(300);
+    const infoLogrosB5 = await page.evaluate(() => ({
+      visible: !document.getElementById('modal-logros').hidden,
+      total: document.querySelectorAll('#lista-logros .tarjeta-logro').length,
+      conseguidos: document.querySelectorAll('#lista-logros .tarjeta-logro.conseguido').length
+    }));
+    console.log('Info Bloque 5 (Logros y Fases):', { infoFasesB5, infoLogrosB5 });
+    if (infoFasesB5.badges < 2 || !infoLogrosB5.visible || infoLogrosB5.total < 8 || infoLogrosB5.conseguidos < 3) {
+      throw new Error(`Fallo en UI de Bloque 5: ${JSON.stringify({ infoFasesB5, infoLogrosB5 })}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque5_logros_y_fases.png') });
+    console.log('Captura: bloque5_logros_y_fases.png');
+    await page.evaluate(() => { document.getElementById('modal-logros').hidden = true; });
+
+    // Bloque 6a: Tobogán de agua con trampolín de agua, lago y balsas en 1-3
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-3', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    const infoTobAgua = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const tr = j.esc.juego.tramos.find(t => t.tipo === 'tobogan_agua');
+      const eCanal = j.esc.elementos.find(e => e.tipo === 'canal_tobogan_agua');
+      if (tr) {
+        const sObj = tr.s0 + (tr.uRampa || 29) * 0.48;
+        const eje = j.esc.juego.eje;
+        const qT = eje.reduce((best, q) => (Math.abs(q.s - sObj) < Math.abs(best.s - sObj) ? q : best), eje[0]);
+        j.estado.x = qT.x; j.estado.z = qT.z;
+        j.estado.y = window.Escenario.alturaEn(j.esc, qT.x, qT.z) + 0.15;
+        j.estado.vx = qT.tx * 12; j.estado.vz = qT.tz * 12; j.estado.vy = 0;
+        j.estado.enSuelo = true;
+        j.estado.ultimoSueloY = j.estado.y;
+        j.estado.yaw = Math.atan2(qT.tx, qT.tz);
+        j.camara.distBase = 9.0; j.camara.distActual = 9.0;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.16, 0.12);
+      }
+      return { tieneTramo: !!tr, tieneCanal3D: !!(eCanal && j.escena3d.objetos.get(eCanal.id)) };
+    });
+    await page.waitForTimeout(320);
+    console.log('Info Tobogán de Agua 1-3:', infoTobAgua);
+    if (!infoTobAgua.tieneTramo || !infoTobAgua.tieneCanal3D) {
+      throw new Error(`Fallo en tobogan_agua 1-3: ${JSON.stringify(infoTobAgua)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque6_tobogan_agua.png') });
+    console.log('Captura: bloque6_tobogan_agua.png');
+
+    // Bloque 6b: Tirolina aérea + llave/cofre del tesoro en 2-2 (castillo)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('2-2', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    const infoTirCofre = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const cof = j.colisiones.cofresTesoro && j.colisiones.cofresTesoro[0];
+      const ll = j.colisiones.llavesCofre && j.colisiones.llavesCofre[0];
+      const tir = j.colisiones.tirolinas && j.colisiones.tirolinas[0];
+      if (cof) {
+        j.estado.x = cof.x - 1.5; j.estado.z = cof.z - 2.6;
+        j.estado.y = window.Escenario.alturaEn(j.esc, j.estado.x, j.estado.z) + 0.05;
+        j.estado.vx = 0; j.estado.vy = 0; j.estado.vz = 0; j.estado.enSuelo = true;
+        j.estado.yaw = Math.atan2(cof.x - j.estado.x, cof.z - j.estado.z);
+        j.camara.distBase = 8.0; j.camara.distActual = 8.0;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.28, 0.12);
+      }
+      return { tieneCofre: !!cof, tieneLlave: !!ll, tieneTirolina: !!tir };
+    });
+    await page.waitForTimeout(300);
+    console.log('Info Tirolina y Cofre 2-2:', infoTirCofre);
+    if (!infoTirCofre.tieneCofre || !infoTirCofre.tieneLlave || !infoTirCofre.tieneTirolina) {
+      throw new Error(`Faltan elementos Bloque 6 en 2-2: ${JSON.stringify(infoTirCofre)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque6_tirolina_y_cofre.png') });
+    console.log('Captura: bloque6_tirolina_y_cofre.png');
+
+    // Bloque 6c: Corriente térmica en Desierto (3-1) y verificación de hielo en Nieve (4-1)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('4-1', { contrarreloj: false }); });
+    await page.waitForTimeout(1000);
+    const tieneHielo41 = await page.evaluate(() => window.__JUEGO__.colisiones.plataformas.some(p => p.estilo === 'hielo'));
+    if (!tieneHielo41) {
+      throw new Error('Faltan plataformas de hielo en 4-1');
+    }
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('3-1', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    const infoTerm = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const term = j.colisiones.corrientesTermicas && j.colisiones.corrientesTermicas[0];
+      if (term) {
+        j.estado.x = term.x; j.estado.z = term.z - 2.4;
+        j.estado.y = term.yBase + 0.1;
+        j.estado.vx = 0; j.estado.vy = 0; j.estado.vz = 0; j.estado.enSuelo = true;
+        j.estado.yaw = 0;
+        j.camara.distBase = 7.6; j.camara.distActual = 7.6;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(-0.24, 0.10);
+      }
+      return { numTermicas: (j.colisiones.corrientesTermicas || []).length };
+    });
+    await page.waitForTimeout(300);
+    console.log('Info Térmicas 3-1:', infoTerm);
+    if (infoTerm.numTermicas < 1) {
+      throw new Error('Falta corriente térmica en 3-1');
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque6_termica_desierto.png') });
+    console.log('Captura: bloque6_termica_desierto.png');
+
     await ctxPc.close();
 
     // 2. Móvil horizontal (844x390, táctil) en Fase 1-1 Contrarreloj comprobando HUD + botón impulso + salto

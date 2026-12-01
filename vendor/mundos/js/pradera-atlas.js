@@ -1042,8 +1042,8 @@
         C.push(cr, cg, cb);
       };
 
-      pushVert(-rBase, 0, 0, 0, 0.66, 0.68, 0.62);
-      pushVert(rBase, 0, 1, 0, 0.66, 0.68, 0.62);
+      pushVert(-rBase, 0, 0, 0, 0.50, 0.54, 0.48);
+      pushVert(rBase, 0, 1, 0, 0.50, 0.54, 0.48);
       pushVert(-rMid, yMid, 0, 0.5, 0.94, 0.95, 0.92);
       pushVert(rMid, yMid, 1, 0.5, 0.94, 0.95, 0.92);
       pushVert(-rTop, alto, 0, 1, 1.07, 1.07, 1.05);
@@ -1106,7 +1106,7 @@
   function crearGeometriaBambuTupido(THREE, ancho, alto, maxInstancias = 450) {
     const P = [], N = [], U = [], C = [], I = [];
     const niveles = [
-      { rad: ancho * 0.36, y: 0, v: 0, col: [0.58, 0.64, 0.54] },
+      { rad: ancho * 0.36, y: 0, v: 0, col: [0.48, 0.54, 0.45] },
       { rad: ancho * 0.42, y: alto * 0.35, v: 0.35, col: [0.84, 0.89, 0.80] },
       { rad: ancho * 0.49, y: alto * 0.70, v: 0.70, col: [0.97, 1.00, 0.94] },
       { rad: ancho * 0.54, y: alto, v: 1, col: [1.06, 1.07, 1.01] }
@@ -1199,6 +1199,11 @@
     const altoUniform = esLejana ? meta.altoBase * 1.15 : meta.altoBase;
     const swayUniform = esLejana ? meta.swayAmp * 1.15 : meta.swayAmp;
     const pushAmp = (opts && opts.pushAmp != null) ? opts.pushAmp : (meta.pushAmp || 0.22);
+    const uTime = terrainU.uTime || { value: 0 };
+    const uHeroXZ = terrainU.uHeroXZ || { value: new THREE.Vector2(0, 0) };
+    const uSwayAmp = { value: swayUniform };
+    const uSwayFreq = { value: meta.swayFreq };
+    const uAltoBase = { value: altoUniform };
     const uFadeInStart = { value: opts.fadeInStart != null ? opts.fadeInStart : -2.0 };
     const uFadeInEnd = { value: opts.fadeInEnd != null ? opts.fadeInEnd : -1.0 };
     const uFadeStart = { value: opts.fadeStart != null ? opts.fadeStart : (esLejana ? 72.0 : 25.5) };
@@ -1206,75 +1211,95 @@
     const uNubesSombra = terrainU.uNubesSombra || { value: 0 };
     const uEstiloZelda = terrainU.uEstiloZelda || { value: 0 };
 
-    mat.userData = Object.assign(mat.userData || {}, {
-      fadeUniforms: { uFadeInStart, uFadeInEnd, uFadeStart, uFadeEnd }
-    });
-    mat.customProgramCacheKey = () => 'pradera-atlas-v3-' + meta.id + (esLejana ? '-far' : '-near');
-    mat.onBeforeCompile = shader => {
-      shader.uniforms.uTime = terrainU.uTime || { value: 0 };
-      shader.uniforms.uHeroXZ = terrainU.uHeroXZ || { value: new THREE.Vector2(0, 0) };
-      shader.uniforms.uSwayAmp = { value: swayUniform };
-      shader.uniforms.uSwayFreq = { value: meta.swayFreq };
-      shader.uniforms.uAltoBase = { value: altoUniform };
-      shader.uniforms.uFadeInStart = uFadeInStart;
-      shader.uniforms.uFadeInEnd = uFadeInEnd;
-      shader.uniforms.uFadeStart = uFadeStart;
-      shader.uniforms.uFadeEnd = uFadeEnd;
-      shader.uniforms.uNubesSombra = uNubesSombra;
-      shader.uniforms.uEstiloZelda = uEstiloZelda;
+    const aplicarVerticePradera = (shader, incluirNubes) => {
+      Object.assign(shader.uniforms, {
+        uTime,
+        uHeroXZ,
+        uSwayAmp,
+        uSwayFreq,
+        uAltoBase,
+        uFadeInStart,
+        uFadeInEnd,
+        uFadeStart,
+        uFadeEnd
+      });
+      if (incluirNubes) shader.uniforms.uNubesSombra = uNubesSombra;
 
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', [
-          '#include <common>',
-          'uniform float uTime;',
-          'uniform vec2 uHeroXZ;',
-          'uniform float uSwayAmp;',
-          'uniform float uSwayFreq;',
-          'uniform float uAltoBase;',
-          'uniform float uFadeInStart;',
-          'uniform float uFadeInEnd;',
-          'uniform float uFadeStart;',
-          'uniform float uFadeEnd;',
+      const decl = [
+        '#include <common>',
+        'uniform float uTime;',
+        'uniform vec2 uHeroXZ;',
+        'uniform float uSwayAmp;',
+        'uniform float uSwayFreq;',
+        'uniform float uAltoBase;',
+        'uniform float uFadeInStart;',
+        'uniform float uFadeInEnd;',
+        'uniform float uFadeStart;',
+        'uniform float uFadeEnd;',
+        'attribute vec2 aCell;'
+      ];
+      if (incluirNubes) {
+        decl.push(
           'uniform float uNubesSombra;',
-          'attribute vec2 aCell;',
           'varying float vNubeSombra;',
           'float praderaRuido(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453); float b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453); float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453); float d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }'
-        ].join('\n'))
+        );
+      }
+
+      const beginLines = [
+        '#include <begin_vertex>',
+        'vec4 wPosG = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);',
+        'float dHeroG = length(wPosG.xz - uHeroXZ);',
+        'float inF = smoothstep(uFadeInStart, uFadeInEnd, dHeroG);',
+        'float edgeF = inF * (1.0 - smoothstep(uFadeStart, uFadeEnd, dHeroG));',
+        'transformed.y *= edgeF;',
+        'transformed.xz *= (0.45 + 0.55 * edgeF);'
+      ];
+      if (incluirNubes) {
+        beginLines.push(
+          'float pN1 = praderaRuido(wPosG.xz * 0.0036 + vec2(uTime * 0.016, uTime * 0.009));',
+          'float pN2 = praderaRuido(wPosG.xz * 0.0085 - vec2(uTime * 0.011, -uTime * 0.007));',
+          'vNubeSombra = smoothstep(0.46, 0.78, pN1 * 0.72 + pN2 * 0.28) * uNubesSombra;'
+        );
+      }
+      beginLines.push(
+        'float hFlex = clamp(position.y / max(0.05, uAltoBase), 0.0, 1.0);',
+        'float bend = hFlex * hFlex * edgeF;',
+        'float ola = sin(uTime * uSwayFreq - wPosG.x * 0.24 - wPosG.z * 0.19);',
+        'float rafaga = cos(uTime * (uSwayFreq * 1.47) + wPosG.x * 0.61 - wPosG.z * 0.47) * 0.35;',
+        'vec2 worldShift = vec2(0.84, 0.54) * ((ola + rafaga) * uSwayAmp * bend);',
+        esLejana ? '' : [
+          'vec2 toG = wPosG.xz - uHeroXZ;',
+          `float pushH = (1.0 - smoothstep(0.20, 1.15, dHeroG)) * ${Number(pushAmp).toFixed(3)} * bend;`,
+          'worldShift += (toG / max(dHeroG, 0.001)) * pushH;'
+        ].join('\n'),
+        'vec2 c0 = instanceMatrix[0].xz;',
+        'vec2 c2 = instanceMatrix[2].xz;',
+        'float detXZ = c0.x * c2.y - c2.x * c0.y;',
+        'if (abs(detXZ) > 0.0001) {',
+        '\ttransformed.x += (worldShift.x * c2.y - worldShift.y * c2.x) / detXZ;',
+        '\ttransformed.z += (c0.x * worldShift.y - c0.y * worldShift.x) / detXZ;',
+        '}'
+      );
+
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', decl.join('\n'))
         .replace('#include <uv_vertex>', [
           '#include <uv_vertex>',
           '#ifdef USE_MAP',
           '\tvMapUv = aCell * 0.5 + vec2(0.008) + vMapUv * 0.484;',
           '#endif'
         ].join('\n'))
-        .replace('#include <begin_vertex>', [
-          '#include <begin_vertex>',
-          'vec4 wPosG = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);',
-          'float dHeroG = length(wPosG.xz - uHeroXZ);',
-          'float inF = smoothstep(uFadeInStart, uFadeInEnd, dHeroG);',
-          'float edgeF = inF * (1.0 - smoothstep(uFadeStart, uFadeEnd, dHeroG));',
-          'transformed.y *= edgeF;',
-          'transformed.xz *= (0.45 + 0.55 * edgeF);',
-          'float pN1 = praderaRuido(wPosG.xz * 0.0036 + vec2(uTime * 0.016, uTime * 0.009));',
-          'float pN2 = praderaRuido(wPosG.xz * 0.0085 - vec2(uTime * 0.011, -uTime * 0.007));',
-          'vNubeSombra = smoothstep(0.46, 0.78, pN1 * 0.72 + pN2 * 0.28) * uNubesSombra;',
-          'float hFlex = clamp(position.y / max(0.05, uAltoBase), 0.0, 1.0);',
-          'float bend = hFlex * hFlex * edgeF;',
-          'float ola = sin(uTime * uSwayFreq - wPosG.x * 0.24 - wPosG.z * 0.19);',
-          'float rafaga = cos(uTime * (uSwayFreq * 1.47) + wPosG.x * 0.61 - wPosG.z * 0.47) * 0.35;',
-          'vec2 worldShift = vec2(0.84, 0.54) * ((ola + rafaga) * uSwayAmp * bend);',
-          esLejana ? '' : [
-            'vec2 toG = wPosG.xz - uHeroXZ;',
-            `float pushH = (1.0 - smoothstep(0.20, 1.15, dHeroG)) * ${Number(pushAmp).toFixed(3)} * bend;`,
-            'worldShift += (toG / max(dHeroG, 0.001)) * pushH;'
-          ].join('\n'),
-          'vec2 c0 = instanceMatrix[0].xz;',
-          'vec2 c2 = instanceMatrix[2].xz;',
-          'float detXZ = c0.x * c2.y - c2.x * c0.y;',
-          'if (abs(detXZ) > 0.0001) {',
-          '\ttransformed.x += (worldShift.x * c2.y - worldShift.y * c2.x) / detXZ;',
-          '\ttransformed.z += (c0.x * worldShift.y - c0.y * worldShift.x) / detXZ;',
-          '}'
-        ].filter(Boolean).join('\n'));
+        .replace('#include <begin_vertex>', beginLines.filter(Boolean).join('\n'));
+    };
+
+    mat.userData = Object.assign(mat.userData || {}, {
+      fadeUniforms: { uFadeInStart, uFadeInEnd, uFadeStart, uFadeEnd }
+    });
+    mat.customProgramCacheKey = () => 'pradera-atlas-v3-' + meta.id + (esLejana ? '-far' : '-near');
+    mat.onBeforeCompile = shader => {
+      aplicarVerticePradera(shader, true);
+      shader.uniforms.uEstiloZelda = uEstiloZelda;
 
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', [
@@ -1297,17 +1322,29 @@
         ].join('\n'));
     };
 
+    const proyectaSombra = !!(opts && opts.castShadow);
     const mesh = new THREE.InstancedMesh(geo, mat, maxInstancias);
     // Pre-inicializar instanceColor evita recompilar shaders al usar setColorAt más tarde
     if (typeof mesh.setColorAt === 'function' && typeof THREE.Color === 'function') {
       mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     }
+    if (!esLejana && (meta.id === 'hierbaAlta' || meta.id === 'bambu') && typeof THREE.MeshDepthMaterial === 'function') {
+      const depthMat = new THREE.MeshDepthMaterial({
+        depthPacking: THREE.RGBADepthPacking,
+        map: tex,
+        alphaTest,
+        side: THREE.DoubleSide
+      });
+      depthMat.customProgramCacheKey = () => 'pradera-atlas-depth-v1-' + meta.id;
+      depthMat.onBeforeCompile = shader => aplicarVerticePradera(shader, false);
+      mesh.customDepthMaterial = depthMat;
+    }
     mesh.name = (esLejana ? 'PraderaAtlasLejos_' : 'PraderaAtlas_') + meta.id;
     mesh.frustumCulled = false;
     mesh.receiveShadow = !esLejana;
-    mesh.castShadow = false;
+    mesh.castShadow = proyectaSombra;
     mesh.userData = Object.assign(mesh.userData || {}, {
-      sinSombra: true,
+      sinSombra: !proyectaSombra,
       atlasTipo: meta.id,
       atlasTex: tex,
       esLejana

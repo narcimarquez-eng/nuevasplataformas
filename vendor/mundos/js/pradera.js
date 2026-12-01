@@ -20,6 +20,8 @@ export const RADIOS_PRADERA = {
 };
 // Color según el suelo donde crece (hierba seca más amarilla, musgo más oscuro…)
 const TINTE_SUELO = { 1: [1, 1, 1], 2: [1.18, 1.03, 0.6], 10: [0.78, 0.94, 0.74], 3: [1.05, 0.96, 0.78], 5: [1.12, 1.02, 0.72], 8: [0.86, 0.86, 0.7], 6: [1.05, 1.08, 1.1] };
+const SOMBRA_TAM = { hierba: 1.18, flores: 1.08, trigo: 1.24, hierbaAlta: 1.40, bambu: 1.28 };
+const SOMBRA_ALFA = { hierba: 0.38, flores: 0.33, trigo: 0.42, hierbaAlta: 0.46, bambu: 0.48 };
 
 function hash(ix, iz, k) {
   let h = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263) ^ Math.imul(k + 1, 2246822519);
@@ -33,24 +35,169 @@ export class Pradera {
     this.o = opts;
     this.r = RADIOS_PRADERA[opts.calidad] || RADIOS_PRADERA.media;
     this.grupo = new THREE.Group(); this.grupo.name = 'pradera';
-    this.u = { uTime: { value: 0 }, uHeroXZ: { value: new THREE.Vector2() } };
+    this.u = {
+      uTime: { value: 0 },
+      uHeroXZ: { value: new THREE.Vector2() },
+      uDirSol: { value: new THREE.Vector3(0.45, 0.55, 0.55).normalize() },
+      uFuerzaSol: { value: 0.9 },
+      uSombraFadeStart: { value: this.r.cerca * 0.68 },
+      uSombraFadeEnd: { value: this.r.cerca * 0.95 }
+    };
     this.cache = new Map();     // 'tx,tz,nivel' → { tipo: { m: Float32Array, c: Float32Array, col: Float32Array, n } }
     this.capas = null;
+    this.sombraContacto = null;
     this.centro = null;
     this.visible = true;
+  }
+  _crearSombraContacto(capCerca) {
+    const geoS = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const attrAlfa = new THREE.InstancedBufferAttribute(new Float32Array(capCerca), 1);
+    attrAlfa.setUsage(THREE.DynamicDrawUsage);
+    geoS.setAttribute('aAlpha', attrAlfa);
+    const matS = new THREE.ShaderMaterial({
+      uniforms: {
+        uHeroXZ: this.u.uHeroXZ,
+        uDirSol: this.u.uDirSol,
+        uFuerzaSol: this.u.uFuerzaSol,
+        uSombraFadeStart: this.u.uSombraFadeStart,
+        uSombraFadeEnd: this.u.uSombraFadeEnd
+      },
+      vertexShader: [
+        'uniform vec2 uHeroXZ;',
+        'uniform vec3 uDirSol;',
+        'uniform float uFuerzaSol;',
+        'uniform float uSombraFadeStart;',
+        'uniform float uSombraFadeEnd;',
+        'attribute float aAlpha;',
+        'varying vec2 vUvS;',
+        'varying float vFade;',
+        'void main() {',
+        '  vUvS = uv;',
+        '  vec4 baseW = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);',
+        '  float dH = length(baseW.xz - uHeroXZ);',
+        '  float fDist = 1.0 - smoothstep(uSombraFadeStart, uSombraFadeEnd, dH);',
+        '  vFade = aAlpha * fDist * (0.58 + 0.42 * uFuerzaSol);',
+        '  vec3 localPos = position * fDist;',
+        '  vec4 wPos = instanceMatrix * vec4(localPos, 1.0);',
+        '  vec3 terrN = normalize(mat3(instanceMatrix) * vec3(0.0, 1.0, 0.0));',
+        '  vec3 sunHoriz = vec3(-uDirSol.x, 0.0, -uDirSol.z);',
+        '  float shLen = length(sunHoriz);',
+        '  vec3 sunAway = shLen > 0.001 ? (sunHoriz / shLen) : vec3(-0.6, 0.0, -0.8);',
+        '  vec3 tangentDir = sunAway - terrN * dot(sunAway, terrN);',
+        '  float tdLen = length(tangentDir);',
+        '  if (tdLen > 0.001) tangentDir /= tdLen;',
+        '  float elev = clamp(uDirSol.y, 0.25, 0.96);',
+        '  float tramo = clamp((0.78 - elev) * 0.55, 0.06, 0.28) * uFuerzaSol;',
+        '  float tamInst = length(vec3(instanceMatrix[0].xyz));',
+        '  float proy = dot(wPos.xz - baseW.xz, sunAway.xz);',
+        '  float estiro = max(0.0, proy) * tramo * 1.15;',
+        '  wPos.xyz += tangentDir * (tamInst * tramo * 0.42 * fDist + estiro * fDist);',
+        '  gl_Position = projectionMatrix * viewMatrix * modelMatrix * wPos;',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'varying vec2 vUvS;',
+        'varying float vFade;',
+        'void main() {',
+        '  if (vFade <= 0.004) discard;',
+        '  vec2 p = vUvS * 2.0 - 1.0;',
+        '  float r2 = dot(p, p);',
+        '  if (r2 >= 1.0) discard;',
+        '  float rad = pow(1.0 - r2, 1.85);',
+        '  float alfa = rad * vFade;',
+        '  if (alfa <= 0.004) discard;',
+        '  gl_FragColor = vec4(0.05, 0.09, 0.05, alfa);',
+        '}'
+      ].join('\n'),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      side: THREE.FrontSide
+    });
+    const sc = new THREE.InstancedMesh(geoS, matS, capCerca);
+    sc.name = 'PraderaSombrasContacto';
+    sc.frustumCulled = false;
+    sc.castShadow = false;
+    sc.receiveShadow = false;
+    sc.renderOrder = 1;
+    sc.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    sc.count = 0;
+    sc.visible = false;
+    this.grupo.add(sc);
+    return sc;
+  }
+  _destruirCapas() {
+    if (this.capas) {
+      for (const tipo of TIPOS) {
+        const par = this.capas[tipo];
+        if (!par) continue;
+        for (const m of [par.cerca, par.lejos]) {
+          if (!m) continue;
+          this.grupo.remove(m);
+          if (m.geometry) m.geometry.dispose();
+          if (m.customDepthMaterial) m.customDepthMaterial.dispose();
+          if (m.material) {
+            if (m.material.map && m === par.cerca) m.material.map.dispose();
+            m.material.dispose();
+          }
+        }
+      }
+      this.capas = null;
+    }
+    if (this.sombraContacto) {
+      this.grupo.remove(this.sombraContacto);
+      if (this.sombraContacto.geometry) this.sombraContacto.geometry.dispose();
+      if (this.sombraContacto.material) this.sombraContacto.material.dispose();
+      this.sombraContacto = null;
+    }
   }
   _crearCapas() {
     if (!L) { console.warn('Falta PraderaAtlasLib (js/pradera-atlas.js)'); return; }
     const r = this.r, rend = this.o.renderer;
     const capCerca = Math.ceil(Math.PI * (r.cerca + TESELA * 1.5) ** 2 / (r.paso * r.paso));
     const capLejos = Math.ceil(Math.PI * (r.lejos + TESELA * 1.5) ** 2 / (r.pasoLejos * r.pasoLejos));
+    const esAlta = this.o.calidad === 'alta';
     this.capas = {};
     for (const tipo of TIPOS) {
-      const cerca = L.crearCapaPradera(THREE, tipo, capCerca, this.u, rend, { fadeStart: r.cerca - 9, fadeEnd: r.cerca });
+      const proyecta = esAlta && (tipo === 'hierbaAlta' || tipo === 'bambu');
+      const cerca = L.crearCapaPradera(THREE, tipo, capCerca, this.u, rend, {
+        fadeStart: r.cerca - 9,
+        fadeEnd: r.cerca,
+        castShadow: proyecta
+      });
       const lejos = L.crearCapaPradera(THREE, tipo, capLejos, this.u, rend, { esLejana: true, texCompartida: cerca.userData.atlasTex, fadeInStart: r.cerca - 9, fadeInEnd: r.cerca - 1, fadeStart: r.lejos - 30, fadeEnd: r.lejos });
       for (const m of [cerca, lejos]) { m.visible = true; m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.grupo.add(m); }
       this.capas[tipo] = { cerca, lejos };
     }
+    this.sombraContacto = this._crearSombraContacto(capCerca);
+  }
+  setSol(dirSol, fuerzaDia = 1) {
+    if (dirSol) this.u.uDirSol.value.copy(dirSol).normalize();
+    this.u.uFuerzaSol.value = Math.max(0.15, Math.min(1, fuerzaDia == null ? 1 : fuerzaDia));
+  }
+  setCalidad(calidad) {
+    this.o.calidad = calidad || 'media';
+    this.r = RADIOS_PRADERA[this.o.calidad] || RADIOS_PRADERA.media;
+    this.u.uSombraFadeStart.value = this.r.cerca * 0.68;
+    this.u.uSombraFadeEnd.value = this.r.cerca * 0.95;
+    const esAlta = this.o.calidad === 'alta';
+    if (this.capas) {
+      const capNecesaria = Math.ceil(Math.PI * (this.r.cerca + TESELA * 1.5) ** 2 / (this.r.paso * this.r.paso));
+      if (this.sombraContacto && capNecesaria > this.sombraContacto.instanceMatrix.count) {
+        this._destruirCapas();
+      } else {
+        for (const tipo of TIPOS) {
+          const c = this.capas[tipo] && this.capas[tipo].cerca;
+          if (!c) continue;
+          const proyecta = esAlta && (tipo === 'hierbaAlta' || tipo === 'bambu');
+          c.castShadow = proyecta;
+          if (c.userData) c.userData.sinSombra = !proyecta;
+        }
+      }
+    }
+    this.invalidar();
   }
 
   // Escenario y escena (para la altura, los caminos y las áreas que no llevan hierba)
@@ -122,7 +269,9 @@ export class Pradera {
     const esc = this.esc, pasoC = lejos ? this.r.pasoLejos : this.r.paso;
     const n = Math.ceil(TESELA / pasoC), pasoR = TESELA / n;
     const listas = {};
+    const sombras = lejos ? null : { m: [], a: [] };
     const q = new THREE.Quaternion(), qi = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), m4 = new THREE.Matrix4(), eje = new THREE.Vector3(0, 1, 0);
+    const nTerr = new THREE.Vector3(), qS = new THREE.Quaternion(), vS = new THREE.Vector3(), sS = new THREE.Vector3(), mS = new THREE.Matrix4();
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
       const ix = tx * n + a, iz = tz * n + b;
       const r1 = hash(ix, iz, lejos ? 7 : 1), r2 = hash(ix, iz, 2), r3 = hash(ix, iz, 3), r4 = hash(ix, iz, 4);
@@ -174,9 +323,19 @@ export class Pradera {
       const ti = (tipo === 'hierba' || tipo === 'hierbaAlta') ? (TINTE_SUELO[veg.suelo] || TINTE_SUELO[1]) : [1, 1, 1];
       const bri = (0.9 + r1 * 0.2) * (1 - sombra * 0.28) * (1 + zona * 0.06);
       l.col.push(ti[0] * bri, ti[1] * bri, ti[2] * bri * (1 + sombra * 0.05));
+      if (sombras) {
+        nTerr.set(-hx, 1.6, -hz).normalize();
+        qS.setFromUnitVectors(eje, nTerr);
+        const tamS = (SOMBRA_TAM[tipo] || 1.15) * tam;
+        const alfaS = (SOMBRA_ALFA[tipo] || 0.36) * (1 - sombra * 0.25);
+        mS.compose(vS.set(x, y + 0.062, z), qS, sS.set(tamS, 1, tamS));
+        for (const e of mS.elements) sombras.m.push(e);
+        sombras.a.push(alfaS);
+      }
     }
     t = {};
     for (const [tipo, l] of Object.entries(listas)) t[tipo] = { m: new Float32Array(l.m), c: new Float32Array(l.c), col: new Float32Array(l.col), n: l.c.length / 2 };
+    if (sombras && sombras.a.length > 0) t._sombras = { m: new Float32Array(sombras.m), a: new Float32Array(sombras.a), n: sombras.a.length };
     this.cache.set(clave, t);
     if (this.cache.size > 1500) { const k = this.cache.keys().next().value; this.cache.delete(k); }
     return t;
@@ -196,6 +355,7 @@ export class Pradera {
       .concat(this.esc.elementos.filter(e => e.tipo === 'lago').map(e => ({ x: e.x, z: e.z, r: e.props.radio * 0.85 })));
     const cuenta = {};
     for (const tipo of TIPOS) cuenta[tipo] = { cerca: 0, lejos: 0 };
+    let cuentaSombras = 0;
     const r = this.r, tMax = Math.ceil(r.lejos / TESELA) + 1;
     const tcx = Math.floor(cx / TESELA), tcz = Math.floor(cz / TESELA);
     const m = this.esc.terreno.tam / 2;
@@ -220,6 +380,18 @@ export class Pradera {
         const t = this._tesela(tx, tz, lejos);
         if (!t) continue;
         for (const [tipo, d] of Object.entries(t)) {
+          if (tipo === '_sombras') {
+            if (this.sombraContacto) {
+              const libreS = this.sombraContacto.instanceMatrix.count - cuentaSombras;
+              const nnS = Math.min(d.n, libreS);
+              if (nnS > 0) {
+                this.sombraContacto.instanceMatrix.array.set(nnS === d.n ? d.m : d.m.subarray(0, nnS * 16), cuentaSombras * 16);
+                this.sombraContacto.geometry.attributes.aAlpha.array.set(nnS === d.n ? d.a : d.a.subarray(0, nnS), cuentaSombras);
+                cuentaSombras += nnS;
+              }
+            }
+            continue;
+          }
           const capa = this.capas[tipo][lejos ? 'lejos' : 'cerca'], k = lejos ? 'lejos' : 'cerca';
           const i0 = cuenta[tipo][k], libre = capa.instanceMatrix.count - i0;
           const nn = Math.min(d.n, libre);
@@ -237,6 +409,14 @@ export class Pradera {
       // solo se sube a la GPU la parte usada de cada búfer
       for (const [a, ancho] of [[capa.instanceMatrix, 16], [capa.instanceColor, 3], [capa.geometry.attributes.aCell, 2]]) {
         a.clearUpdateRanges(); if (n) a.addUpdateRange(0, n * ancho); a.needsUpdate = n > 0;
+      }
+    }
+    if (this.sombraContacto) {
+      const sc = this.sombraContacto;
+      sc.count = cuentaSombras;
+      sc.visible = cuentaSombras > 0;
+      for (const [a, ancho] of [[sc.instanceMatrix, 16], [sc.geometry.attributes.aAlpha, 1]]) {
+        a.clearUpdateRanges(); if (cuentaSombras) a.addUpdateRange(0, cuentaSombras * ancho); a.needsUpdate = cuentaSombras > 0;
       }
     }
     this.cuenta = cuenta;

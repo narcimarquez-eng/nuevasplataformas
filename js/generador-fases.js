@@ -79,7 +79,7 @@ export const TIPOS_FASE_ALEATORIA = [
     recorridosPref: ['islas', 'herradura', 'zigzag', 'espiral', 'canon', 'descenso'],
     intros: ['directo', 'islas_inicio', 'tobogan_inicio', 'muelles_inicio', 'pasarela', 'trampolin', 'pilares'],
     bloques: [
-      'zigzag_islas', 'muralla', 'castillo', 'cueva', 'cascada', 'cornisa', 'tobogan_salto', 'aldea', 'lago_salto',
+      'zigzag_islas', 'muralla', 'castillo', 'tobogan_agua', 'cueva', 'cascada', 'cornisa', 'tobogan_salto', 'aldea', 'lago_salto',
       'slalom_molinos', 'canon_mixto', 'doble_puente', 'trampolines_canon', 'muro', 'rio', 'tobogan', 'moviles'
     ],
     finales: ['trampolines', 'moviles', 'fragiles', 'pasarela', 'muro', 'molinos', 'abismo']
@@ -94,7 +94,7 @@ export const TIPOS_FASE_ALEATORIA = [
     recorridosPref: ['descenso', 'ese_veloz', 'zigzag', 'canon', 'herradura'],
     intros: ['directo', 'tobogan_inicio', 'muelles_inicio', 'descenso'],
     bloques: [
-      'tobogan_salto', 'tobogan', 'rampa_descenso', 'slalom_molinos',
+      'tobogan_agua', 'tobogan_salto', 'tobogan', 'rampa_descenso', 'slalom_molinos',
       'doble_puente', 'lago_salto', 'trampolines_canon'
     ],
     finales: ['trampolines', 'pasarela', 'molinos']
@@ -120,7 +120,7 @@ export const TIPOS_FASE_ALEATORIA = [
     descripcion: 'Archipiélagos sobre el mar o magma, balsas, muelles, cañones de agua y puentes dobles.',
     recorridosPref: ['islas', 'islas', 'herradura', 'canon'],
     intros: ['directo', 'islas_inicio', 'pasarela', 'pilares'],
-    bloques: ['lago_salto', 'zigzag_islas', 'rio', 'lago', 'doble_puente', 'canon_mixto'],
+    bloques: ['tobogan_agua', 'lago_salto', 'zigzag_islas', 'rio', 'lago', 'doble_puente', 'canon_mixto'],
     finales: ['abismo', 'moviles', 'pasarela']
   },
   {
@@ -185,6 +185,7 @@ export const LONGITUDES_ALEATORIAS = [
 const NOMBRES_BLOQUE = {
   aldea: 'Aldea',
   tobogan: 'Tobogán',
+  tobogan_agua: 'Tobogán de agua',
   tobogan_salto: 'Supertubogán',
   lago_salto: 'Lago',
   molinos: 'Molinos',

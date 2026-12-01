@@ -83,6 +83,10 @@ export function prepararColisionesNivel(esc, Escenario) {
   const arosTiempo = [];
   const estrellasAldea = [];
   const gemasSecretas = [];
+  const corrientesTermicas = [];
+  const tirolinas = [];
+  const llavesCofre = [];
+  const cofresTesoro = [];
   const checkpoints = [];
   const solidosCamara = [];
   let inicio = { x: 0, z: 0, y: Escenario.alturaEn(esc, 0, 0), rotY: 0 };
@@ -575,6 +579,55 @@ export function prepararColisionesNivel(esc, Escenario) {
         radio: 1.45 * (p.tam || 1),
         recogida: false
       });
+    } else if (el.tipo === 'corriente_termica') {
+      corrientesTermicas.push({
+        id: el.id,
+        x: el.x,
+        yBase,
+        z: el.z,
+        radio: p.radio || 2.3,
+        alto: p.alto || 8.5,
+        fuerza: p.fuerza || 26
+      });
+    } else if (el.tipo === 'tirolina') {
+      const dxT = p.dx || 0;
+      const dyT = p.dy || -2;
+      const dzT = p.dz || 18;
+      const largo = Math.max(2, Math.hypot(dxT, dyT, dzT));
+      tirolinas.push({
+        id: el.id,
+        x0: el.x,
+        y0: yBase,
+        z0: el.z,
+        dx: dxT,
+        dy: dyT,
+        dz: dzT,
+        x1: el.x + dxT,
+        y1: yBase + dyT,
+        z1: el.z + dzT,
+        largo,
+        vel: p.vel || 13.5,
+        progActual: 0
+      });
+    } else if (el.tipo === 'llave_cofre') {
+      llavesCofre.push({
+        id: el.id,
+        grupoId: p.grupoId || '1',
+        x: el.x,
+        y: yBase + 1.0,
+        z: el.z,
+        recogida: false
+      });
+    } else if (el.tipo === 'cofre_tesoro') {
+      cofresTesoro.push({
+        id: el.id,
+        grupoId: p.grupoId || '1',
+        monedas: p.monedas || 8,
+        x: el.x,
+        yBase,
+        z: el.z,
+        abierto: false
+      });
     } else if (el.tipo === 'torre_castillo') {
       solidosCamara.push({
         tipo: 'cilindro',
@@ -643,10 +696,18 @@ export function prepararColisionesNivel(esc, Escenario) {
       if (tr.tipo === 'cueva') {
         cuevas.push({ s0: tr.s0, s1: tr.s1, h0: tr.h0, h1: tr.h1 });
       }
-      if (tr.tipo !== 'tobogan') continue;
-      for (const q of eje) {
-        if (q.s >= tr.s0 + 1 && q.s <= tr.s1 - 1) {
-          toboganesPuntos.push({ x: q.x, z: q.z, tx: q.tx, tz: q.tz });
+      if (tr.tipo === 'tobogan') {
+        for (const q of eje) {
+          if (q.s >= tr.s0 + 1 && q.s <= tr.s1 - 1) {
+            toboganesPuntos.push({ x: q.x, z: q.z, tx: q.tx, tz: q.tz, esAgua: false });
+          }
+        }
+      } else if (tr.tipo === 'tobogan_agua') {
+        const sFinSlide = tr.s0 + Math.max(8, (tr.uRampa || 29) - 2.4);
+        for (const q of eje) {
+          if (q.s >= tr.s0 + 1 && q.s <= sFinSlide) {
+            toboganesPuntos.push({ x: q.x, z: q.z, tx: q.tx, tz: q.tz, esAgua: true });
+          }
         }
       }
     }
@@ -672,6 +733,10 @@ export function prepararColisionesNivel(esc, Escenario) {
     arosTiempo,
     estrellasAldea,
     gemasSecretas,
+    corrientesTermicas,
+    tirolinas,
+    llavesCofre,
+    cofresTesoro,
     toboganesPuntos,
     cuevas,
     checkpoints,
@@ -734,6 +799,14 @@ export function crearEstadoJugador(colisiones, opts = {}) {
     inerciaPlatX: 0,
     inerciaPlatZ: 0,
     enTobogan: false,
+    enToboganAgua: false,
+    enTirolina: null,
+    progTirolina: 0,
+    tCooldownTirolina: 0,
+    llavesRecogidas: {},
+    cofresAbiertos: 0,
+    tAvisoCofre: 0,
+    tSonidoTermica: 0,
     enCueva: false,
     tInvulnGolpe: 0,
     tTurboPad: 0,
@@ -809,6 +882,8 @@ function pendienteEn(esc, Escenario, x, z) {
 function detectarSuperficie(esc, Escenario, estado) {
   if (estado.enPlataforma) {
     const est = estado.enPlataforma.estilo;
+    if (est === 'hielo') return 'hielo';
+    if (est === 'trampolin_agua') return 'agua';
     if (est === 'madera' || est === 'trampolin' || est === 'cornisa' || est === 'puente_levadizo') return 'madera';
     if (est === 'piedra' || est === 'turbo_suelo' || est === 'muralla_adarve') return 'piedra';
     if (est === 'balsa') {
@@ -1052,6 +1127,9 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
   estado.tPostPicado = Math.max(0, (estado.tPostPicado || 0) - clampedDt);
   estado.tCooldownPared = Math.max(0, (estado.tCooldownPared || 0) - clampedDt);
   estado.tCooldownAgarre = Math.max(0, (estado.tCooldownAgarre || 0) - clampedDt);
+  estado.tCooldownTirolina = Math.max(0, (estado.tCooldownTirolina || 0) - clampedDt);
+  estado.tAvisoCofre = Math.max(0, (estado.tAvisoCofre || 0) - clampedDt);
+  estado.tSonidoTermica = Math.max(0, (estado.tSonidoTermica || 0) - clampedDt);
   if (estado.tCombo > 0) {
     estado.tCombo = Math.max(0, estado.tCombo - clampedDt);
     if (estado.tCombo === 0) estado.comboMonedas = 0;
@@ -1211,9 +1289,50 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       estado.inerciaPlatZ *= amort;
     }
 
-    // Detección de tobogán y de túnel de cueva
+    // 0b. Tirolinas aéreas: enganche al cable cerca del inicio y deslizamiento guiado
+    if (!estado.enTirolina && !estado.derrota && !estado.esSimulacionBot && (estado.tCooldownTirolina || 0) <= 0) {
+      for (const tir of colisiones.tirolinas || []) {
+        const dTir = Math.hypot(estado.x - tir.x0, estado.y - (tir.y0 + 1.0), estado.z - tir.z0);
+        if (dTir <= 1.45 && estado.y >= tir.y0 - 0.6 && estado.y <= tir.y0 + 3.2) {
+          estado.enTirolina = tir;
+          estado.progTirolina = 0;
+          estado.enAgarre = false;
+          estado.enPicado = false;
+          estado.enSuelo = false;
+          estado.enPlataforma = null;
+          estado.yaw = Math.atan2(tir.dx, tir.dz);
+          tir.progActual = 0;
+          eventos.push({ tipo: 'tirolina_inicio', id: tir.id });
+          break;
+        }
+      }
+    }
+    if (estado.enTirolina) {
+      const tir = estado.enTirolina;
+      estado.progTirolina = Math.min(1, estado.progTirolina + (tir.vel / tir.largo) * hDt);
+      tir.progActual = estado.progTirolina;
+      estado.x = tir.x0 + tir.dx * estado.progTirolina;
+      estado.y = tir.y0 + 0.55 + tir.dy * estado.progTirolina;
+      estado.z = tir.z0 + tir.dz * estado.progTirolina;
+      estado.vx = (tir.dx / tir.largo) * tir.vel;
+      estado.vy = (tir.dy / tir.largo) * tir.vel;
+      estado.vz = (tir.dz / tir.largo) * tir.vel;
+      estado.yaw = Math.atan2(tir.dx, tir.dz);
+      if (pulsoSalto || estado.progTirolina >= 1) {
+        estado.enTirolina = null;
+        estado.tCooldownTirolina = 0.65;
+        estado.vy = pulsoSalto ? 10.2 : 4.2;
+        estado.dobleSaltoDisp = true;
+        estado.saltosAereosRestantes = 1;
+        eventos.push({ tipo: 'tirolina_fin', id: tir.id, salto: !!pulsoSalto });
+      }
+      continue;
+    }
+
+    // Detección de tobogán (normal y de agua) y de túnel de cueva
     const tob = estado.enSuelo && !estado.enPlataforma ? buscarToboganEn(colisiones, estado.x, estado.z) : null;
     estado.enTobogan = !!tob;
+    estado.enToboganAgua = !!(tob && tob.esAgua);
     if (colisiones.cuevas && colisiones.cuevas.length && colisiones.eje) {
       const sCuevaAct = proyectarSEnEje(colisiones.eje, estado.x, estado.z);
       estado.enCueva = colisiones.cuevas.some(c => sCuevaAct >= c.s0 - 1.2 && sCuevaAct <= c.s1 + 1.2);
@@ -1221,15 +1340,16 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       estado.enCueva = false;
     }
 
-    // 1. Aceleración horizontal (con turbo / pad / tobogán / inercia de plataforma móvil)
+    // 1. Aceleración horizontal (con turbo / pad / tobogán / hielo deslizante / inercia de plataforma móvil)
     const multTurbo = estado.poderes?.turbo > 0 ? 1.48 : 1;
     const multPad = estado.tTurboPad > 0 ? 1.65 : 1;
-    const velMaxEf = P.velMax * Math.max(multTurbo, multPad);
+    const enHielo = estado.enSuelo && estado.superficie === 'hielo';
+    const velMaxEf = P.velMax * Math.max(multTurbo, multPad) * (enHielo ? 1.14 : 1);
     let objetivoVx = dirX * velMaxEf * intensidad + (!estado.enSuelo ? (estado.inerciaPlatX || 0) : 0);
     let objetivoVz = dirZ * velMaxEf * intensidad + (!estado.enSuelo ? (estado.inerciaPlatZ || 0) : 0);
 
     if (tob) {
-      const velTob = 14.2 * (estado.poderes?.turbo > 0 ? 1.15 : 1);
+      const velTob = (tob.esAgua ? 15.2 : 14.2) * (estado.poderes?.turbo > 0 ? 1.15 : 1);
       objetivoVx = tob.tx * velTob + dirX * 4.5 * intensidad;
       objetivoVz = tob.tz * velTob + dirZ * 4.5 * intensidad;
     } else if (estado.tImpulsoDash > 0) {
@@ -1239,12 +1359,14 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
     }
 
     const acelAireEf = estado.modoAyuda ? P.acelAire * 1.24 : P.acelAire;
+    const acelSueloEf = enHielo ? P.acelSuelo * 0.34 : P.acelSuelo * Math.max(1, multTurbo * 0.9);
+    const frenoSueloEf = enHielo ? P.frenoSuelo * 0.16 : (estado.tTurboPad > 0 ? 14 : P.frenoSuelo);
     const acel = estado.tImpulsoDash > 0
       ? 85
       : tob
-        ? 26
+        ? (tob.esAgua ? 30 : 26)
         : (estado.enSuelo
-          ? (intensidad > 0.05 ? P.acelSuelo * Math.max(1, multTurbo * 0.9) : (estado.tTurboPad > 0 ? 14 : P.frenoSuelo))
+          ? (intensidad > 0.05 ? acelSueloEf : frenoSueloEf)
           : (intensidad > 0.05 ? acelAireEf : P.frenoAire));
 
     const dvx = objetivoVx - estado.vx;
@@ -1435,6 +1557,25 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       estado.vy = Math.max(-P.velCaidaMax, estado.vy - grav * hDt);
       if (estado.enPared && estado.vy < -3.4) {
         estado.vy = -3.4;
+      }
+    }
+
+    // 3b. Corrientes térmicas ascendentes (elevan y recargan doble salto)
+    if (!estado.derrota) {
+      for (const term of colisiones.corrientesTermicas || []) {
+        const dH = Math.hypot(estado.x - term.x, estado.z - term.z);
+        if (dH <= term.radio && estado.y >= term.yBase - 0.5 && estado.y <= term.yBase + term.alto) {
+          estado.vy = Math.min(10.5, Math.max(estado.vy + term.fuerza * hDt, 6.2));
+          estado.enSuelo = false;
+          estado.enPlataforma = null;
+          estado.dobleSaltoDisp = true;
+          estado.saltosAereosRestantes = Math.max(estado.saltosAereosRestantes || 0, 1);
+          if ((estado.tSonidoTermica || 0) <= 0) {
+            estado.tSonidoTermica = 0.9;
+            eventos.push({ tipo: 'corriente_termica', id: term.id, x: term.x, y: estado.y, z: term.z });
+          }
+          break;
+        }
       }
     }
 
@@ -1797,6 +1938,35 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
         estado.poderes.turbo = Math.max(estado.poderes.turbo || 0, 6.0);
         if (estado.modoContrarreloj) estado.tiempoRestante += 4;
         eventos.push({ tipo: 'gema_secreta', id: gema.id, x: gema.x, y: gema.y, z: gema.z });
+      }
+    }
+
+    // 7c-ter. Llaves y cofres del tesoro
+    for (const ll of colisiones.llavesCofre || []) {
+      if (ll.recogida) continue;
+      const d = Math.hypot(estado.x - ll.x, (estado.y + 0.9) - ll.y, estado.z - ll.z);
+      if (d <= 1.55) {
+        ll.recogida = true;
+        if (!estado.llavesRecogidas) estado.llavesRecogidas = {};
+        estado.llavesRecogidas[ll.grupoId] = true;
+        eventos.push({ tipo: 'llave_cofre', id: ll.id, grupoId: ll.grupoId, x: ll.x, y: ll.y, z: ll.z });
+      }
+    }
+    for (const cof of colisiones.cofresTesoro || []) {
+      if (cof.abierto) continue;
+      const d = Math.hypot(estado.x - cof.x, estado.y - cof.yBase, estado.z - cof.z);
+      if (d <= 1.95) {
+        if (estado.llavesRecogidas && estado.llavesRecogidas[cof.grupoId]) {
+          cof.abierto = true;
+          estado.cofresAbiertos = (estado.cofresAbiertos || 0) + 1;
+          estado.monedasRecogidas += cof.monedas || 8;
+          estado.poderes.escudo = true;
+          if (estado.modoContrarreloj) estado.tiempoRestante += 5;
+          eventos.push({ tipo: 'cofre_abierto', id: cof.id, monedas: cof.monedas || 8, x: cof.x, y: cof.yBase + 0.8, z: cof.z });
+        } else if ((estado.tAvisoCofre || 0) <= 0) {
+          estado.tAvisoCofre = 2.6;
+          eventos.push({ tipo: 'cofre_cerrado', id: cof.id, grupoId: cof.grupoId });
+        }
       }
     }
 
@@ -2792,7 +2962,8 @@ export function calcularHitosBarraAvance(colisiones) {
     castillo: 'Castillo',
     aldea: 'Aldea',
     muralla: 'Muralla',
-    cueva: 'Cueva'
+    cueva: 'Cueva',
+    tobogan_agua: 'Tobogán de agua'
   };
   (colisiones.tramos || []).forEach((tr, idx) => {
     const etiq = nombresTramo[tr.tipo];
@@ -3163,6 +3334,27 @@ export function calcularRutaFantasma(esc, estadoJugador, colisionesLive, Escenar
           exigirSuelo: true,
           aceptarImpulso: esTramp,
           maxPasos: 260
+        }, grabar);
+      }
+      if (ok) {
+        const pFin = aMundoRuta(eje, tr.s1 + 2.2, 0);
+        ok = avanzarBotHacia(est, esc, colSim, Escenario, { x: pFin.x, z: pFin.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 240
+        }, grabar);
+      }
+    } else if (tr.tipo === 'tobogan_agua' && tr.pl) {
+      colocarInicio(tr.s0 - 1.5, 0);
+      for (let idxW = 0; idxW < tr.pl.length && ok; idxW++) {
+        const pl = tr.pl[idxW];
+        const esTramp = (pl.rebote || 0) > 0;
+        const obj = aMundoRuta(eje, tr.s0 + pl.s, pl.lat);
+        ok = avanzarBotHacia(est, esc, colSim, Escenario, { x: obj.x, z: obj.z, yMin: tr.h0 + pl.y - 0.45 }, {
+          saltarEnBorde: !esTramp && idxW > 0,
+          tolerancia: Math.min(pl.ancho || pl.tam, pl.largoS || pl.tam) * 0.48,
+          yMax: esTramp ? (tr.h0 + pl.y + 1.6) : Infinity,
+          exigirSuelo: true,
+          aceptarImpulso: esTramp,
+          maxPasos: 280
         }, grabar);
       }
       if (ok) {

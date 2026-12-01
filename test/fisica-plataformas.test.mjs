@@ -14,7 +14,7 @@ import {
 } from '../js/fisica-jugador.js';
 import { MUNDOS, todasLasFases, obtenerFase } from '../js/catalogo-mundos.js';
 import { TIPOS_FASE_ALEATORIA, generarFaseAleatoria } from '../js/generador-fases.js';
-import { evaluarVictoria, GestorProgreso, CATALOGO_TRAJES, METADATOS_PERSONAJES } from '../js/progreso.js';
+import { evaluarVictoria, GestorProgreso, CATALOGO_TRAJES, METADATOS_PERSONAJES, CATALOGO_ESTELAS, CATALOGO_LOGROS } from '../js/progreso.js';
 
 function cargarEscenarioCore() {
   const codigo = fs.readFileSync(new URL('../vendor/mundos/js/escenario-core.js', import.meta.url), 'utf8');
@@ -223,10 +223,10 @@ test('Las 25 fases oficiales (5 mundos × 5 fases, incluidos desafíos finales) 
     }
   }
 
-  for (const requerido of ['aldea', 'tobogan', 'lago_salto', 'molinos', 'cueva', 'cascada', 'cornisa', 'muralla', 'castillo']) {
+  for (const requerido of ['aldea', 'tobogan', 'tobogan_agua', 'lago_salto', 'molinos', 'cueva', 'cascada', 'cornisa', 'muralla', 'castillo']) {
     assert.ok(tiposUsados.has(requerido), `Falta el tipo de tramo '${requerido}' en el catálogo`);
   }
-  assert.ok(tiposUsados.size >= 17, `Se esperaban al menos 17 tipos de tramo distintos, obtenidos: ${[...tiposUsados].join(', ')}`);
+  assert.ok(tiposUsados.size >= 18, `Se esperaban al menos 18 tipos de tramo distintos, obtenidos: ${[...tiposUsados].join(', ')}`);
   assert.equal(modosAldeaUsados.size, 3, `Deben usarse los 3 diseños urbanos de pueblo ('canal', 'alcazaba', 'muralla_tejados'), obtenidos: ${[...modosAldeaUsados].join(', ')}`);
   assert.ok(firmas.size >= 15, `Se esperaban secuencias distintas por fase, únicas=${firmas.size}`);
 });
@@ -1773,4 +1773,120 @@ test('13. Bloque 4: anticolisión de cámara contra torres/muros y cálculo de h
   const col15 = prepararColisionesNivel(esc15, Escenario);
   const h15 = calcularHitosBarraAvance(col15);
   assert.ok(h15.some(h => h.tipo === 'jefe'), '1-5 debe incluir el marcador del jefe final');
+});
+
+test('14. Bloque 5: catálogo de estelas desbloqueables por gemas y sistema de logros', () => {
+  assert.equal(CATALOGO_ESTELAS.length, 5);
+  assert.equal(CATALOGO_LOGROS.length, 8);
+  const prog = new GestorProgreso();
+  assert.equal(prog.estelaDesbloqueada('ninguna'), true);
+  assert.equal(prog.estelaDesbloqueada('esmeralda'), false, 'Esmeralda requiere 1 gema secreta');
+
+  prog.registrarGemaSecreta('1-1', 'g1');
+  assert.equal(prog.estelaDesbloqueada('esmeralda'), true);
+
+  // Victoria sin caídas y fantasma de récord activan logros
+  prog.registrarVictoria(MUNDOS[0].fases[0], 45.0, 20, 20, 1, 0);
+  prog.registrarVictoriaContrarreloj(MUNDOS[0].fases[0], 45.0, 20.0); // oro (>= 25% de tiempoContra)
+  prog.guardarFantasmaRecord('1-1', 45.0, [[0, 0, 0, 0, 0], [45, 50, 10, 50, 0.5]]);
+  prog.registrarCofreAbierto();
+
+  const logros = prog.evaluarLogros();
+  const mapa = Object.fromEntries(logros.map(l => [l.id, l.conseguido]));
+  assert.equal(mapa.primera_cumbre, true);
+  assert.equal(mapa.sin_caidas, true);
+  assert.equal(mapa.cazador_gemas, true);
+  assert.equal(mapa.fantasma_propio, true);
+  assert.equal(mapa.corredor_oro, true);
+});
+
+test('15. Bloque 6: tobogán de agua con salto al lago, hielo, térmicas, tirolinas y llaves/cofres', () => {
+  // 1) Tobogán de agua en 1-3: canal 3D, trampolín de agua, lago, gema aérea, travesía física y fantasma
+  const esc13 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[2]); // 1-3
+  assert.ok(esc13.elementos.some(e => e.tipo === 'canal_tobogan_agua'), '1-3 debe incluir canal_tobogan_agua');
+  assert.ok(esc13.elementos.some(e => e.props?.estilo === 'trampolin_agua'), '1-3 debe incluir trampolin_agua');
+  const trAgua = esc13.juego.tramos.find(t => t.tipo === 'tobogan_agua');
+  assert.ok(trAgua && trAgua.pl?.length === 3, 'El tramo tobogan_agua debe tener trampolín + 2 balsas');
+
+  const col13 = prepararColisionesNivel(esc13, Escenario);
+  assert.ok(col13.toboganesPuntos.some(p => p.esAgua), 'Los puntos del tobogán de agua deben llevar esAgua: true');
+  const estBot = crearEstadoJugador(col13);
+  const pIni = aMundo(esc13.juego.eje, trAgua.s0 - 1.5, 0);
+  estBot.x = pIni.x; estBot.z = pIni.z; estBot.y = Escenario.alturaEn(esc13, pIni.x, pIni.z); estBot.ultimoSueloY = estBot.y;
+  for (let k = 0; k < trAgua.pl.length; k++) {
+    const pl = trAgua.pl[k];
+    const obj = aMundo(esc13.juego.eje, trAgua.s0 + pl.s, pl.lat);
+    const r = simularTramoHacia(estBot, esc13, col13, { x: obj.x, z: obj.z, yMin: trAgua.h0 + pl.y - 0.45 }, {
+      saltarEnBorde: k > 0, tolerancia: Math.min(pl.ancho || pl.tam, pl.largoS || pl.tam) * 0.48,
+      yMax: k === 0 ? (trAgua.h0 + pl.y + 1.6) : Infinity, exigirSuelo: true, aceptarImpulso: k === 0, maxPasos: 280
+    });
+    assert.ok(r.ok, `Travesía tobogan_agua falló en plataforma #${k}: ${r.motivo}`);
+  }
+  const pFinA = aMundo(esc13.juego.eje, trAgua.s1 + 2.2, 0);
+  const rFinA = simularTramoHacia(estBot, esc13, col13, { x: pFinA.x, z: pFinA.z, yMin: trAgua.h1 - 0.5 }, {
+    saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 240
+  });
+  assert.ok(rFinA.ok, `Travesía tobogan_agua falló en orilla final: ${rFinA.motivo}`);
+
+  const estFantA = crearEstadoJugador(col13);
+  estFantA.x = pIni.x; estFantA.z = pIni.z; estFantA.y = Escenario.alturaEn(esc13, pIni.x, pIni.z);
+  const rutaFantA = calcularRutaFantasma(esc13, estFantA, col13, Escenario);
+  assert.ok(rutaFantA.ok && rutaFantA.tramoTipo === 'tobogan_agua', 'Fantasma guía debe resolver tobogan_agua');
+
+  // 2) Hielo deslizante en bioma nevado (4-1 / 4-2)
+  const esc42 = obtenerEscenarioFase(MUNDOS[3], MUNDOS[3].fases[1]); // 4-2 (pasarela/muralla/moviles en nevado)
+  assert.ok(esc42.elementos.some(e => e.props?.estilo === 'hielo') || obtenerEscenarioFase(MUNDOS[3], MUNDOS[3].fases[0]).elementos.some(e => e.props?.estilo === 'hielo'),
+    'El mundo nevado debe incluir plataformas de hielo');
+  const EscPlano = Object.assign({}, Escenario, { alturaEn: () => 0, materialEn: () => 1 });
+  const escPlano = { terreno: { tam: 640, res: 32, bioma: 'nevado', alturas: new Float32Array(1024), materiales: new Uint8Array(1024), agua: { activa: false } } };
+  const colHielo = {
+    plataformas: [{ id: 'p_hielo', x: 0, z: 0, cos: 1, sin: 0, semiancho: 12, semifondo: 12, grosor: 1, yBase: 0, yBot: 0, yTop: 1, baseYTop: 1, baseYBot: 0, estilo: 'hielo', rebote: 0, fragil: false, movil: null, balancin: null }],
+    aguas: [], lagos: [], monedas: [], potenciadores: [], obstaculos: [], criaturas: [], rocasRodantes: [],
+    trampasPinchos: [], proyectilesEnemigos: [], ondasEnemigas: [], pendulos: [], geiseres: [], rastrillos: [],
+    mecanismos: [], jefe: null, arosTiempo: [], estrellasAldea: [], gemasSecretas: [], corrientesTermicas: [],
+    tirolinas: [], llavesCofre: [], cofresTesoro: [], toboganesPuntos: [], cuevas: [], checkpoints: [], solidosCamara: [],
+    inicio: { x: 0, y: 1, z: 0, rotY: 0 }, meta: null, tiempoPlataformas: 0, eje: null, tramos: null
+  };
+  const estHielo = crearEstadoJugador(colHielo);
+  estHielo.vz = 7.5; estHielo.enSuelo = true; estHielo.superficie = 'hielo'; estHielo.enPlataforma = colHielo.plataformas[0];
+  actualizarJugador(estHielo, { moverX: 0, moverZ: 0, saltar: false }, 0.2, escPlano, colHielo, EscPlano);
+  assert.ok(estHielo.vz > 5.0, `Sobre hielo sin pulsar teclas debe conservar gran inercia (vz=${estHielo.vz.toFixed(2)})`);
+
+  // 3) Corrientes térmicas en desierto/volcán (3-1), tirolinas y llaves/cofres en castillo (2-2)
+  const esc31 = obtenerEscenarioFase(MUNDOS[2], MUNDOS[2].fases[0]); // 3-1 desierto con aldea -> térmica
+  const col31 = prepararColisionesNivel(esc31, Escenario);
+  assert.ok(col31.corrientesTermicas.length >= 1, '3-1 desierto debe tener al menos una corriente térmica');
+  const term = col31.corrientesTermicas[0];
+  const estTerm = crearEstadoJugador(col31);
+  estTerm.x = term.x; estTerm.z = term.z; estTerm.y = term.yBase + 0.5; estTerm.vy = -1.0; estTerm.enSuelo = false;
+  const evTerm = actualizarJugador(estTerm, { moverX: 0, moverZ: 0, saltar: false }, 1 / 30, esc31, col31, Escenario);
+  assert.ok(evTerm.some(e => e && e.tipo === 'corriente_termica') && estTerm.vy > 4.5, 'La corriente térmica debe impulsar hacia arriba');
+
+  const esc22 = obtenerEscenarioFase(MUNDOS[1], MUNDOS[1].fases[1]); // 2-2 castillo -> tirolina + llave + cofre
+  const col22 = prepararColisionesNivel(esc22, Escenario);
+  assert.ok(col22.tirolinas.length >= 1, 'El castillo 2-2 debe incluir tirolina aérea');
+  assert.ok(col22.llavesCofre.length >= 1 && col22.cofresTesoro.length >= 1, '2-2 debe incluir llave y cofre del tesoro');
+
+  const tir = col22.tirolinas[0];
+  const estTir = crearEstadoJugador(col22);
+  estTir.x = tir.x0; estTir.z = tir.z0; estTir.y = tir.y0 + 0.5; estTir.enSuelo = true;
+  const evTirIni = actualizarJugador(estTir, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc22, col22, Escenario);
+  assert.ok(evTirIni.some(e => e && e.tipo === 'tirolina_inicio') && estTir.enTirolina === tir, 'Tocar inicio de tirolina debe enganchar');
+  const evTirFin = [];
+  for (let i = 0; i < 140 && estTir.enTirolina; i++) {
+    evTirFin.push(...actualizarJugador(estTir, { moverX: 0, moverZ: 0, saltar: false }, 1 / 30, esc22, col22, Escenario));
+  }
+  assert.equal(estTir.enTirolina, null, 'Al completar el recorrido debe soltar la tirolina');
+  assert.ok(evTirFin.some(e => e && e.tipo === 'tirolina_fin'));
+
+  const llave = col22.llavesCofre[0];
+  const cofre = col22.cofresTesoro.find(c => c.grupoId === llave.grupoId);
+  const estCof = crearEstadoJugador(col22, { contrarreloj: true, tiempoLimite: 60 });
+  estCof.x = llave.x; estCof.z = llave.z; estCof.y = llave.y - 0.9;
+  const evLl = actualizarJugador(estCof, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc22, col22, Escenario);
+  assert.ok(evLl.some(e => e && e.tipo === 'llave_cofre'), 'Debe recoger llave_cofre');
+  estCof.x = cofre.x; estCof.z = cofre.z; estCof.y = cofre.yBase;
+  const evCof = actualizarJugador(estCof, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc22, col22, Escenario);
+  assert.ok(evCof.some(e => e && e.tipo === 'cofre_abierto'), 'Con la llave debe abrir el cofre del tesoro');
+  assert.ok(estCof.monedasRecogidas >= 8 && estCof.poderes.escudo && estCof.tiempoRestante > 64.5);
 });

@@ -20,7 +20,7 @@ import { CamaraTercera } from './camara-tercera.js';
 import { GestorControles } from './controles.js';
 import { calidadPorDefecto, aplicarCalidad } from './calidad.js';
 import { MUNDOS, obtenerMundo, obtenerFase, siguienteFase } from './catalogo-mundos.js';
-import { GestorProgreso, evaluarVictoria } from './progreso.js';
+import { GestorProgreso, evaluarVictoria, CATALOGO_ESTELAS, CATALOGO_LOGROS } from './progreso.js';
 import {
   TIPOS_FASE_ALEATORIA,
   ESTILOS_RECORRIDO_ALEATORIO,
@@ -125,6 +125,7 @@ async function iniciar() {
   const visualizadorFantasmaRecord = new VisualizadorFantasmaRecord(scene);
   let grabacionCarrera = [];
   let relojMuestraGrabacion = 0;
+  let relojEstela = 0;
   let cascadasNivel = [];
   const estadosRastrilloPrev = new Map();
   const grupoAtaquesEnemigos = new THREE.Group();
@@ -512,7 +513,7 @@ async function iniciar() {
     const elTesoros = document.getElementById('personajes-tesoros');
     if (elTesoros) {
       const tot = progreso.estrellasTotales();
-      elTesoros.textContent = `★ ${tot.conseguidas} / ${tot.posibles} · 💰 ${progreso.datos.monedasAcumuladas || 0} monedas · 🏆 ${progreso.desafiosSuperados()} desafíos`;
+      elTesoros.textContent = `★ ${tot.conseguidas} / ${tot.posibles} · 💰 ${progreso.datos.monedasAcumuladas || 0} monedas · 💎 ${progreso.totalGemasSecretas()} gemas · 🏆 ${progreso.desafiosSuperados()} desafíos`;
     }
 
     const contPj = document.getElementById('lista-personajes');
@@ -579,7 +580,77 @@ async function iniciar() {
         contTrajes.appendChild(btnT);
       }
     }
+
+    const contEstelas = document.getElementById('lista-estelas');
+    if (contEstelas) {
+      contEstelas.innerHTML = '';
+      const estActual = progreso.datos.estelaId || 'ninguna';
+      for (const est of CATALOGO_ESTELAS) {
+        const desbloq = progreso.estelaDesbloqueada(est.id);
+        const activo = est.id === estActual;
+        const btnE = document.createElement('button');
+        btnE.type = 'button';
+        btnE.className = 'tarjeta-traje' + (activo ? ' activo' : '') + (!desbloq ? ' bloqueado' : '');
+        btnE.dataset.estelaId = est.id;
+        btnE.innerHTML = `
+          <div class="traje-top">
+            <span class="traje-muestra" style="background:${est.color}"></span>
+            <span>${est.icono} ${est.nombre}</span>
+          </div>
+          <div class="traje-req">${!desbloq ? `🔒 ${est.requisitoTxt}` : (activo ? '✔ Equipada' : 'Disponible')}</div>
+        `;
+        btnE.addEventListener('click', () => {
+          if (!progreso.estelaDesbloqueada(est.id)) {
+            mostrarAviso(`🔒 Requiere ${est.requisitoTxt} para desbloquear ${est.nombre}`, 2200);
+            return;
+          }
+          sonido.clic();
+          progreso.setPreferencias({ estelaId: est.id });
+          renderizarTarjetasPersonajes();
+          if (modoActual === 'jugando') mostrarAviso(`${est.icono} Estela: ${est.nombre}`, 1500);
+        });
+        contEstelas.appendChild(btnE);
+      }
+    }
   }
+
+  const modalLogros = document.getElementById('modal-logros');
+  function renderizarLogros() {
+    const lista = progreso.evaluarLogros();
+    const conseguidos = lista.filter(l => l.conseguido).length;
+    const elRes = document.getElementById('logros-resumen');
+    if (elRes) {
+      elRes.textContent = `🏅 ${conseguidos} / ${lista.length} logros · 💎 ${progreso.totalGemasSecretas()} gemas · 👻 ${progreso.totalFantasmasRecord()} récords`;
+    }
+    const rej = document.getElementById('lista-logros');
+    if (!rej) return;
+    rej.innerHTML = '';
+    for (const l of lista) {
+      const card = document.createElement('div');
+      card.className = 'tarjeta-logro ' + (l.conseguido ? 'conseguido' : 'pendiente');
+      card.innerHTML = `
+        <div class="logro-ico">${l.conseguido ? l.icono : '🔒'}</div>
+        <div>
+          <div class="logro-tit">${l.titulo}</div>
+          <div class="logro-desc">${l.desc}</div>
+        </div>
+      `;
+      rej.appendChild(card);
+    }
+  }
+
+  function abrirModalLogros() {
+    sonido.clic();
+    renderizarLogros();
+    if (modalLogros) modalLogros.hidden = false;
+  }
+
+  document.getElementById('btn-abrir-logros')?.addEventListener('click', abrirModalLogros);
+  document.getElementById('btn-mundos-logros')?.addEventListener('click', abrirModalLogros);
+  document.getElementById('btn-cerrar-logros')?.addEventListener('click', () => {
+    sonido.clic();
+    if (modalLogros) modalLogros.hidden = true;
+  });
 
   function abrirSelectorPersonajes() {
     sonido.clic();
@@ -722,9 +793,17 @@ async function iniciar() {
           : `⏱ Límite: ${formatearTiempo(limite)} · +5 s por aro`;
       } else {
         marcas = res
-          ? `Mejor: ${formatearTiempo(res.mejorTiempo)} · 🪙 ${res.mejorMonedas}/${res.totalMonedas}`
+          ? `Mejor: ${formatearTiempo(res.mejorTiempo)} · 💰 ${res.mejorMonedas}/${res.totalMonedas}`
           : `Objetivo: ${formatearTiempo(f.metaTiempo)}`;
       }
+      const nGemasF = progreso.gemasFase(f.id);
+      const tieneFantRec = !!progreso.obtenerFantasmaRecord(f.id);
+      const medallaC = res && (res.contraMedalla || res.medallaContra);
+      const iconoMed = medallaC === 'oro' ? '🥇' : medallaC === 'plata' ? '🥈' : (medallaC === 'bronce' ? '🥉' : '');
+      const badges = [];
+      if (nGemasF > 0) badges.push(`<span class="badge-fase gema">💎 ${nGemasF}</span>`);
+      if (tieneFantRec) badges.push('<span class="badge-fase fantasma">👻 Récord</span>');
+      if (iconoMed) badges.push(`<span class="badge-fase medalla">${iconoMed} ${medallaC}</span>`);
       const etqDer = !abierta
         ? (f.esDesafio ? `🔒 ★ ${f.estrellasRequeridas || 8}` : '🔒')
         : (f.esDesafio ? (f.tipoDesafio === 'reloj' ? '⏱ Carrera' : '⛰ Escalada') : etiquetaDificultad(f.dificultad));
@@ -737,6 +816,7 @@ async function iniciar() {
         ${f.resumen ? `<div class="fase-resumen">${f.resumen}</div>` : ''}
         <div class="fase-estrellas">${textoEstrellas(estrellas)}</div>
         <div class="fase-marcas">${marcas}</div>
+        ${badges.length ? `<div class="fase-insignias">${badges.join('')}</div>` : ''}
       `;
       btn.addEventListener('click', () => {
         sonido.clic();
@@ -1136,6 +1216,14 @@ async function iniciar() {
     for (const est of colisiones.estrellasAldea || []) {
       const obj = escena3d.objetos.get(est.id);
       if (obj) obj.visible = !est.recogida;
+    }
+    for (const tir of colisiones.tirolinas || []) {
+      const obj = escena3d.objetos.get(tir.id);
+      const ud = obj?.children[0]?.userData || obj?.userData;
+      if (ud?.poleaTirolina && ud?.iniTirolina && ud?.finTirolina) {
+        const pT = estado?.enTirolina === tir ? (estado.progTirolina || 0) : 0;
+        ud.poleaTirolina.position.lerpVectors(ud.iniTirolina, ud.finTirolina, pT);
+      }
     }
 
     // Sincronizar criaturas con skills, trampas de pinchos, rocas de cueva, péndulos y géiseres burbujeantes
@@ -1548,6 +1636,38 @@ async function iniciar() {
             : '💎 ¡Gema secreta! +5 monedas y Turbo',
           2200
         );
+      } else if (ev && ev.tipo === 'llave_cofre') {
+        const obj = escena3d.objetos.get(ev.id);
+        if (obj) obj.visible = false;
+        sonido.llaveCofre();
+        particulas.destello(ev.x, ev.y, ev.z, '#fde047', 14);
+        mostrarAviso('🔑 ¡Llave encontrada! Busca el cofre del tesoro', 2000);
+      } else if (ev && ev.tipo === 'cofre_abierto') {
+        const obj = escena3d.objetos.get(ev.id);
+        const ud = obj?.children[0]?.userData || obj?.userData;
+        if (ud?.tapaCofre) ud.tapaCofre.rotation.x = -1.35;
+        if (ud?.brilloCofre) ud.brilloCofre.visible = true;
+        sonido.cofreAbierto();
+        particulas.destello(ev.x, ev.y, ev.z, '#facc15', 22);
+        vibrar([18, 22, 28]);
+        progreso.registrarCofreAbierto();
+        mostrarAviso(
+          estado.modoContrarreloj
+            ? `🧰 ¡Cofre abierto! +${ev.monedas} monedas, Escudo y +5 s`
+            : `🧰 ¡Cofre abierto! +${ev.monedas} monedas y Escudo`,
+          2400
+        );
+      } else if (ev && ev.tipo === 'cofre_cerrado') {
+        mostrarAviso('🔒 Necesitas la llave dorada cercana para abrir este cofre', 1900);
+      } else if (ev && ev.tipo === 'tirolina_inicio') {
+        sonido.tirolina();
+        particulas.destello(estado.x, estado.y + 1.2, estado.z, '#facc15', 10);
+        mostrarAviso('🚡 ¡En tirolina! Pulsa Espacio para saltar antes', 1600);
+      } else if (ev && ev.tipo === 'tirolina_fin') {
+        particulas.polvo(estado.x, estado.y, estado.z, 5, '#e2e8f0');
+      } else if (ev && ev.tipo === 'corriente_termica') {
+        sonido.corrienteTermica();
+        particulas.destello(ev.x, ev.y + 0.3, ev.z, '#fde68a', 8);
       } else if (ev && ev.tipo === 'estrella_aldea') {
         const obj = escena3d.objetos.get(ev.id);
         if (obj) obj.visible = false;
@@ -1700,7 +1820,8 @@ async function iniciar() {
             estado.tiempoNivel,
             estado.monedasRecogidas,
             colisiones.monedas.length,
-            estado.aldeasCompletadas
+            estado.aldeasCompletadas,
+            estado.reapariciones
           );
           nuevosDesbloqueos = res.nuevosDesbloqueos || [];
         }
@@ -1808,12 +1929,15 @@ async function iniciar() {
     MUNDOS,
     CATALOGO_PERSONAJES,
     CATALOGO_TRAJES,
+    CATALOGO_ESTELAS,
+    CATALOGO_LOGROS,
     TIPOS_FASE_ALEATORIA,
     ESTILOS_RECORRIDO_ALEATORIO,
     progreso,
     sonido,
     fantasma: visualizadorFantasma,
     fantasmaRecord: visualizadorFantasmaRecord,
+    abrirModalLogros,
     get esc() { return esc; },
     escena3d,
     camara,
@@ -1897,8 +2021,23 @@ async function iniciar() {
         particulas.destello(estado.x, estado.y + 0.4, estado.z, '#22d3ee', 2);
       }
 
-      // Pasos y polvo al correr sobre el suelo
+      // Estela desbloqueable con gemas secretas y salpicaduras en tobogán de agua
       const velH = Math.hypot(estado.vx, estado.vz);
+      const idEstela = progreso.datos.estelaId || 'ninguna';
+      if (!bloqueado && (velH > 3.6 || !estado.enSuelo)) {
+        relojEstela += dt;
+        if (relojEstela >= 0.085) {
+          relojEstela = 0;
+          if (estado.enToboganAgua) {
+            particulas.destello(estado.x, estado.y + 0.25, estado.z, '#67e8f9', 3);
+          } else if (idEstela !== 'ninguna') {
+            const defEst = CATALOGO_ESTELAS.find(e => e.id === idEstela);
+            if (defEst) particulas.destello(estado.x, estado.y + 0.3, estado.z, defEst.color, 2);
+          }
+        }
+      }
+
+      // Pasos y polvo al correr sobre el suelo
       if (estado.enSuelo && velH > 1.8 && !bloqueado) {
         pasosAcum += velH * dt;
         if (pasosAcum >= 2.35) {

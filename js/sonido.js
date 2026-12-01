@@ -585,4 +585,24 @@ export class SistemaSonido {
     this._ruido(0.22, 2400, 0.08, 2.8);
     this._tono(195, 115, 0.22, 'sawtooth', 0.06, 0.02);
   }
+
+  llaveCofre() {
+    this._tono(880, 1318.5, 0.10, 'triangle', 0.14, 0);
+    this._tono(1318.5, 1760, 0.16, 'sine', 0.13, 0.06);
+  }
+
+  cofreAbierto() {
+    const notas = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notas.forEach((f, i) => this._tono(f, f * 1.02, 0.22, 'triangle', 0.15, i * 0.065));
+  }
+
+  tirolina() {
+    this._ruido(0.18, 2100, 0.08, 2.2);
+    this._tono(420, 680, 0.14, 'triangle', 0.10, 0);
+  }
+
+  corrienteTermica() {
+    this._ruido(0.24, 720, 0.09, 0.9);
+    this._tono(240, 520, 0.22, 'sine', 0.08, 0);
+  }
 }

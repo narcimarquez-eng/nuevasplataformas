@@ -95,18 +95,40 @@ export const CATALOGO_TRAJES = [
   }
 ];
 
+export const CATALOGO_ESTELAS = [
+  { id: 'ninguna', nombre: 'Sin estela', icono: '○', color: '#94a3b8', gemasReq: 0, estrellasReq: 0, desafiosReq: 0, requisitoTxt: 'Inicial' },
+  { id: 'esmeralda', nombre: 'Destello Esmeralda', icono: '💎', color: '#10b981', gemasReq: 1, estrellasReq: 0, desafiosReq: 0, requisitoTxt: '1 💎 gema' },
+  { id: 'petalos', nombre: 'Pétalos de Cerezo', icono: '🌸', color: '#f9a8d4', gemasReq: 2, estrellasReq: 10, desafiosReq: 0, requisitoTxt: '2 💎 o 10 ★' },
+  { id: 'dorada', nombre: 'Estela Dorada', icono: '✨', color: '#facc15', gemasReq: 3, estrellasReq: 20, desafiosReq: 0, requisitoTxt: '3 💎 o 20 ★' },
+  { id: 'magma', nombre: 'Chispas de Magma', icono: '🔥', color: '#f97316', gemasReq: 5, estrellasReq: 0, desafiosReq: 3, requisitoTxt: '5 💎 o 3 🏆' }
+];
+
+export const CATALOGO_LOGROS = [
+  { id: 'primera_cumbre', icono: '🚩', titulo: 'Primera cumbre', desc: 'Completa cualquier fase oficial.' },
+  { id: 'sin_caidas', icono: '🛡', titulo: 'Equilibrio perfecto', desc: 'Completa una fase oficial sin caer ni una sola vez.' },
+  { id: 'cazador_gemas', icono: '💎', titulo: 'Explorador de adarves', desc: 'Encuentra tu primera gema secreta en una ruta alta.' },
+  { id: 'coleccionista_gemas', icono: '👑', titulo: 'Cazador de tesoros', desc: 'Reúne al menos 5 gemas secretas o abre 3 cofres.' },
+  { id: 'fantasma_propio', icono: '👻', titulo: 'Contra tu sombra', desc: 'Guarda un fantasma de récord en Contrarreloj.' },
+  { id: 'corredor_oro', icono: '🥇', titulo: 'Velocista de élite', desc: 'Consigue una medalla de oro en Contrarreloj.' },
+  { id: 'alcalde_aldeas', icono: '🏘', titulo: 'Héroe de la villa', desc: 'Completa las 3 estrellas en 2 plazas de aldea.' },
+  { id: 'vencedor_guardianes', icono: '🏆', titulo: 'Dominador de mundos', desc: 'Supera los 5 desafíos finales X-5.' }
+];
+
 function crearEstadoInicial() {
   return {
     desbloqueadas: { '1-1': true },
     resultados: {}, // faseId -> { estrellas, mejorTiempo, mejorMonedas, totalMonedas }
     fantasmasRecord: {}, // faseId -> { tiempo, muestras: [[t, x, y, z, yaw], ...] }
     gemasSecretas: {}, // faseId -> [gemaId, ...]
+    logrosExtras: {},
+    cofresAbiertos: 0,
     monedasAcumuladas: 0,
     estrellasAldeaTotales: 0,
     modoLibre: false,
     modoAyuda: false,
     personajeId: 'mascota',
     trajeId: 'clasico',
+    estelaId: 'ninguna',
     calidadId: null,
     sonidoActivo: true,
     musicaActiva: true
@@ -144,12 +166,15 @@ export class GestorProgreso {
         resultados: parsed.resultados || {},
         fantasmasRecord: (parsed.fantasmasRecord && typeof parsed.fantasmasRecord === 'object') ? parsed.fantasmasRecord : {},
         gemasSecretas: (parsed.gemasSecretas && typeof parsed.gemasSecretas === 'object') ? parsed.gemasSecretas : {},
+        logrosExtras: (parsed.logrosExtras && typeof parsed.logrosExtras === 'object') ? parsed.logrosExtras : {},
+        cofresAbiertos: Math.max(0, Number(parsed.cofresAbiertos) || 0),
         monedasAcumuladas: Math.max(0, Number(parsed.monedasAcumuladas) || 0),
         estrellasAldeaTotales: Math.max(0, Number(parsed.estrellasAldeaTotales) || 0),
         modoLibre: !!parsed.modoLibre,
         modoAyuda: !!parsed.modoAyuda,
         personajeId: parsed.personajeId || 'mascota',
         trajeId: parsed.trajeId || 'clasico',
+        estelaId: parsed.estelaId || 'ninguna',
         calidadId: parsed.calidadId || null,
         sonidoActivo: parsed.sonidoActivo !== false,
         musicaActiva: parsed.musicaActiva !== false
@@ -338,10 +363,15 @@ export class GestorProgreso {
   /**
    * Calcula las estrellas de la partida, acumula monedas/tesoros y devuelve las recompensas desbloqueadas.
    */
-  registrarVictoria(fase, tiempo, monedas, totalMonedas, aldeasCompletadas = 0) {
+  registrarVictoria(fase, tiempo, monedas, totalMonedas, aldeasCompletadas = 0, caidas = null) {
     const antes = this._capturarEstadoRecompensas();
     const evalRes = evaluarVictoria(fase, tiempo, monedas, totalMonedas);
     const { estrellas, estrellaMeta, estrellaMonedas, estrellaTiempo, reqMonedas } = evalRes;
+
+    if (caidas === 0) {
+      if (!this.datos.logrosExtras) this.datos.logrosExtras = {};
+      this.datos.logrosExtras.sin_caidas = true;
+    }
 
     const previo = this.datos.resultados[fase.id];
     const nuevoRecordTiempo = !previo || tiempo < previo.mejorTiempo;
@@ -467,5 +497,65 @@ export class GestorProgreso {
       if (Array.isArray(lista)) total += lista.length;
     }
     return total;
+  }
+
+  gemasFase(faseId) {
+    const lista = this.datos.gemasSecretas && this.datos.gemasSecretas[faseId];
+    return Array.isArray(lista) ? lista.length : 0;
+  }
+
+  totalFantasmasRecord() {
+    if (!this.datos.fantasmasRecord) return 0;
+    return Object.keys(this.datos.fantasmasRecord).length;
+  }
+
+  medallasOroContra() {
+    if (!this.datos.resultados) return 0;
+    let n = 0;
+    for (const res of Object.values(this.datos.resultados)) {
+      if (res && (res.contraMedalla === 'oro' || res.medallaContra === 'oro')) n++;
+    }
+    return n;
+  }
+
+  registrarCofreAbierto() {
+    this.datos.cofresAbiertos = (this.datos.cofresAbiertos || 0) + 1;
+    this._guardar();
+    return this.datos.cofresAbiertos;
+  }
+
+  estelaDesbloqueada(estelaId) {
+    if (this.datos.modoLibre) return true;
+    const def = CATALOGO_ESTELAS.find(e => e.id === estelaId);
+    if (!def || (!def.gemasReq && !def.estrellasReq && !def.desafiosReq)) return true;
+    const gemas = this.totalGemasSecretas();
+    const est = this.estrellasTotales().conseguidas;
+    const des = this.desafiosSuperados();
+    return (def.gemasReq > 0 && gemas >= def.gemasReq)
+      || (def.estrellasReq > 0 && est >= def.estrellasReq)
+      || (def.desafiosReq > 0 && des >= def.desafiosReq);
+  }
+
+  evaluarLogros() {
+    const numFases = Object.keys(this.datos.resultados || {}).length;
+    const gemas = this.totalGemasSecretas();
+    const cofres = this.datos.cofresAbiertos || 0;
+    const fantasmas = this.totalFantasmasRecord();
+    const oros = this.medallasOroContra();
+    const aldeas = this.datos.estrellasAldeaTotales || 0;
+    const desafios = this.desafiosSuperados();
+    const sinCaidas = !!(this.datos.logrosExtras && this.datos.logrosExtras.sin_caidas);
+
+    const estado = {
+      primera_cumbre: numFases >= 1,
+      sin_caidas: sinCaidas,
+      cazador_gemas: gemas >= 1,
+      coleccionista_gemas: gemas >= 5 || cofres >= 3,
+      fantasma_propio: fantasmas >= 1,
+      corredor_oro: oros >= 1,
+      alcalde_aldeas: aldeas >= 2,
+      vencedor_guardianes: desafios >= 5
+    };
+    return CATALOGO_LOGROS.map(def => Object.assign({}, def, { conseguido: !!estado[def.id] }));
   }
 }

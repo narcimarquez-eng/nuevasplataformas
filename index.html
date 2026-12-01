@@ -22,6 +22,7 @@
         <button id="btn-abrir-mundos" class="btn-secundario btn-grande" type="button">🌍 Mundos</button>
         <button id="btn-abrir-aleatoria" class="btn-secundario btn-grande" type="button">🎲 Fase aleatoria</button>
         <button id="btn-abrir-personajes" class="btn-secundario btn-grande" type="button">👤 <span id="inicio-nombre-pj">Brincón · Mascota</span></button>
+        <button id="btn-abrir-logros" class="btn-secundario btn-grande" type="button">🏅 Logros</button>
       </div>
       <div class="ajustes-inicio">
         <label class="ctrl-compacto">
@@ -52,6 +53,7 @@
           </label>
           <button id="btn-mundos-aleatoria" class="btn-hud" type="button">🎲 Aleatoria</button>
           <button id="btn-mundos-personajes" class="btn-hud" type="button">👤 Personajes</button>
+          <button id="btn-mundos-logros" class="btn-hud" type="button">🏅 Logros</button>
         </div>
       </div>
       <div id="rejilla-mundos" class="rejilla-mundos"></div>
@@ -269,10 +271,24 @@
         <button id="btn-cerrar-personajes" class="btn-hud" type="button">✕</button>
       </div>
       <p class="subtitulo-compacto">Consigue ★ estrellas y 💰 monedas para desbloquear nuevos trajes y a Astro (teclas 1–6 en PC).</p>
-      <div id="personajes-tesoros" class="tesoros-modal">★ 0 / 75 · 💰 0 monedas · 🏆 0 desafíos</div>
+      <div id="personajes-tesoros" class="tesoros-modal">★ 0 / 75 · 💰 0 monedas · 💎 0 gemas · 🏆 0 desafíos</div>
       <div id="lista-personajes" class="rejilla-personajes"></div>
       <h3 class="subtitulo-seccion-modal">Ropa y accesorios</h3>
       <div id="lista-trajes" class="rejilla-trajes"></div>
+      <h3 class="subtitulo-seccion-modal">Estelas de carrera (gemas secretas 💎)</h3>
+      <div id="lista-estelas" class="rejilla-trajes"></div>
+    </div>
+  </div>
+
+  <!-- Panel de Colección y Logros -->
+  <div id="modal-logros" class="modal" hidden>
+    <div class="modal-caja modal-personajes-caja">
+      <div class="cabecera-modal">
+        <h2>Colección y Logros</h2>
+        <button id="btn-cerrar-logros" class="btn-hud" type="button">✕</button>
+      </div>
+      <div id="logros-resumen" class="tesoros-modal">🏅 0 / 8 logros · 💎 0 gemas · 👻 0 récords</div>
+      <div id="lista-logros" class="rejilla-logros"></div>
     </div>
   </div>
 

@@ -324,6 +324,18 @@
   registrarTipo({ id: 'jefe_bioma', nombre: 'Guardián de bioma', icono: '👑', grupo: 'juego',
     props: { especie: 'golem', nombre: 'Gólem de Musgo y Piedra', vidaMax: 3, radioArena: 8.5 },
     campos: [{ k: 'especie', n: 'Especie', t: 'texto' }, { k: 'nombre', n: 'Nombre', t: 'texto' }, NUM('vidaMax', 'Vida', 1, 6, 1)] });
+  registrarTipo({ id: 'canal_tobogan_agua', nombre: 'Canal de tobogán acuático', icono: '🌊', grupo: 'juego',
+    props: { puntos: [], ancho: 7.4, esLava: false }, campos: [NUM('ancho', 'Ancho', 4, 12, 0.5)] });
+  registrarTipo({ id: 'corriente_termica', nombre: 'Corriente térmica ascendente', icono: '💨', grupo: 'juego',
+    props: { radio: 2.3, alto: 8.5, fuerza: 24, color: '#fde68a' },
+    campos: [NUM('radio', 'Radio', 1.2, 5, 0.2), NUM('alto', 'Altura', 4, 16, 0.5)] });
+  registrarTipo({ id: 'tirolina', nombre: 'Tirolina aérea', icono: '🚡', grupo: 'juego',
+    props: { dx: 0, dy: -2, dz: 18, vel: 13.5 },
+    campos: [NUM('dx', 'Delta X', -50, 50, 0.5), NUM('dy', 'Delta Y', -25, 10, 0.5), NUM('dz', 'Delta Z', -50, 50, 0.5)] });
+  registrarTipo({ id: 'llave_cofre', nombre: 'Llave de tesoro', icono: '🔑', grupo: 'juego',
+    props: { grupoId: '1' }, campos: [{ k: 'grupoId', n: 'Grupo', t: 'texto' }] });
+  registrarTipo({ id: 'cofre_tesoro', nombre: 'Cofre del tesoro', icono: '🧰', grupo: 'juego',
+    props: { grupoId: '1', monedas: 8 }, campos: [{ k: 'grupoId', n: 'Grupo', t: 'texto' }, NUM('monedas', 'Monedas', 3, 20, 1)] });
   registrarTipo({ id: 'luz', nombre: 'Luz', icono: '💡', grupo: 'juego', props: { color: '#ffd38a', intensidad: 40, alcance: 30 },
     campos: [COLOR('color'), NUM('intensidad', 'Intensidad', 0, 2000, 1), NUM('alcance', 'Alcance (m)', 1, 300, 1)] });
   registrarTipo({ id: 'cartel', nombre: 'Cartel', icono: '🪧', grupo: 'juego', props: { texto: 'Cartel', color: '#8b5a2b' }, campos: [{ k: 'texto', n: 'Texto', t: 'texto' }, COLOR('color')] });
@@ -2227,6 +2239,17 @@
       const patronMonedas = varB ? rng.int(0, 2) : 0;
       T.push({ tipo: 'tobogan', largo, baja, sube: -baja, patronMonedas });
     };
+    // Tobogán de agua vertiginoso que desemboca en trampolín de lanzamiento y salto sobre lago con balsas
+    const toboganAgua = (largoSlide = 29, baja = 10.5) => {
+      const uRampa = largoSlide;
+      const largo = uRampa + 24.5;
+      const pl = [
+        { s: uRampa - 0.5, lat: 0, y: -baja + 0.52, tam: 4.4, ancho: 6.4, largoS: 4.2, estilo: 'trampolin_agua', rebote: 16.4, grosor: 0.52 },
+        { s: uRampa + 9.8, lat: 0, y: -baja + 0.16, tam: 5.8, ancho: 6.2, largoS: 5.8, estilo: 'balsa', grosor: 0.6 },
+        { s: uRampa + 17.6, lat: 0, y: -baja + 0.18, tam: 4.4, ancho: 5.0, largoS: 4.4, estilo: 'balsa', grosor: 0.55 }
+      ];
+      T.push({ tipo: 'tobogan_agua', largo, uRampa, baja, sube: -baja, pl });
+    };
     // Pueblo integrado en la ruta con 3 urbanismos jugables distintos:
     // 'canal' (puentes + gabarra + pasarela de tejados), 'alcazaba' (3 terrazas escalonadas + patios) y 'muralla_tejados' (foso + galerías y balcones)
     let cuentaAldeasTramo = 0;
@@ -2451,6 +2474,12 @@
         tobogan(lT, bT);
         llano(12, { control: true });
       },
+      tobogan_agua: () => {
+        const lS = varB ? rng.int(26, 32) : 29;
+        const bA = varB ? Math.round(rng.range(9.2, 11.8) * 10) / 10 : 10.5;
+        toboganAgua(lS, bA);
+        llano(12, { control: true });
+      },
       aldea: () => { aldea(); llano(12, { control: true }); },
       lago_salto: () => { lagoSalto(varB ? rng.int(4, 6) : 5); llano(12, { control: true }); },
       molinos: () => { molinos(rng.int(2, 3), false); llano(12, { control: true }); },
@@ -2482,6 +2511,7 @@
         { req: 'fragiles', fn: mapaBloques.fragiles },
         { req: 'bifurcacion', fn: mapaBloques.bifurcacion },
         { req: 'tobogan', fn: mapaBloques.tobogan },
+        { req: 'tobogan_agua', fn: mapaBloques.tobogan_agua },
         { req: 'aldea', fn: mapaBloques.aldea },
         { req: 'lago_salto', fn: mapaBloques.lago_salto },
         { req: 'molinos', fn: mapaBloques.molinos },
@@ -2649,7 +2679,7 @@
     for (const tr of tramos) {
       if (tr.tipo === 'rampa' || tr.tipo === 'abismo' || tr.tipo === 'pilares' || tr.tipo === 'rio'
         || tr.tipo === 'pasarela' || tr.tipo === 'moviles' || tr.tipo === 'fragiles'
-        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan' || tr.tipo === 'aldea'
+        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan' || tr.tipo === 'tobogan_agua' || tr.tipo === 'aldea'
         || tr.tipo === 'cueva' || tr.tipo === 'cascada' || tr.tipo === 'cornisa'
         || tr.tipo === 'muralla' || tr.tipo === 'castillo') {
         Hrel += (tr.sube || 0);
@@ -2668,7 +2698,7 @@
       tr.h0 = H;
       if (tr.tipo === 'rampa' || tr.tipo === 'abismo' || tr.tipo === 'pilares' || tr.tipo === 'rio'
         || tr.tipo === 'pasarela' || tr.tipo === 'moviles' || tr.tipo === 'fragiles'
-        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan' || tr.tipo === 'aldea'
+        || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan' || tr.tipo === 'tobogan_agua' || tr.tipo === 'aldea'
         || tr.tipo === 'cueva' || tr.tipo === 'cascada' || tr.tipo === 'cornisa'
         || tr.tipo === 'muralla' || tr.tipo === 'castillo') {
         H += (tr.sube || 0);
@@ -2689,6 +2719,16 @@
           const hBaseT = tr.h0 - tr.baja * suave(u / tr.largo);
           const borde = Math.max(0, Math.abs(lat) - 3.7);
           return { h: hBaseT + Math.min(3.0, borde * 0.75), ancho: Math.max(ANCHO, 8.5), tobogan: true };
+        }
+        case 'tobogan_agua': {
+          if (u <= tr.uRampa + 1.0) {
+            const hBaseT = tr.h0 - tr.baja * suave(clamp(u / tr.uRampa, 0, 1));
+            const borde = Math.max(0, Math.abs(lat) - 3.6);
+            return { h: hBaseT + Math.min(3.2, borde * 0.8), ancho: Math.max(ANCHO, 8.6), tobogan: true };
+          }
+          if (u > tr.largo - 2.2) return { h: tr.h1 };
+          if (Math.abs(lat) >= 16.5) return { h: tr.h1 + 4.2, pared: true, ancho: 23 };
+          return { h: tr.h1 - 4.4, charca: true, ancho: 16.5 };
         }
         case 'aldea': {
           const anchoUrb = Math.max(ANCHO + 15.5, 24.5);
@@ -2874,6 +2914,32 @@
       const q = aMundo(s, lat);
       return ponerY(crearElemento(esc, 'gema_secreta', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, { color, tam: 1.0 }), hAbs);
     };
+    const ponerTermica = (s, lat, hAbs, alto = 8.5, radio = 2.35) => {
+      const q = aMundo(s, lat);
+      return ponerY(crearElemento(esc, 'corriente_termica', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, {
+        radio, alto, fuerza: 26, color: t.bioma === 'volcanico' ? '#fb923c' : '#fde68a'
+      }), hAbs);
+    };
+    const ponerTirolina = (s0, lat0, h0, s1, lat1, h1, vel = 13.5) => {
+      const q0 = aMundo(s0, lat0);
+      const q1 = aMundo(s1, lat1);
+      const x0 = Math.round(q0.x * 10) / 10, z0 = Math.round(q0.z * 10) / 10;
+      const x1 = Math.round(q1.x * 10) / 10, z1 = Math.round(q1.z * 10) / 10;
+      return ponerY(crearElemento(esc, 'tirolina', x0, z0, {
+        dx: Math.round((x1 - x0) * 10) / 10,
+        dy: Math.round((h1 - h0) * 10) / 10,
+        dz: Math.round((z1 - z0) * 10) / 10,
+        vel
+      }), h0);
+    };
+    const ponerLlaveYCofre = (grupoId, sL, latL, hL, sC, latC, hC, monedas = 8) => {
+      const ql = aMundo(sL, latL);
+      const qc = aMundo(sC, latC);
+      ponerY(crearElemento(esc, 'llave_cofre', Math.round(ql.x * 10) / 10, Math.round(ql.z * 10) / 10, { grupoId }), hL + 0.15);
+      const cofre = ponerY(crearElemento(esc, 'cofre_tesoro', Math.round(qc.x * 10) / 10, Math.round(qc.z * 10) / 10, { grupoId, monedas }), hC);
+      cofre.rotY = rotEn(sC);
+      return cofre;
+    };
     let nControl = 0;
     let aldeaIdx = 0;
     const plataformas = [];
@@ -2895,7 +2961,8 @@
       if (tr.tipo === 'abismo') {
         tr.pl.forEach((pl, k) => {
           const q0 = aMundo(tr.s0 + pl.s, pl.lat);
-          const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.tam, { estilo: 'islote', piedra: piedraPared(esc, q0.x, q0.z) || 'granito', textura: '', grosor: 1.2 });
+          const estiloAb = t.bioma === 'nevado' ? 'hielo' : 'islote';
+          const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.tam, { estilo: estiloAb, piedra: piedraPared(esc, q0.x, q0.z) || 'granito', textura: '', grosor: 1.2 });
           plataformas.push({ el, h: tr.h0 + pl.y, tam: pl.tam, ancho: pl.tam, largoS: pl.tam, s: tr.s0 + pl.s, lat: pl.lat, ruta: pl.ruta, tramo: tr });
           if (pl.ruta === 'bonus') {
             potenciador(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y + 0.1, poderesCiclo[idxPoder++ % poderesCiclo.length], 10);
@@ -2926,6 +2993,87 @@
         totalPotenciadores++;
         const hAro = tr.h0 - tr.baja * suave(0.74);
         aroTiempo(tr.s0 + tr.largo * 0.74, 0, hAro, 5);
+        totalAros++;
+      }
+      if (tr.tipo === 'tobogan_agua') {
+        const elPad = plataforma(tr.s0 + 1.8, 0, tr.h0 + 0.16, 4.4, {
+          ancho: 4.8, fondo: 3.4, grosor: 0.2, estilo: 'turbo_suelo', textura: ''
+        });
+        plataformas.push({ el: elPad, h: tr.h0 + 0.16, tam: 4.4, ancho: 4.8, largoS: 3.4, s: tr.s0 + 1.8, lat: 0, tramo: tr });
+
+        const qIni = en(tr.s0);
+        const ptsCanal = [];
+        const r2v = v => Math.round(v * 100) / 100;
+        for (let k = 0; k <= 16; k++) {
+          const uC = (k / 16) * (tr.uRampa + 0.3);
+          const qc = en(tr.s0 + uC);
+          const yc = tr.h0 - tr.baja * suave(clamp(uC / tr.uRampa, 0, 1));
+          ptsCanal.push([
+            r2v(qc.x - qIni.x),
+            r2v(yc - tr.h0 + 0.08),
+            r2v(qc.z - qIni.z),
+            Math.round(qc.tx * 1000) / 1000,
+            Math.round(qc.tz * 1000) / 1000
+          ]);
+        }
+        ponerY(crearElemento(esc, 'canal_tobogan_agua', Math.round(qIni.x * 10) / 10, Math.round(qIni.z * 10) / 10, {
+          puntos: ptsCanal,
+          ancho: 7.4,
+          esLava: t.bioma === 'volcanico'
+        }), tr.h0);
+
+        // Lago al pie del tobogán de agua con trampolín de lanzamiento y balsas hasta la orilla
+        const sIniAgua = tr.s0 + tr.uRampa + 1.0;
+        const sFinAgua = tr.s1 - 2.2;
+        const largoAgua = Math.max(8, sFinAgua - sIniAgua);
+        const smAgua = sIniAgua + largoAgua * 0.5;
+        const qAgua = en(smAgua);
+        const nivelAgua = tr.h1 - 0.85;
+        const ag = crearElemento(esc, 'agua', Math.round(qAgua.x * 10) / 10, Math.round(qAgua.z * 10) / 10, {
+          ancho: 38,
+          largo: Math.round(largoAgua * 10) / 10,
+          color: t.bioma === 'volcanico' ? '#e85a1c' : '#1b7f9e',
+          corriente: 0.72,
+          nombre: t.bioma === 'volcanico' ? 'Lago de magma' : 'Lago del tobogán'
+        });
+        ag.rotY = rotEn(smAgua);
+        ag.y = nivelAgua - alturaEn(esc, ag.x, ag.z);
+        tr.nivelAgua = nivelAgua;
+
+        tr.pl.forEach((pl) => {
+          const estP = (!pl.rebote && t.bioma === 'nevado') ? 'hielo' : (pl.estilo || 'balsa');
+          const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.tam, {
+            ancho: pl.ancho || pl.tam,
+            fondo: pl.largoS || pl.tam,
+            estilo: estP,
+            rebote: pl.rebote || 0,
+            grosor: pl.grosor || 0.58,
+            textura: ''
+          });
+          plataformas.push({
+            el,
+            h: tr.h0 + pl.y,
+            tam: pl.tam,
+            ancho: pl.ancho || pl.tam,
+            largoS: pl.largoS || pl.tam,
+            s: tr.s0 + pl.s,
+            lat: pl.lat,
+            rebote: pl.rebote || 0,
+            tramo: tr
+          });
+        });
+
+        for (const [kM, fS] of [0.25, 0.5, 0.75].entries()) {
+          const uM = fS * (tr.uRampa - 3);
+          const hM = tr.h0 - tr.baja * suave(uM / tr.uRampa);
+          moneda(tr.s0 + uM, kM === 1 ? 1.5 : -1.5, hM + 0.1);
+        }
+        // Arco parabólico de monedas y gema secreta sobre el gran salto acuático
+        moneda(tr.s0 + tr.uRampa + 2.4, 0, tr.h1 + 2.4);
+        moneda(tr.s0 + tr.uRampa + 8.0, 0, tr.h1 + 2.5);
+        gemaSecreta(tr.s0 + tr.uRampa + 5.2, 0, tr.h1 + 4.1);
+        moneda(tr.s0 + tr.uRampa + 17.6, 0, tr.h1 + 0.4);
+        aroTiempo(tr.s0 + tr.uRampa + 13.5, 0, tr.h1 + 1.1, 5);
         totalAros++;
       }
       if (tr.tipo === 'aldea') {
@@ -3208,11 +3356,17 @@
           totalAros++;
         }
 
-        // Recompensa en lo alto de la Torre del Campanario
+        // Recompensa en lo alto de la Torre del Campanario + tirolina de descenso, llave y cofre en plaza
         moneda(tr.s0 + uTorre - 1.1, latTorre, hBaseTorre + altoTorre + 0.1);
         moneda(tr.s0 + uTorre + 1.1, latTorre, hBaseTorre + altoTorre + 0.1);
         potenciador(tr.s0 + uTorre, latTorre - 1.1 * ladoA, hBaseTorre + altoTorre + 0.1, poderesCiclo[idxPoder++ % poderesCiclo.length], 10);
         gemaSecreta(tr.s0 + uTorre, latTorre + 1.1 * ladoA, hBaseTorre + altoTorre + 0.25);
+        platUrbana(uTorre + 2.8, latTorre, hBaseTorre + altoTorre, 2.2, 2.4, 0.45, { estilo: 'balcon' }, 'bonus');
+        ponerTirolina(tr.s0 + uTorre + 2.8, latTorre, hBaseTorre + altoTorre + 0.05, tr.s1 + 2.0, 0, tr.h1 + 0.3, 14.0);
+        ponerLlaveYCofre(`aldea_${idAldea}`, tr.s0 + 13.0, -4.0 * ladoA, tr.h0, tr.s0 + uFuente, -2.2 * ladoA, cotaPlazaEn(uFuente), 8);
+        if (t.bioma === 'desierto' || t.bioma === 'volcanico') {
+          ponerTermica(tr.s0 + 10.2, 3.8 * ladoA, tr.h0, 8.8, 2.35);
+        }
         totalPotenciadores++;
       }
       if (tr.tipo === 'lago_salto') {
@@ -3238,8 +3392,9 @@
         tr.nivelAgua = nivelAgua;
 
         tr.pl.forEach((pl, k) => {
+          const estLago = (!pl.rebote && t.bioma === 'nevado') ? 'hielo' : (pl.estilo || 'balsa');
           const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.tam, {
-            estilo: pl.estilo || 'balsa',
+            estilo: estLago,
             rebote: pl.rebote || 0,
             movil: pl.movil || undefined,
             grosor: pl.grosor || 0.55,
@@ -3295,7 +3450,7 @@
       if (tr.tipo === 'pasarela') {
         tr.pl.forEach((pl, k) => {
           const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.ancho, {
-            ancho: pl.ancho, fondo: pl.largoS, grosor: pl.grosor || 0.7, estilo: 'madera', textura: ''
+            ancho: pl.ancho, fondo: pl.largoS, grosor: pl.grosor || 0.7, estilo: t.bioma === 'nevado' ? 'hielo' : 'madera', textura: ''
           });
           plataformas.push({ el, h: tr.h0 + pl.y, tam: pl.ancho, ancho: pl.ancho, largoS: pl.largoS, s: tr.s0 + pl.s, lat: pl.lat, tramo: tr });
           if (k % 2 === 0) moneda(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y + 0.2);
@@ -3390,6 +3545,9 @@
           tr.repisasDetalle.push({ id: el.id, s: sPared - 1.9, lat, h: hk, tam: tamRep });
         }
         moneda(sPared + 3, 0, tr.h1);
+        if (t.bioma === 'desierto' || t.bioma === 'volcanico') {
+          ponerTermica(sPared - 5.2, 0, tr.h0, Math.max(8.5, tr.alto * 0.9), 2.35);
+        }
       }
       if (tr.tipo === 'cueva') {
         const hCueva = u => tr.h0 + (tr.sube || 0) * suave(clamp(u / tr.largo, 0, 1));
@@ -3672,6 +3830,13 @@
           variante: 'placa', efecto: 'desactivar_pinchos', radio: 1.45, duracion: 9.0, radioEfecto: 26
         }), tr.h0);
         plaCast.rotY = rotEn(tr.s0 + 23.0);
+
+        // Bloque 6: tirolina desde adarve alto hacia salida + llave y cofre en el patio (+ térmica en desierto/volcán)
+        ponerTirolina(tr.s0 + 29.8, 9.0, tr.h0 + 4.45, tr.s0 + 44.8, 2.2, tr.h1 + 0.35, 14.5);
+        ponerLlaveYCofre(`castillo_${Math.round(tr.s0)}`, tr.s0 + 22.8, -4.8, tr.h0, tr.s0 + 33.8, -4.2, tr.h0, 8);
+        if (t.bioma === 'desierto' || t.bioma === 'volcanico') {
+          ponerTermica(tr.s0 + 22.2, -6.6, tr.h0, 9.2, 2.4);
+        }
       }
       if (tr.cumbre) {
         if (opts.esDesafio) {
@@ -3771,6 +3936,21 @@
         } else {
           if ([0, -2, 2].some(lat => suelo(sm, lat) >= tr.h0 - 1.5)) mal.push('cascada: poza poco honda');
         }
+      }
+      if (tr.tipo === 'tobogan_agua') {
+        const lista = plataformas.filter(q => q.tramo === tr).sort((a, b) => a.s - b.s);
+        let sP = tr.s0 + (tr.uRampa || 29) - 2.6, hP = tr.h1, limL = salto.largo, limA = salto.alto;
+        for (const pl of lista) {
+          if (pl.estilo === 'turbo_suelo' || (pl.el && pl.el.props && pl.el.props.estilo === 'turbo_suelo')) continue;
+          const half = (pl.largoS || pl.tam) / 2;
+          if (pl.s - half - sP > limL || pl.h - hP > limA) mal.push('tobogan_agua: plataforma fuera de alcance');
+          sP = pl.s + half; hP = pl.h;
+          limL = pl.rebote > 0 ? sTramp.largo : salto.largo;
+          limA = pl.rebote > 0 ? sTramp.alto : salto.alto;
+        }
+        if ((tr.s1 - 2.2) - sP > limL || tr.h1 - hP > limA) mal.push('tobogan_agua: orilla final fuera de alcance');
+        const smAgua = tr.s0 + (tr.uRampa || 29) + 9.0;
+        if ([0, -8, 8, -14, 14].some(lat => suelo(smAgua, lat) >= tr.h1 - 1.5)) mal.push('tobogan_agua: lago poco hondo o rodeable');
       }
       const esHuecoAbierto = tr.tipo === 'grieta' || tr.tipo === 'abismo' || tr.tipo === 'rio'
         || tr.tipo === 'pasarela' || tr.tipo === 'moviles' || tr.tipo === 'fragiles'
@@ -3940,6 +4120,7 @@
         })) : undefined,
         s0: Math.round(tr.s0 * 100) / 100,
         s1: Math.round(tr.s1 * 100) / 100,
+        uRampa: tr.uRampa != null ? Math.round(tr.uRampa * 100) / 100 : undefined,
         h0: Math.round(tr.h0 * 100) / 100,
         h1: Math.round(tr.h1 * 100) / 100,
         baja: tr.baja != null ? Math.round(tr.baja * 100) / 100 : undefined,
@@ -3967,7 +4148,14 @@
         trazado: opts.trazado || 'clasico', entorno: opts.entorno || 'valle',
         recorrido: Math.round(nivel.total), desnivel: Math.round(nivel.tramos[nivel.tramos.length - 1].h1 - nivel.tramos[0].h0),
         ancho: nivel.ancho, eje: ejeResumen, tramos: tramosResumen, plataformas: platResumen,
-        toboganes: tramosResumen.filter(t => t.tipo === 'tobogan').map(t => ({ s0: t.s0, s1: t.s1, h0: t.h0, h1: t.h1, baja: t.baja })),
+        toboganes: tramosResumen.filter(t => t.tipo === 'tobogan' || t.tipo === 'tobogan_agua').map(t => ({
+          tipo: t.tipo, s0: t.s0, s1: t.s1, uRampa: t.uRampa, h0: t.h0, h1: t.h1, baja: t.baja
+        })),
+        toboganesAgua: tramosResumen.filter(t => t.tipo === 'tobogan_agua').map(t => ({ s0: t.s0, s1: t.s1, uRampa: t.uRampa, h0: t.h0, h1: t.h1 })),
+        corrientesTermicas: esc.elementos.filter(e => e.tipo === 'corriente_termica').map(e => ({ id: e.id, x: e.x, z: e.z })),
+        tirolinas: esc.elementos.filter(e => e.tipo === 'tirolina').map(e => ({ id: e.id, x: e.x, z: e.z })),
+        llavesCofre: esc.elementos.filter(e => e.tipo === 'llave_cofre').map(e => ({ id: e.id, grupoId: e.props.grupoId })),
+        cofresTesoro: esc.elementos.filter(e => e.tipo === 'cofre_tesoro').map(e => ({ id: e.id, grupoId: e.props.grupoId })),
         potenciadores: esc.elementos.filter(e => e.tipo === 'potenciador').map(e => ({ id: e.id, poder: e.props.poder })),
         obstaculos: esc.elementos.filter(e => e.tipo === 'obstaculo').map(e => ({ id: e.id, subtipo: e.props.subtipo })),
         arosTiempo: esc.elementos.filter(e => e.tipo === 'aro_tiempo').map(e => ({ id: e.id, segundos: e.props.segundos })),
@@ -4277,9 +4465,10 @@
       }
 
       // Toboganes en niveles intermedios/altos: pinchos en un lateral para forzar trazada en slalom
-      if (tr.tipo === 'tobogan' && dif >= 0.55) {
+      if ((tr.tipo === 'tobogan' || tr.tipo === 'tobogan_agua') && dif >= 0.55) {
+        const lSlide = tr.tipo === 'tobogan_agua' ? (tr.uRampa || 29) : largo;
         const hT = tr.h0 - (tr.baja || 10) * suave(0.54);
-        crearPinchos(tr.s0 + largo * 0.54, (idxTramo % 2 ? 1 : -1) * 1.95, hT, idxTramo * 1.15);
+        crearPinchos(tr.s0 + lSlide * 0.54, (idxTramo % 2 ? 1 : -1) * 1.95, hT, idxTramo * 1.15);
         continue;
       }
 
@@ -4599,7 +4788,7 @@
     const dR = (x, z) => { const g = aRejilla(esc, x, z), i = Math.max(0, Math.min(r - 1, Math.round(g.gi))), j = Math.max(0, Math.min(r - 1, Math.round(g.gj))); const d = nivel.distRuta[j * r + i]; return d === Infinity ? 999 : Math.sqrt(d); };
     const enEje = s => nivel.eje[Math.max(0, Math.min(nivel.eje.length - 1, Math.round(s)))];
     const hEje = s => nivel.hSuave ? nivel.hSuave[Math.max(0, Math.min(nivel.hSuave.length - 1, Math.round(s)))] : alturaEn(esc, enEje(s).x, enEje(s).z);
-    const tiposHueco = new Set(['grieta', 'abismo', 'rio', 'lago', 'lago_salto', 'cascada', 'pasarela', 'moviles', 'fragiles', 'bifurcacion', 'cornisa', 'muralla', 'castillo']);
+    const tiposHueco = new Set(['grieta', 'abismo', 'rio', 'lago', 'lago_salto', 'cascada', 'tobogan_agua', 'pasarela', 'moviles', 'fragiles', 'bifurcacion', 'cornisa', 'muralla', 'castillo']);
     const esHuecoEje = new Uint8Array(nivel.eje.length);
     for (const tr of nivel.tramos) {
       if (tiposHueco.has(tr.tipo) || (tr.tipo === 'trampolines' && tr.modo === 'canon')) {

@@ -20,8 +20,8 @@ export const MUNDOS = [
         intro: 'pasarela', bloques: ['molinos', 'bifurcacion', 'moviles'], final: 'pasarela',
         resumen: 'Molinos · Ruta doble · Móviles' },
       { id: '1-3', numero: 3, nombre: 'Garganta de la Cascada', semilla: 1111, dificultad: 0.44, ancho: 9.5, factorSalto: 0.85, metaTiempo: 95, tiempoContra: 66,
-        intro: 'descenso', bloques: ['cascada', 'rio', 'fragiles'], final: 'abismo',
-        resumen: 'Cascada · Río · Quebradizas' },
+        intro: 'descenso', bloques: ['cascada', 'tobogan_agua', 'fragiles'], final: 'abismo',
+        resumen: 'Cascada · Tobogán de agua · Quebradizas' },
       { id: '1-4', numero: 4, nombre: 'Cumbre de Valdehondo', semilla: 1414, dificultad: 0.52, ancho: 9.2, factorSalto: 0.88, metaTiempo: 112, tiempoContra: 78,
         intro: 'trampolin', bloques: ['aldea', 'muralla', 'cueva'], final: 'moviles',
         resumen: 'Pueblo escalonado · Muralla · Cueva' },
@@ -56,8 +56,8 @@ export const MUNDOS = [
         resumen: 'Muralla · Cornisas · Lago' },
       { id: '2-5', numero: 5, nombre: 'Reloj de Hojarasca', semilla: 2525, dificultad: 0.72, ancho: 8.4, factorSalto: 0.92, metaTiempo: 118, tiempoContra: 78,
         esDesafio: true, tipoDesafio: 'reloj', forzarContrarreloj: true, estrellasRequeridas: 8, entorno: 'canon', trazado: 'ese',
-        intro: 'descenso', bloques: ['tobogan', 'cueva', 'molinos', 'cascada'], final: 'pasarela',
-        resumen: '🏆 Desafío contrarreloj · Cueva y cascada' }
+        intro: 'descenso', bloques: ['tobogan_agua', 'cueva', 'molinos', 'cascada'], final: 'pasarela',
+        resumen: '🏆 Desafío contrarreloj · Tobogán de agua y cascada' }
     ]
   },
   {
@@ -75,8 +75,8 @@ export const MUNDOS = [
         intro: 'trampolin', bloques: ['aldea', 'molinos', 'fragiles'], final: 'fragiles',
         resumen: 'Kasbah escalonada · Molinos · Frágiles' },
       { id: '3-2', numero: 2, nombre: 'Alcázar del Oasis', semilla: 505, dificultad: 0.68, ancho: 8.5, factorSalto: 0.90, metaTiempo: 120, tiempoContra: 76,
-        intro: 'pasarela', bloques: ['cascada', 'castillo', 'moviles'], final: 'moviles',
-        resumen: 'Cascada · Alcázar · Móviles' },
+        intro: 'pasarela', bloques: ['tobogan_agua', 'castillo', 'moviles'], final: 'moviles',
+        resumen: 'Tobogán de agua · Alcázar · Móviles' },
       { id: '3-3', numero: 3, nombre: 'Gruta de Arenisca', semilla: 3333, dificultad: 0.74, ancho: 8.2, factorSalto: 0.93, metaTiempo: 115, tiempoContra: 74,
         intro: 'descenso', bloques: ['cueva', 'cornisa', 'muro'], final: 'trampolines',
         resumen: 'Gruta roja · Cornisas · Muro' },
@@ -114,8 +114,8 @@ export const MUNDOS = [
         resumen: 'Ciudadela helada · Cornisas · Cima' },
       { id: '4-5', numero: 5, nombre: 'Avalancha Contrarreloj', semilla: 4848, dificultad: 0.90, ancho: 7.8, factorSalto: 0.95, metaTiempo: 122, tiempoContra: 82,
         esDesafio: true, tipoDesafio: 'reloj', forzarContrarreloj: true, estrellasRequeridas: 8, entorno: 'descenso', trazado: 'ese',
-        intro: 'clasico', bloques: ['tobogan', 'cueva', 'cascada', 'fragiles'], final: 'trampolines',
-        resumen: '🏆 Desafío contrarreloj · Cueva y cascada glaciar' }
+        intro: 'clasico', bloques: ['tobogan_agua', 'cueva', 'cascada', 'fragiles'], final: 'trampolines',
+        resumen: '🏆 Desafío contrarreloj · Tobogán helado y cascada' }
     ]
   },
   {
