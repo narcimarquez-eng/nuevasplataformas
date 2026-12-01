@@ -97,7 +97,7 @@ export function prepararColisionesNivel(esc, Escenario) {
       const semifondo = (p.fondo || 4) * 0.5;
       const yTop = yBase + grosor;
       const esTableroFino = p.estilo === 'madera' || p.estilo === 'balcon'
-        || p.estilo === 'pasarela_tejado' || p.estilo === 'toldo_rebote' || p.estilo === 'puente_urbano';
+        || p.estilo === 'pasarela_tejado' || p.estilo === 'toldo_rebote' || p.estilo === 'puente_urbano' || p.estilo === 'cornisa';
       const yBot = yBase + (esTableroFino ? Math.max(0, grosor - 0.42) : 0);
       const rebote = p.rebote || (p.estilo === 'trampolin' ? 16.5 : (p.estilo === 'toldo_rebote' ? 15.2 : 0));
       const fragil = !!(p.fragil || p.estilo === 'fragil');
@@ -106,6 +106,12 @@ export function prepararColisionesNivel(esc, Escenario) {
         amp: Number(p.movil.amp) || 0,
         vel: Number(p.movil.vel) || 1.2,
         fase: Number(p.movil.fase) || 0
+      } : null;
+      const balancin = p.balancin ? {
+        eje: p.balancin.eje || 'x',
+        maxAng: Number(p.balancin.maxAng) || 0.28,
+        vel: Number(p.balancin.vel) || 2.5,
+        angActual: 0
       } : null;
       plataformas.push({
         id: el.id,
@@ -130,6 +136,7 @@ export function prepararColisionesNivel(esc, Escenario) {
         esTurboSuelo: p.estilo === 'turbo_suelo',
         rebote,
         movil,
+        balancin,
         fragil,
         estadoFragil: 'firme',
         tFragil: 0,
@@ -541,8 +548,12 @@ export function prepararColisionesNivel(esc, Escenario) {
   const eje = (esc.juego && esc.juego.eje) || null;
   const tramos = (esc.juego && esc.juego.tramos) || null;
   const toboganesPuntos = [];
+  const cuevas = [];
   if (eje && tramos) {
     for (const tr of tramos) {
+      if (tr.tipo === 'cueva') {
+        cuevas.push({ s0: tr.s0, s1: tr.s1, h0: tr.h0, h1: tr.h1 });
+      }
       if (tr.tipo !== 'tobogan') continue;
       for (const q of eje) {
         if (q.s >= tr.s0 + 1 && q.s <= tr.s1 - 1) {
@@ -569,6 +580,7 @@ export function prepararColisionesNivel(esc, Escenario) {
     arosTiempo,
     estrellasAldea,
     toboganesPuntos,
+    cuevas,
     checkpoints,
     inicio,
     meta,
@@ -604,6 +616,7 @@ export function crearEstadoJugador(colisiones, opts = {}) {
     inerciaPlatX: 0,
     inerciaPlatZ: 0,
     enTobogan: false,
+    enCueva: false,
     tInvulnGolpe: 0,
     tTurboPad: 0,
     tImpulsoDash: 0,
@@ -677,7 +690,7 @@ function pendienteEn(esc, Escenario, x, z) {
 function detectarSuperficie(esc, Escenario, estado) {
   if (estado.enPlataforma) {
     const est = estado.enPlataforma.estilo;
-    if (est === 'madera' || est === 'trampolin') return 'madera';
+    if (est === 'madera' || est === 'trampolin' || est === 'cornisa') return 'madera';
     if (est === 'piedra' || est === 'turbo_suelo') return 'piedra';
     if (est === 'balsa') {
       const b = esc.terreno.bioma;
@@ -986,6 +999,19 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
           }
         }
       }
+      if (pl.balancin) {
+        const sobreEsta = !!(estado.enSuelo && estado.enPlataforma === pl);
+        let angObj = 0;
+        if (sobreEsta) {
+          const { lx, lz } = aLocalObb(estado.x, estado.z, pl);
+          const brazo = pl.balancin.eje === 'z'
+            ? Math.max(-1, Math.min(1, lz / Math.max(0.45, pl.semifondo)))
+            : Math.max(-1, Math.min(1, lx / Math.max(0.45, pl.semiancho)));
+          angObj = brazo * pl.balancin.maxAng;
+        }
+        const tasaB = sobreEsta ? pl.balancin.vel : 3.2;
+        pl.balancin.angActual += (angObj - pl.balancin.angActual) * Math.min(1, hDt * tasaB);
+      }
     }
 
     // Arrastre sólido y exacto cuando el jugador está subido a una plataforma móvil
@@ -997,15 +1023,37 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       estado.ultimoSueloY = estado.y;
     }
 
+    // Deslizamiento leve cuando la plataforma balancín se inclina bajo el jugador
+    if (!estado.esSimulacionBot && estado.enSuelo && estado.enPlataforma && estado.enPlataforma.balancin) {
+      const pb = estado.enPlataforma;
+      const angB = pb.balancin.angActual;
+      if (Math.abs(angB) > 0.04) {
+        const emp = 3.2 * Math.sin(angB) * hDt;
+        if (pb.balancin.eje === 'z') {
+          estado.vx += pb.sin * emp;
+          estado.vz += pb.cos * emp;
+        } else {
+          estado.vx += pb.cos * emp;
+          estado.vz -= pb.sin * emp;
+        }
+      }
+    }
+
     if (!estado.enSuelo && (estado.inerciaPlatX || estado.inerciaPlatZ)) {
       const amort = Math.max(0, 1 - 1.7 * hDt);
       estado.inerciaPlatX *= amort;
       estado.inerciaPlatZ *= amort;
     }
 
-    // Detección de tobogán
+    // Detección de tobogán y de túnel de cueva
     const tob = estado.enSuelo && !estado.enPlataforma ? buscarToboganEn(colisiones, estado.x, estado.z) : null;
     estado.enTobogan = !!tob;
+    if (colisiones.cuevas && colisiones.cuevas.length && colisiones.eje) {
+      const sCuevaAct = proyectarSEnEje(colisiones.eje, estado.x, estado.z);
+      estado.enCueva = colisiones.cuevas.some(c => sCuevaAct >= c.s0 - 1.2 && sCuevaAct <= c.s1 + 1.2);
+    } else {
+      estado.enCueva = false;
+    }
 
     // 1. Aceleración horizontal (con turbo / pad / tobogán / inercia de plataforma móvil)
     const multTurbo = estado.poderes?.turbo > 0 ? 1.48 : 1;
@@ -2291,7 +2339,7 @@ export function calcularRutaFantasma(esc, estadoJugador, colisionesLive, Escenar
           saltarEnBorde: true, tolerancia: 1.8, exigirSuelo: true, maxPasos: 280
         }, grabar);
       }
-    } else if ((tr.tipo === 'abismo' || tr.tipo === 'pasarela' || tr.tipo === 'fragiles' || tr.tipo === 'bifurcacion') && tr.pl) {
+    } else if ((tr.tipo === 'abismo' || tr.tipo === 'pasarela' || tr.tipo === 'fragiles' || tr.tipo === 'bifurcacion' || tr.tipo === 'cornisa') && tr.pl) {
       const latE = tr.tipo === 'bifurcacion' ? -2.4 : 0;
       colocarInicio(tr.s0 - 2.0, latE);
       const lista = tr.tipo === 'bifurcacion' ? tr.pl.filter(q => q.ruta !== 'bonus') : tr.pl;
@@ -2388,7 +2436,7 @@ export function calcularRutaFantasma(esc, estadoJugador, colisionesLive, Escenar
           saltarEnBorde: true, tolerancia: 1.4, exigirSuelo: true, maxPasos: 200
         }, grabar);
       }
-    } else if (tr.tipo === 'lago_salto' && tr.pl) {
+    } else if ((tr.tipo === 'lago_salto' || tr.tipo === 'cascada') && tr.pl) {
       colocarInicio(tr.s0 - 1.5, 0);
       for (const pl of tr.pl) {
         if (!ok) break;
@@ -2398,7 +2446,7 @@ export function calcularRutaFantasma(esc, estadoJugador, colisionesLive, Escenar
           : Object.assign(aMundoRuta(eje, tr.s0 + pl.s, pl.lat), { yMin: tr.h0 + pl.y - 0.35 });
         ok = avanzarBotHacia(est, esc, colSim, Escenario, dest, {
           saltarEnBorde: true,
-          tolerancia: pl.tam * 0.45,
+          tolerancia: Math.min(pl.ancho || pl.tam, pl.largoS || pl.tam) * 0.45,
           yMax: esTramp ? (tr.h0 + pl.y + 1.5) : Infinity,
           exigirSuelo: true,
           aceptarImpulso: esTramp,
@@ -2418,7 +2466,7 @@ export function calcularRutaFantasma(esc, estadoJugador, colisionesLive, Escenar
         saltarEnBorde: false, tolerancia: 1.8, exigirSuelo: true, maxPasos: 340
       }, grabar);
     } else {
-      const esSuave = tr.tipo === 'descenso' || tr.tipo === 'tobogan' || tr.tipo === 'rampa' || tr.tipo === 'llano';
+      const esSuave = tr.tipo === 'descenso' || tr.tipo === 'tobogan' || tr.tipo === 'rampa' || tr.tipo === 'llano' || tr.tipo === 'cueva';
       colocarInicio(tr.s0 - 2.0, 0);
       const p1 = aMundoRuta(eje, tr.s1 + 2.2, 0);
       ok = avanzarBotHacia(est, esc, colSim, Escenario, { x: p1.x, z: p1.z, yMin: tr.h1 - 0.6 }, {

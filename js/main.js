@@ -919,9 +919,17 @@ async function iniciar() {
   function sincronizarPlataformasDinamicas(dt) {
     if (!colisiones || !colisiones.plataformas) return;
     for (const pl of colisiones.plataformas) {
-      if (!pl.movil && !pl.fragil && !pl.rebote) continue;
+      if (!pl.movil && !pl.fragil && !pl.rebote && !pl.balancin) continue;
       const obj = escena3d.objetos.get(pl.id);
       if (!obj) continue;
+
+      if (pl.balancin) {
+        const pivB = obj.children[0]?.userData?.pivoteBalancin || obj.userData?.pivoteBalancin;
+        if (pivB) {
+          if (pl.balancin.eje === 'z') pivB.rotation.x = pl.balancin.angActual;
+          else pivB.rotation.z = -pl.balancin.angActual;
+        }
+      }
 
       if (pl.fragil) {
         if (pl.estadoFragil === 'caida') {

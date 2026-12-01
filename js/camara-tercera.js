@@ -112,18 +112,19 @@ export class CamaraTercera {
       this.yaw += dY * Math.min(1, dt * 4.5);
     }
 
-    const pitchEf = THREE.MathUtils.clamp(
+    const pitchBaseEf = THREE.MathUtils.clamp(
       this.pitch + (enDerrota ? 0.06 : (estado.enSuelo ? 0 : 0.11)),
       0.14,
       1.12
     );
+    const pitchEf = (estado.enCueva && !enDerrota) ? Math.min(pitchBaseEf, 0.22) : pitchBaseEf;
     const cosP = Math.cos(pitchEf);
     const sinP = Math.sin(pitchEf);
     const dirAtrasX = -Math.sin(this.yaw) * cosP;
     const dirAtrasY = sinP;
     const dirAtrasZ = -Math.cos(this.yaw) * cosP;
 
-    const distDeseada = enDerrota ? 4.15 : this.distBase;
+    const distDeseada = enDerrota ? 4.15 : (estado.enCueva ? Math.min(this.distBase, 5.8) : this.distBase);
     // Anticolisión: caminar por el rayo desde el objetivo hacia la cámara contra el terreno
     let distSegura = distDeseada;
     const pasos = 14;

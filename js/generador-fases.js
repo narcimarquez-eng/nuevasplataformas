@@ -79,8 +79,8 @@ export const TIPOS_FASE_ALEATORIA = [
     recorridosPref: ['islas', 'herradura', 'zigzag', 'espiral', 'canon', 'descenso'],
     intros: ['directo', 'islas_inicio', 'tobogan_inicio', 'muelles_inicio', 'pasarela', 'trampolin', 'pilares'],
     bloques: [
-      'zigzag_islas', 'tobogan_salto', 'aldea', 'lago_salto', 'slalom_molinos',
-      'canon_mixto', 'doble_puente', 'trampolines_canon', 'muro', 'rio', 'tobogan', 'moviles'
+      'zigzag_islas', 'cueva', 'cascada', 'cornisa', 'tobogan_salto', 'aldea', 'lago_salto',
+      'slalom_molinos', 'canon_mixto', 'doble_puente', 'trampolines_canon', 'muro', 'rio', 'tobogan', 'moviles'
     ],
     finales: ['trampolines', 'moviles', 'fragiles', 'pasarela', 'muro', 'molinos', 'abismo']
   },
@@ -144,14 +144,28 @@ export const TIPOS_FASE_ALEATORIA = [
     nombre: 'Desafío Extremo',
     nombreCorto: 'Extrema',
     etiqueta: 'Precisión pura',
-    descripcion: 'Desfiladeros e islas sobre el abismo con slalom de aspas, cañón mixto y losas frágiles.',
+    descripcion: 'Desfiladeros, cuevas con pinchos, cascadas, cornisas basculantes y aspas sobre el abismo.',
     recorridosPref: ['canon', 'islas', 'espiral', 'zigzag'],
     intros: ['directo', 'fragiles', 'muelles_inicio', 'pilares'],
     bloques: [
-      'slalom_molinos', 'canon_mixto', 'fragiles', 'zigzag_islas',
-      'muro', 'tobogan_salto', 'moviles', 'rio'
+      'cornisa', 'cueva', 'cascada', 'slalom_molinos', 'canon_mixto', 'fragiles',
+      'zigzag_islas', 'muro', 'tobogan_salto', 'moviles', 'rio'
     ],
     finales: ['molinos', 'fragiles', 'muro', 'trampolines']
+  },
+  {
+    id: 'expedicion',
+    icono: '🕳',
+    nombre: 'Cuevas y Cascadas',
+    nombreCorto: 'Expedición',
+    etiqueta: 'Grutas y cornisas',
+    descripcion: 'Rutas de exploración con grutas iluminadas por cristales, cascadas brumosas y viga-balancines.',
+    recorridosPref: ['canon', 'zigzag', 'herradura', 'espiral'],
+    intros: ['directo', 'pasarela', 'descenso', 'pilares'],
+    bloques: [
+      'cueva', 'cascada', 'cornisa', 'canon_mixto', 'aldea', 'lago_salto', 'muro', 'tobogan_salto'
+    ],
+    finales: ['pasarela', 'moviles', 'trampolines', 'muro']
   }
 ];
 
@@ -189,7 +203,10 @@ const NOMBRES_BLOQUE = {
   lago: 'Poza',
   fragiles: 'Frágiles',
   abismo: 'Abismo',
-  descenso: 'Descenso'
+  descenso: 'Descenso',
+  cueva: 'Cueva',
+  cascada: 'Cascada',
+  cornisa: 'Cornisa estrecha'
 };
 
 const NOMBRES_TRAZADO = {
@@ -266,7 +283,7 @@ function resolverEntornoYTrazado(recorridoId, tipo, rng, evitarRecientes) {
     const pref = (tipo.recorridosPref || []).map(r => (r === 'ese_veloz' ? 'descenso' : r));
     const todosIds = ESTILOS_RECORRIDO_ALEATORIO.filter(e => e.id !== 'azar').map(e => e.id);
     const poolRec = pref.length ? [...pref, ...todosIds] : todosIds;
-    const ultRecIds = evitarRecientes ? historialReciente.slice(-2).map(h => h.recorridoId) : [];
+    const ultRecIds = evitarRecientes ? historialReciente.slice(-3).map(h => h.recorridoId) : [];
     recId = elegirConEvitacion(rng, poolRec, ultRecIds);
   }
 

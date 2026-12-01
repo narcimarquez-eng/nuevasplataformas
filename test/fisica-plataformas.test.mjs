@@ -220,10 +220,10 @@ test('Las 25 fases oficiales (5 mundos × 5 fases, incluidos desafíos finales) 
     }
   }
 
-  for (const requerido of ['aldea', 'tobogan', 'lago_salto', 'molinos']) {
+  for (const requerido of ['aldea', 'tobogan', 'lago_salto', 'molinos', 'cueva', 'cascada', 'cornisa']) {
     assert.ok(tiposUsados.has(requerido), `Falta el tipo de tramo '${requerido}' en el catálogo`);
   }
-  assert.ok(tiposUsados.size >= 12, `Se esperaban al menos 12 tipos de tramo distintos, obtenidos: ${[...tiposUsados].join(', ')}`);
+  assert.ok(tiposUsados.size >= 15, `Se esperaban al menos 15 tipos de tramo distintos, obtenidos: ${[...tiposUsados].join(', ')}`);
   assert.equal(modosAldeaUsados.size, 3, `Deben usarse los 3 diseños urbanos de pueblo ('canal', 'alcazaba', 'muralla_tejados'), obtenidos: ${[...modosAldeaUsados].join(', ')}`);
   assert.ok(firmas.size >= 15, `Se esperaban secuencias distintas por fase, únicas=${firmas.size}`);
 });
@@ -647,7 +647,39 @@ test('Simulación física real supera todos los obstáculos en 10 fases (2 por m
         assert.ok(r.ok, `Fase ${fase.id}: falló grieta: ${r.motivo}`);
       }
 
-      if ((tr.tipo === 'abismo' || tr.tipo === 'pasarela' || tr.tipo === 'fragiles' || tr.tipo === 'bifurcacion') && tr.pl) {
+      if (tr.tipo === 'cueva') {
+        const est = crearEstadoJugador(col);
+        const p0 = aMundo(eje, tr.s0 - 1.5, 0);
+        const p1 = aMundo(eje, tr.s1 + 1.5, 0);
+        est.x = p0.x; est.z = p0.z; est.y = Escenario.alturaEn(esc, p0.x, p0.z); est.ultimoSueloY = est.y;
+        const r = simularTramoHacia(est, esc, col, { x: p1.x, z: p1.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: false, exigirSuelo: true, maxPasos: 300
+        });
+        assert.ok(r.ok, `Fase ${fase.id}: falló cueva: ${r.motivo}`);
+      }
+
+      if (tr.tipo === 'cascada' && tr.pl) {
+        const est = crearEstadoJugador(col);
+        const p0 = aMundo(eje, tr.s0 - 1.5, 0);
+        est.x = p0.x; est.z = p0.z; est.y = Escenario.alturaEn(esc, p0.x, p0.z); est.ultimoSueloY = est.y;
+        for (const pl of tr.pl) {
+          const dest = pl.movil
+            ? { pl: buscarPlataformaColision(col, eje, tr.s0 + pl.s, pl.lat) }
+            : Object.assign(aMundo(eje, tr.s0 + pl.s, pl.lat), { yMin: tr.h0 + pl.y - 0.35 });
+          const tol = Math.min(pl.ancho || pl.tam, pl.largoS || pl.tam) * 0.45;
+          const r = simularTramoHacia(est, esc, col, dest, {
+            saltarEnBorde: true, tolerancia: tol, exigirSuelo: true, maxPasos: 260
+          });
+          assert.ok(r.ok, `Fase ${fase.id}: falló cascada: ${r.motivo}`);
+        }
+        const pFin = aMundo(eje, tr.s1 + 2.2, 0);
+        const rFin = simularTramoHacia(est, esc, col, { x: pFin.x, z: pFin.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 240
+        });
+        assert.ok(rFin.ok, `Fase ${fase.id}: falló salida de cascada: ${rFin.motivo}`);
+      }
+
+      if ((tr.tipo === 'abismo' || tr.tipo === 'pasarela' || tr.tipo === 'fragiles' || tr.tipo === 'bifurcacion' || tr.tipo === 'cornisa') && tr.pl) {
         const est = crearEstadoJugador(col);
         const latEntrada = tr.tipo === 'bifurcacion' ? -2.4 : 0;
         const p0 = aMundo(eje, tr.s0 - 2.0, latEntrada);
@@ -904,14 +936,15 @@ test('5. Mundo Volcán aclarado y generador de fases aleatorias de 6 tipos jugab
   const d2 = generarFaseAleatoria({ tipoId: 'velocidad', mundoId: 'volcan', dificultadId: 'media', longitudId: 'estandar', semilla: 77123 });
   assert.deepEqual(d1.fase, d2.fase, 'Misma semilla debe producir fase idéntica');
 
-  assert.equal(TIPOS_FASE_ALEATORIA.length, 6, 'Debe haber 6 tipos de fase aleatoria');
+  assert.equal(TIPOS_FASE_ALEATORIA.length, 7, 'Debe haber 7 tipos de fase aleatoria');
   const casos = [
     { tipoId: 'variada', recorridoId: 'herradura', mundoId: 'prado', dificultadId: 'facil', longitudId: 'corta', semilla: 12001 },
     { tipoId: 'velocidad', recorridoId: 'descenso', mundoId: 'volcan', dificultadId: 'media', longitudId: 'estandar', semilla: 23002 },
     { tipoId: 'aldea', recorridoId: 'zigzag', mundoId: 'otono', dificultadId: 'media', longitudId: 'larga', semilla: 34003 },
     { tipoId: 'acuatica', recorridoId: 'islas', mundoId: 'nieve', dificultadId: 'dificil', longitudId: 'estandar', semilla: 45004 },
     { tipoId: 'acrobatica', recorridoId: 'espiral', mundoId: 'desierto', dificultadId: 'dificil', longitudId: 'estandar', semilla: 56005 },
-    { tipoId: 'extrema', recorridoId: 'canon', mundoId: 'volcan', dificultadId: 'extrema', longitudId: 'corta', semilla: 67006 }
+    { tipoId: 'extrema', recorridoId: 'canon', mundoId: 'volcan', dificultadId: 'extrema', longitudId: 'corta', semilla: 67006 },
+    { tipoId: 'expedicion', recorridoId: 'canon', mundoId: 'otono', dificultadId: 'media', longitudId: 'estandar', semilla: 78007 }
   ];
 
   for (const cfg of casos) {
@@ -1310,4 +1343,85 @@ test('8. Enemigos variados con skills (embestidor, pinchudo, artillero, saltador
     if (colNieve.ondasEnemigas.length >= 1) vioOnda = true;
   }
   assert.ok(vioOnda, 'El saltador sísmico debe generar un anillo de onda expansiva al aterrizar');
+});
+
+test('Cuevas transitables, cascadas, cornisas con balancines y dificultad reforzada', () => {
+  // 1) Cueva transitable: túneles 3D, detección estado.enCueva y travesía física completa (5-1)
+  const escCueva = obtenerEscenarioFase(MUNDOS[4], MUNDOS[4].fases[0]);
+  const colCueva = prepararColisionesNivel(escCueva, Escenario);
+  const trCueva = escCueva.juego.tramos.find(t => t.tipo === 'cueva');
+  assert.ok(trCueva, 'Fase 5-1 debe contener un tramo cueva');
+  assert.ok(escCueva.elementos.filter(e => e.tipo === 'tunel_cueva').length >= 3, 'La cueva debe generar segmentos de bóveda 3D');
+
+  const estC = crearEstadoJugador(colCueva);
+  actualizarJugador(estC, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escCueva, colCueva, Escenario);
+  assert.equal(estC.enCueva, false, 'En la salida inicial no debe marcar enCueva');
+
+  const pMidC = aMundo(escCueva.juego.eje, (trCueva.s0 + trCueva.s1) * 0.5, 0);
+  estC.x = pMidC.x; estC.z = pMidC.z;
+  estC.y = Escenario.alturaEn(escCueva, pMidC.x, pMidC.z);
+  estC.enSuelo = true;
+  actualizarJugador(estC, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escCueva, colCueva, Escenario);
+  assert.equal(estC.enCueva, true, 'Dentro del tramo cueva debe activar estado.enCueva para adaptar la cámara');
+
+  const trCasc5 = escCueva.juego.tramos.find(t => t.tipo === 'cascada');
+  assert.ok(trCasc5, 'Fase 5-1 debe incluir también un tramo cascada');
+  assert.ok(escCueva.elementos.some(e => e.tipo === 'cortina_cascada'), 'La cascada debe generar el elemento 3D cortina_cascada');
+
+  // 2) Física real de balancín sobre cornisa estrecha (2-1): inclinación descentrada y recuperación
+  const escCorn = obtenerEscenarioFase(MUNDOS[1], MUNDOS[1].fases[0]); // 2-1: cascada + cornisa
+  const colCorn = prepararColisionesNivel(escCorn, Escenario);
+  const plBal = colCorn.plataformas.find(q => q.balancin);
+  assert.ok(plBal, 'Fase 2-1 debe incluir plataforma balancín');
+  const estBal = crearEstadoJugador(colCorn);
+  const offEje = plBal.balancin.eje === 'z' ? { lx: 0, lz: plBal.semifondo * 0.85 } : { lx: plBal.semiancho * 0.85, lz: 0 };
+  estBal.x = plBal.x + offEje.lx * plBal.cos + offEje.lz * plBal.sin;
+  estBal.z = plBal.z - offEje.lx * plBal.sin + offEje.lz * plBal.cos;
+  estBal.y = plBal.yTop;
+  estBal.enSuelo = true;
+  estBal.enPlataforma = plBal;
+  estBal.ultimoSueloY = plBal.yTop;
+  for (let i = 0; i < 45; i++) {
+    actualizarJugador(estBal, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escCorn, colCorn, Escenario);
+    estBal.enPlataforma = plBal;
+    estBal.enSuelo = true;
+    estBal.x = plBal.x + offEje.lx * plBal.cos + offEje.lz * plBal.sin;
+    estBal.z = plBal.z - offEje.lx * plBal.sin + offEje.lz * plBal.cos;
+  }
+  const angInclinado = Math.abs(plBal.balancin.angActual);
+  assert.ok(angInclinado > 0.10, `El balancín debe inclinarse al pisar un extremo (ang=${angInclinado.toFixed(3)})`);
+
+  estBal.x = plBal.x + 18;
+  estBal.z = plBal.z;
+  estBal.enSuelo = false;
+  estBal.enPlataforma = null;
+  estBal.y = plBal.yTop + 4.0;
+  for (let i = 0; i < 60; i++) {
+    actualizarJugador(estBal, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escCorn, colCorn, Escenario);
+  }
+  assert.ok(Math.abs(plBal.balancin.angActual) < angInclinado * 0.35, 'Al bajar del balancín debe recuperar su equilibrio horizontal');
+
+  // 3) Travesía completa de cornisa (2-1) y alta densidad de peligros en fases finales (5-4 / 5-5)
+  const trCorn21 = escCorn.juego.tramos.find(t => t.tipo === 'cornisa');
+  assert.ok(trCorn21, 'Fase 2-1 debe incluir tramo cornisa');
+  const estRec = crearEstadoJugador(colCorn);
+  const pIniCorn = aMundo(escCorn.juego.eje, trCorn21.s0 - 2.0, 0);
+  estRec.x = pIniCorn.x; estRec.z = pIniCorn.z; estRec.y = Escenario.alturaEn(escCorn, pIniCorn.x, pIniCorn.z); estRec.ultimoSueloY = estRec.y;
+  for (const pl of trCorn21.pl) {
+    const obj = aMundo(escCorn.juego.eje, trCorn21.s0 + pl.s, pl.lat);
+    const tol = Math.min(pl.ancho || pl.tam, pl.largoS || pl.tam) * 0.44;
+    const r = simularTramoHacia(estRec, escCorn, colCorn, { x: obj.x, z: obj.z, yMin: trCorn21.h0 + pl.y - 0.35 }, {
+      saltarEnBorde: true, tolerancia: tol, exigirSuelo: true, maxPasos: 240
+    });
+    assert.ok(r.ok, `Travesía de cornisa 2-1 falló: ${r.motivo}`);
+  }
+
+  const escFin = obtenerEscenarioFase(MUNDOS[4], MUNDOS[4].fases[3]); // 5-4
+  const totalAmenazas54 = (escFin.juego.peligros?.length || 0) + (escFin.juego.criaturas?.length || 0);
+  assert.ok(totalAmenazas54 >= 7, `Fase 5-4 debe tener alta densidad de pruebas y enemigos (obtenidos ${totalAmenazas54})`);
+
+  // 4) Generador aleatorio arquetipo 'expedicion' incluye cuevas/cascadas/cornisas y es jugable
+  const faseExp = generarFaseAleatoria({ tipoId: 'expedicion', dificultadId: 'dificil', longitudId: 'larga', mundoId: 'otono', semilla: 7711 });
+  const escExp = obtenerEscenarioFase(faseExp.mundo, faseExp.fase);
+  assert.equal(escExp.juego.jugable, true, 'La fase aleatoria Expedición debe ser 100 % jugable');
 });

@@ -434,7 +434,7 @@ async function main() {
     const numTipos = await page.locator('#rejilla-tipos-aleatoria .tarjeta-tipo-aleatoria').count();
     const numRecorridos = await page.locator('#sel-rand-recorrido option').count();
     console.log('Tipos y recorridos en UI:', { numTipos, numRecorridos });
-    if (numTipos !== 6 || numRecorridos !== 7) {
+    if (numTipos !== 7 || numRecorridos !== 7) {
       throw new Error(`Opciones de UI aleatoria inesperadas: ${JSON.stringify({ numTipos, numRecorridos })}`);
     }
     await page.click('.tarjeta-tipo-aleatoria[data-tipo-id="acuatica"]');
@@ -743,6 +743,116 @@ async function main() {
     }
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'geiser_burbujeante_crater.png') });
     console.log('Captura: geiser_burbujeante_crater.png');
+
+    // 4) Texturas reales PBR en salida, checkpoint y meta + cueva transitable, cascada animada y cornisa estrecha con balancines
+    // 4a) Inspeccionar mallas PBR en Inicio / Checkpoint / Meta de 1-4 (que incluye cueva)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-4', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    const infoTexturasPBR = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const comprobarConMapas = (tipo) => {
+        const el = j.esc.elementos.find(e => e.tipo === tipo);
+        const obj = el && j.escena3d.objetos.get(el.id);
+        let conDif = 0, conNorm = 0;
+        if (obj) {
+          obj.traverse(o => {
+            if (!o.isMesh) return;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of mats) {
+              if (m && m.map) conDif++;
+              if (m && m.normalMap) conNorm++;
+            }
+          });
+        }
+        return { encontrado: !!obj, conDif, conNorm };
+      };
+      const ini = j.colisiones.inicio;
+      j.estado.x = ini.x; j.estado.z = ini.z + 3.8;
+      j.estado.y = window.Escenario.alturaEn(j.esc, j.estado.x, j.estado.z) + 0.05;
+      j.estado.yaw = Math.PI; // mirar de frente al pórtico real de salida
+      j.camara.distBase = 6.5;
+      j.camara.distActual = 6.5;
+      j.camara.reiniciarA(j.estado);
+      j.camara.ajustarAngulo(0.24, -0.04);
+      return {
+        inicio: comprobarConMapas('inicio'),
+        checkpoint: comprobarConMapas('checkpoint'),
+        meta: comprobarConMapas('meta')
+      };
+    });
+    await page.waitForTimeout(450);
+    console.log('Info Texturas PBR Hitos:', infoTexturasPBR);
+    for (const clave of ['inicio', 'checkpoint', 'meta']) {
+      if (!infoTexturasPBR[clave].encontrado || infoTexturasPBR[clave].conDif < 1 || infoTexturasPBR[clave].conNorm < 1) {
+        throw new Error(`Faltan texturas PBR en elemento '${clave}': ${JSON.stringify(infoTexturasPBR)}`);
+      }
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'texturas_reales_elementos.png') });
+    console.log('Captura: texturas_reales_elementos.png');
+
+    // 4b) Dentro de la cueva transitable en 4-1 (cámara adaptada sin obstrucción de techo + cristales + pinchos)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('4-1', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    await situarEnTramo(page, 'cueva', 0, 0.20);
+    await page.waitForTimeout(350);
+    const infoDentroCueva = await page.evaluate(() => ({
+      enCueva: !!window.__JUEGO__.estado?.enCueva,
+      distCam: window.__JUEGO__.camara?.distActual || 99,
+      numTuneles: window.__JUEGO__.esc.elementos.filter(e => e.tipo === 'tunel_cueva').length
+    }));
+    console.log('Info Cueva Transitable 4-1:', infoDentroCueva);
+    if (!infoDentroCueva.enCueva || infoDentroCueva.numTuneles < 3 || infoDentroCueva.distCam > 6.5) {
+      throw new Error(`Fallo en cueva transitable 4-1: ${JSON.stringify(infoDentroCueva)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'cueva_transitable.png') });
+    console.log('Captura: cueva_transitable.png');
+
+    // 4c) Paso por cascada animada en 1-3 (piedras húmedas, viga balancín y cortina 3D con espuma)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-3', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const trC = j.esc.juego.tramos.find(t => t.tipo === 'cascada');
+      const pl0 = trC && j.colisiones.plataformas.find(p => Math.abs(p.x - j.esc.juego.eje[0].x) >= 0 && trC.pl.some(q => Math.abs((trC.s0 + q.s) - (j.esc.juego.plataformas.find(pr => pr.id === p.id)?.s ?? -999)) < 0.1));
+      if (pl0) {
+        j.estado.x = pl0.x; j.estado.z = pl0.z; j.estado.y = pl0.yTop + 0.05;
+        j.estado.enSuelo = true; j.estado.enPlataforma = pl0;
+        const casc = j.esc.elementos.find(e => e.tipo === 'cortina_cascada');
+        j.estado.yaw = casc ? Math.atan2(casc.x - j.estado.x, casc.z - j.estado.z) : 0;
+        j.camara.distBase = 8.4; j.camara.distActual = 8.4;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.28, 0.06);
+      }
+    });
+    await page.waitForTimeout(350);
+    const infoCascada = await page.evaluate(() => ({
+      tieneCortina: window.__JUEGO__.esc.elementos.some(e => e.tipo === 'cortina_cascada')
+    }));
+    if (!infoCascada.tieneCortina) throw new Error('Falta cortina_cascada en 1-3');
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'cascada_cruce.png') });
+    console.log('Captura: cascada_cruce.png');
+
+    // 4d) Zona estrecha de cornisas con balancín inclinado y péndulo en 2-1
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('2-1', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const trC = j.esc.juego.tramos.find(t => t.tipo === 'cornisa');
+      const plB = j.colisiones.plataformas.find(p => p.balancin && trC && j.esc.juego.plataformas.some(pr => pr.id === p.id && pr.tipoTramo === 'cornisa'));
+      if (plB) {
+        plB.balancin.angActual = 0.24;
+        j.estado.x = plB.x + plB.semiancho * 0.45 * plB.cos;
+        j.estado.z = plB.z - plB.semiancho * 0.45 * plB.sin;
+        j.estado.y = plB.yTop + 0.05;
+        j.estado.enSuelo = true; j.estado.enPlataforma = plB;
+        j.camara.distBase = 8.2; j.camara.distActual = 8.2;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(-0.34, 0.14);
+      }
+    });
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'cornisa_estrecha_peligros.png') });
+    console.log('Captura: cornisa_estrecha_peligros.png');
 
     await ctxPc.close();
 
