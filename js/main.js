@@ -44,6 +44,20 @@ function esDispositivoMovil() {
     || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
 }
 
+function esHorizontalMovil() {
+  const vv = window.visualViewport;
+  const w = vv ? vv.width : window.innerWidth;
+  const h = vv ? vv.height : window.innerHeight;
+  return esDispositivoMovil() && w >= h;
+}
+
+function tamViewportReal() {
+  const vv = window.visualViewport;
+  const w = Math.max(1, Math.round(vv ? vv.width : window.innerWidth));
+  const h = Math.max(1, Math.round(vv ? vv.height : window.innerHeight));
+  return { w, h };
+}
+
 function textoEstrellas(n) {
   let html = '';
   for (let i = 0; i < 3; i++) {
@@ -88,15 +102,16 @@ async function iniciar() {
   if (params.get('ayuda') === '1') progreso.setModoAyuda(true);
 
   const cont = document.getElementById('lienzo');
+  const { w: iniW, h: iniH } = tamViewportReal();
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(iniW, iniH);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   cont.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, 4000);
+  const camera = new THREE.PerspectiveCamera(60, iniW / iniH, 0.25, 4000);
 
   let avisoTimer = null;
   const elAviso = document.getElementById('aviso');
@@ -264,6 +279,12 @@ async function iniciar() {
   let modoContrarreloj = params.get('modo') === 'contrarreloj';
   let pausado = false;
   let orientacionIgnorada = false;
+  let usuarioSalioFullscreen = false;
+  let bannerFsDescartado = false;
+  let pendienteFullscreenAlTocar = false;
+  let eraVerticalMovil = esDispositivoMovil() && tamViewportReal().h > tamViewportReal().w * 1.05;
+  let timerReajuste1 = null;
+  let timerReajuste2 = null;
   let pasosAcum = 0;
   let firmaPoderesHud = '';
   const configAleatoria = {
@@ -285,6 +306,13 @@ async function iniciar() {
   const ayudaPc = document.getElementById('ayuda-pc');
   const controlesMovil = document.getElementById('controles-movil');
   const avisoOrientacion = document.getElementById('aviso-orientacion');
+  const btnFullscreenInicio = document.getElementById('btn-fullscreen-inicio');
+  const btnHudFullscreen = document.getElementById('btn-hud-fullscreen');
+  const btnPausaFullscreen = document.getElementById('btn-pausa-fullscreen');
+  const btnGirarPantallaCompleta = document.getElementById('btn-girar-pantalla-completa');
+  const bannerFullscreenMovil = document.getElementById('banner-fullscreen-movil');
+  const btnActivarFullscreenRapido = document.getElementById('btn-activar-fullscreen-rapido');
+  const btnCerrarBannerFs = document.getElementById('btn-cerrar-banner-fs');
   const modalPersonajes = document.getElementById('modal-personajes');
   const modalPausa = document.getElementById('modal-pausa');
   const modalMeta = document.getElementById('modal-meta');
@@ -464,18 +492,187 @@ async function iniciar() {
   document.getElementById('btn-hud-musica')?.addEventListener('click', alternarMusica);
   actualizarBotonesSonido();
 
+  function soportaPantallaCompleta() {
+    const el = document.documentElement;
+    return !!(el && (el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen));
+  }
+
+  function estaEnPantallaCompleta() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
+  }
+
+  async function bloquearHorizontalSiPuede() {
+    try {
+      if (screen.orientation && typeof screen.orientation.lock === 'function') {
+        await screen.orientation.lock('landscape');
+      }
+    } catch {
+      // Algunos navegadores móviles no permiten orientation.lock fuera de PWA instalada
+    }
+  }
+
+  function actualizarBotonesFullscreen() {
+    const soporta = soportaPantallaCompleta();
+    const activa = estaEnPantallaCompleta();
+    if (btnFullscreenInicio) {
+      btnFullscreenInicio.hidden = !soporta;
+      btnFullscreenInicio.textContent = activa ? '⛶ Salir' : '⛶ Pantalla';
+    }
+    if (btnHudFullscreen) {
+      btnHudFullscreen.hidden = !soporta;
+      btnHudFullscreen.textContent = activa ? '🗗' : '⛶';
+      btnHudFullscreen.title = activa ? 'Salir de pantalla completa' : 'Pantalla completa';
+    }
+    if (btnPausaFullscreen) {
+      btnPausaFullscreen.hidden = !soporta;
+      btnPausaFullscreen.textContent = activa ? '⛶ Salir pantalla' : '⛶ Pantalla completa';
+    }
+    if (bannerFullscreenMovil) {
+      const mostrarBanner = soporta && !activa && !usuarioSalioFullscreen && !bannerFsDescartado
+        && esHorizontalMovil() && pendienteFullscreenAlTocar;
+      bannerFullscreenMovil.hidden = !mostrarBanner;
+    }
+  }
+
   function actualizarVisibilidadMovil() {
     const tactil = esDispositivoMovil();
+    const { w, h } = tamViewportReal();
     controlesMovil.hidden = !(modoActual === 'jugando' && tactil);
     ayudaPc.hidden = !(modoActual === 'jugando' && !tactil);
-    const vertical = tactil && window.innerHeight > window.innerWidth * 1.05;
+    const vertical = tactil && h > w * 1.05;
     avisoOrientacion.hidden = !(vertical && !orientacionIgnorada);
+    actualizarBotonesFullscreen();
   }
+
+  function redimensionarLienzo() {
+    const { w, h } = tamViewportReal();
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+    actualizarVisibilidadMovil();
+  }
+
+  async function entrarPantallaCompleta({ bloquearHorizontal = true } = {}) {
+    if (!soportaPantallaCompleta()) return false;
+    const el = document.documentElement;
+    let ok = estaEnPantallaCompleta();
+    if (!ok) {
+      try {
+        if (el.requestFullscreen) {
+          try {
+            await el.requestFullscreen({ navigationUI: 'hide' });
+          } catch {
+            await el.requestFullscreen();
+          }
+        } else if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+        } else if (el.msRequestFullscreen) {
+          el.msRequestFullscreen();
+        }
+        ok = estaEnPantallaCompleta();
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok && bloquearHorizontal) {
+      await bloquearHorizontalSiPuede();
+    }
+    if (ok) {
+      pendienteFullscreenAlTocar = false;
+      usuarioSalioFullscreen = false;
+    }
+    actualizarBotonesFullscreen();
+    redimensionarLienzo();
+    return ok;
+  }
+
+  async function salirPantallaCompleta() {
+    usuarioSalioFullscreen = true;
+    pendienteFullscreenAlTocar = false;
+    try {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      else if (document.msExitFullscreen) document.msExitFullscreen();
+    } catch {
+      // Ignorar si ya salió de pantalla completa
+    }
+    actualizarBotonesFullscreen();
+    redimensionarLienzo();
+  }
+
+  async function alternarPantallaCompleta() {
+    sonido.clic();
+    if (estaEnPantallaCompleta()) {
+      await salirPantallaCompleta();
+    } else {
+      usuarioSalioFullscreen = false;
+      bannerFsDescartado = false;
+      const ok = await entrarPantallaCompleta({ bloquearHorizontal: true });
+      if (!ok && esDispositivoMovil()) {
+        mostrarAviso('Toca "Añadir a pantalla de inicio" para jugar sin barras', 2500);
+      }
+    }
+  }
+
+  btnFullscreenInicio?.addEventListener('click', alternarPantallaCompleta);
+  btnHudFullscreen?.addEventListener('click', alternarPantallaCompleta);
+  btnPausaFullscreen?.addEventListener('click', alternarPantallaCompleta);
+  btnActivarFullscreenRapido?.addEventListener('click', async () => {
+    sonido.clic();
+    usuarioSalioFullscreen = false;
+    pendienteFullscreenAlTocar = false;
+    await entrarPantallaCompleta({ bloquearHorizontal: true });
+  });
+  btnCerrarBannerFs?.addEventListener('click', () => {
+    sonido.clic();
+    bannerFsDescartado = true;
+    pendienteFullscreenAlTocar = false;
+    actualizarBotonesFullscreen();
+  });
+  btnGirarPantallaCompleta?.addEventListener('click', async () => {
+    sonido.clic();
+    usuarioSalioFullscreen = false;
+    bannerFsDescartado = false;
+    const ok = await entrarPantallaCompleta({ bloquearHorizontal: true });
+    const { w, h } = tamViewportReal();
+    if (w >= h) {
+      avisoOrientacion.hidden = true;
+    } else if (!ok) {
+      mostrarAviso('Gira el móvil en horizontal para pantalla completa', 2200);
+    }
+  });
 
   document.getElementById('btn-ignorar-giro').addEventListener('click', () => {
     orientacionIgnorada = true;
     avisoOrientacion.hidden = true;
   });
+
+  const alCambiarFullscreen = () => {
+    if (!estaEnPantallaCompleta()) {
+      usuarioSalioFullscreen = true;
+    } else {
+      usuarioSalioFullscreen = false;
+      pendienteFullscreenAlTocar = false;
+      bloquearHorizontalSiPuede();
+    }
+    actualizarBotonesFullscreen();
+    redimensionarLienzo();
+  };
+  document.addEventListener('fullscreenchange', alCambiarFullscreen);
+  document.addEventListener('webkitfullscreenchange', alCambiarFullscreen);
+
+  document.addEventListener('pointerdown', e => {
+    if (!esHorizontalMovil() || !soportaPantallaCompleta() || estaEnPantallaCompleta() || usuarioSalioFullscreen) {
+      return;
+    }
+    if (!pendienteFullscreenAlTocar) return;
+    const tgt = e.target;
+    if (tgt && tgt.closest && tgt.closest('#btn-cerrar-banner-fs, #btn-fullscreen-inicio, #btn-hud-fullscreen, #btn-pausa-fullscreen, #btn-ignorar-giro')) {
+      return;
+    }
+    pendienteFullscreenAlTocar = false;
+    entrarPantallaCompleta({ bloquearHorizontal: true });
+  }, { capture: true, passive: true });
 
   function mostrarPantalla(pantalla) {
     pantallaInicio.hidden = pantalla !== 'inicio';
@@ -1026,6 +1223,10 @@ async function iniciar() {
     if (entrarAJugar) {
       sonido.setTemaMusical(mundo.bioma || 'templado');
       mostrarPantalla('juego');
+      if (esDispositivoMovil() && !estaEnPantallaCompleta() && !usuarioSalioFullscreen) {
+        const conGesto = !navigator.userActivation || navigator.userActivation.isActive;
+        if (conGesto) entrarPantallaCompleta({ bloquearHorizontal: true });
+      }
       mostrarAviso(
         modoContrarreloj
           ? `⏱ Contrarreloj · ${fase.nombre} (${formatearTiempo(tiempoLimite)})`
@@ -1039,6 +1240,7 @@ async function iniciar() {
     if (modoActual !== 'jugando' || (estado && (estado.metaAlcanzada || estado.tiempoAgotado))) return;
     pausado = forzar != null ? forzar : !pausado;
     modalPausa.hidden = !pausado;
+    actualizarBotonesFullscreen();
     document.getElementById('pausa-info').textContent =
       `Fase ${faseActual.id} · ${faseActual.nombre} (${esc.juego.recorrido} m)`;
   }
@@ -1132,12 +1334,37 @@ async function iniciar() {
     }
   });
 
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    actualizarVisibilidadMovil();
-  });
+  function manejarCambioOrientacion() {
+    const { w, h } = tamViewportReal();
+    const tactil = esDispositivoMovil();
+    const esVerticalAhora = tactil && h > w * 1.05;
+    const esHorizontalAhora = tactil && w >= h;
+    if (esHorizontalAhora) {
+      orientacionIgnorada = false;
+      try { window.scrollTo(0, 0); } catch {}
+      if (eraVerticalMovil && soportaPantallaCompleta() && !estaEnPantallaCompleta() && !usuarioSalioFullscreen) {
+        entrarPantallaCompleta({ bloquearHorizontal: true }).then(ok => {
+          if (!ok) {
+            pendienteFullscreenAlTocar = true;
+            actualizarBotonesFullscreen();
+          }
+        });
+      }
+    }
+    eraVerticalMovil = esVerticalAhora;
+    redimensionarLienzo();
+    clearTimeout(timerReajuste1);
+    clearTimeout(timerReajuste2);
+    timerReajuste1 = setTimeout(redimensionarLienzo, 160);
+    timerReajuste2 = setTimeout(redimensionarLienzo, 380);
+  }
+
+  window.addEventListener('resize', manejarCambioOrientacion);
+  window.addEventListener('orientationchange', manejarCambioOrientacion);
+  window.visualViewport?.addEventListener('resize', redimensionarLienzo);
+  try {
+    screen.orientation?.addEventListener?.('change', manejarCambioOrientacion);
+  } catch {}
 
   function sincronizarPlataformasDinamicas(dt) {
     if (!colisiones || !colisiones.plataformas) return;
@@ -1938,6 +2165,10 @@ async function iniciar() {
     fantasma: visualizadorFantasma,
     fantasmaRecord: visualizadorFantasmaRecord,
     abrirModalLogros,
+    abrirSelectorPersonajes,
+    simularMeta: () => procesarEventos(['meta']),
+    redimensionarLienzo,
+    actualizarVisibilidadMovil,
     get esc() { return esc; },
     escena3d,
     camara,

@@ -1444,7 +1444,113 @@ async function main() {
     }
     await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_generador_movil.png') });
     console.log('Captura: mejora_generador_movil.png');
+
+    // Comprobar todos los demás menús y modales en móvil horizontal (844x390)
+    const verificarEncajeMovil = async (nombre, selCaja, selClave) => {
+      await pageMovil.waitForTimeout(260);
+      const med = await pageMovil.evaluate(({ selCaja, selClave }) => {
+        const caja = document.querySelector(selCaja);
+        const clave = selClave ? document.querySelector(selClave) : null;
+        if (!caja) return { ok: false, motivo: `No existe ${selCaja}` };
+        const r = caja.getBoundingClientRect();
+        const rc = clave ? clave.getBoundingClientRect() : r;
+        return {
+          ok: r.top >= -1 && r.bottom <= window.innerHeight + 1 && r.left >= -1 && r.right <= window.innerWidth + 1
+            && rc.top >= -1 && rc.bottom <= window.innerHeight + 1,
+          top: Math.round(r.top),
+          bottom: Math.round(r.bottom),
+          claveBottom: Math.round(rc.bottom),
+          vw: window.innerWidth,
+          vh: window.innerHeight
+        };
+      }, { selCaja, selClave });
+      console.log(`Menú móvil [${nombre}]:`, med);
+      if (!med.ok) {
+        throw new Error(`Desborde móvil en ${nombre}: ${JSON.stringify(med)}`);
+      }
+    };
+
+    await pageMovil.evaluate(() => { window.__JUEGO__.mostrarPantalla('inicio'); });
+    await verificarEncajeMovil('inicio', '#pantalla-inicio .inicio-caja', '#btn-fullscreen-inicio');
+    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'movil_inicio_horizontal.png') });
+
+    await pageMovil.click('#btn-abrir-mundos');
+    await pageMovil.waitForSelector('#pantalla-mundos:not([hidden])');
+    await verificarEncajeMovil('mundos', '#pantalla-mundos .panel-amplio', '#btn-mundos-volver');
+    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'movil_mundos_horizontal.png') });
+
+    await pageMovil.click('.tarjeta-mundo[data-mundo-id="prado"]');
+    await pageMovil.waitForSelector('#pantalla-fases:not([hidden])');
+    await verificarEncajeMovil('fases', '#pantalla-fases .panel-amplio', '#btn-fases-volver');
+    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'movil_fases_horizontal.png') });
+
+    await pageMovil.evaluate(() => { window.__JUEGO__.abrirSelectorPersonajes(); });
+    await verificarEncajeMovil('personajes', '#modal-personajes .modal-personajes-caja', '#btn-cerrar-personajes');
+    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'movil_personajes_horizontal.png') });
+    await pageMovil.evaluate(() => { document.getElementById('modal-personajes').hidden = true; });
+
+    await pageMovil.evaluate(() => { window.__JUEGO__.abrirModalLogros(); });
+    await verificarEncajeMovil('logros', '#modal-logros .modal-personajes-caja', '#btn-cerrar-logros');
+    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'movil_logros_horizontal.png') });
+    await pageMovil.evaluate(() => { document.getElementById('modal-logros').hidden = true; });
+
+    await pageMovil.evaluate(() => {
+      window.__JUEGO__.cargarFasePorId('1-1', { contrarreloj: false });
+      window.__JUEGO__.pausar(true);
+    });
+    await verificarEncajeMovil('pausa', '#modal-pausa .modal-caja', '#btn-continuar');
+    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'movil_pausa_horizontal.png') });
+
+    await pageMovil.evaluate(() => {
+      window.__JUEGO__.pausar(false);
+      window.__JUEGO__.simularMeta();
+    });
+    await verificarEncajeMovil('meta', '#modal-meta .modal-meta-caja', '#btn-siguiente-fase');
+    await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'movil_meta_horizontal.png') });
+
     await ctxMovil.close();
+
+    // 3. Móvil vertical (390x844) -> giro automático a horizontal (844x390) y reajuste real de lienzo
+    const ctxPort = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true
+    });
+    const pagePort = await ctxPort.newPage();
+    vigilar(pagePort, 'MovilVertical');
+    await pagePort.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await esperarEscenaLista(pagePort);
+    const avisoVert = await pagePort.evaluate(() => ({
+      visible: !document.getElementById('aviso-orientacion').hidden,
+      btnGirarVisible: !document.getElementById('btn-girar-pantalla-completa').hidden,
+      btnSeguirVisible: !document.getElementById('btn-ignorar-giro').hidden,
+      cajaBottom: Math.round(document.querySelector('#pantalla-inicio .inicio-caja').getBoundingClientRect().bottom),
+      vh: window.innerHeight
+    }));
+    console.log('Móvil Vertical (aviso giro):', avisoVert);
+    if (!avisoVert.visible || !avisoVert.btnGirarVisible || !avisoVert.btnSeguirVisible || avisoVert.cajaBottom > avisoVert.vh + 1) {
+      throw new Error(`Fallo en móvil vertical: ${JSON.stringify(avisoVert)}`);
+    }
+    await pagePort.screenshot({ path: path.join(DIR_CAPTURAS, 'movil_vertical_aviso.png') });
+
+    await pagePort.setViewportSize({ width: 844, height: 390 });
+    await pagePort.evaluate(() => { window.dispatchEvent(new Event('orientationchange')); });
+    await pagePort.waitForTimeout(500);
+    const trasGiro = await pagePort.evaluate(() => {
+      const cv = document.querySelector('#lienzo canvas').getBoundingClientRect();
+      return {
+        avisoOculto: document.getElementById('aviso-orientacion').hidden,
+        canvasW: Math.round(cv.width),
+        canvasH: Math.round(cv.height),
+        vw: window.innerWidth,
+        vh: window.innerHeight
+      };
+    });
+    console.log('Tras giro a horizontal:', trasGiro);
+    if (!trasGiro.avisoOculto || trasGiro.canvasW !== 844 || trasGiro.canvasH !== 390) {
+      throw new Error(`No se ocultó el aviso o no reajustó el lienzo tras girar: ${JSON.stringify(trasGiro)}`);
+    }
+    await ctxPort.close();
 
     if (erroresPagina.length || erroresConsola.length || fallosRed.length) {
       console.error({ erroresPagina, erroresConsola, fallosRed });

@@ -1,0 +1,19 @@
+{
+  "name": "Nuevas Plataformas 3D",
+  "short_name": "Plataformas 3D",
+  "description": "Juego de plataformas 3D en español para móvil horizontal y ordenador.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "theme_color": "#0f172a",
+  "background_color": "#0f172a",
+  "icons": [
+    {
+      "src": "assets/icono-app.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

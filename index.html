@@ -3,8 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Plataformas 3D">
   <title>Nuevas Plataformas 3D</title>
-  <link rel="icon" href="data:,">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icono-app.svg" type="image/svg+xml">
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
   <link rel="stylesheet" href="css/juego.css">
 </head>
@@ -36,6 +42,7 @@
         <button id="btn-ayuda-inicio" class="btn-hud" type="button" title="Más tiempo para saltar en bordes y planeo suave">✨ Ayuda: No</button>
         <button id="btn-musica-inicio" class="btn-hud" type="button">🎵 Música: Sí</button>
         <button id="btn-sonido-inicio" class="btn-hud" type="button">🔊 Sonido: Sí</button>
+        <button id="btn-fullscreen-inicio" class="btn-hud" type="button" title="Pantalla completa">⛶ Pantalla</button>
       </div>
     </div>
   </section>
@@ -205,6 +212,7 @@
       <button id="btn-hud-musica" class="btn-hud" type="button" title="Activar o silenciar música">🎵</button>
       <button id="btn-hud-sonido" class="btn-hud" type="button" title="Activar o silenciar sonido">🔊</button>
       <button id="btn-reaparecer" class="btn-hud" type="button" title="Volver al punto de control (R)">↩ Control</button>
+      <button id="btn-hud-fullscreen" class="btn-hud" type="button" title="Pantalla completa">⛶</button>
       <button id="btn-pausa" class="btn-hud" type="button" title="Pausa (P o Esc)">⏸</button>
     </div>
   </header>
@@ -259,8 +267,18 @@
       <div class="icono-giro">📱↻</div>
       <h2>Gira el móvil en horizontal</h2>
       <p>El juego se disfruta mucho mejor en pantalla apaisada.</p>
-      <button id="btn-ignorar-giro" class="btn-primario" type="button">Jugar así</button>
+      <div class="acciones-modal">
+        <button id="btn-girar-pantalla-completa" class="btn-primario" type="button">⛶ Girar y pantalla completa</button>
+        <button id="btn-ignorar-giro" class="btn-secundario" type="button">Seguir en vertical</button>
+      </div>
     </div>
+  </div>
+
+  <!-- Aviso discreto para activar pantalla completa en móvil horizontal -->
+  <div id="banner-fullscreen-movil" class="banner-fullscreen" hidden>
+    <span>Pantalla completa recomendada</span>
+    <button id="btn-activar-fullscreen-rapido" class="btn-ayuda-accion" type="button">⛶ Activar</button>
+    <button id="btn-cerrar-banner-fs" class="btn-ayuda-cerrar" type="button" aria-label="Cerrar">✕</button>
   </div>
 
   <!-- Selector visual de personajes y ropa desbloqueable -->
@@ -308,6 +326,7 @@
         </label>
         <button id="btn-pausa-ayuda" class="btn-hud" type="button">✨ Modo ayuda: No</button>
         <button id="btn-pausa-personaje" class="btn-hud" type="button">👤 Personaje y ropa</button>
+        <button id="btn-pausa-fullscreen" class="btn-hud" type="button">⛶ Pantalla completa</button>
       </div>
       <div class="acciones-modal">
         <button id="btn-continuar" class="btn-primario" type="button">Continuar</button>
