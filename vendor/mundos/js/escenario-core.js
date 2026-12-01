@@ -281,11 +281,20 @@
     props: { ancho: 15, alto: 5.4 },
     campos: [NUM('ancho', 'Ancho', 6, 30, 0.5), NUM('alto', 'Altura', 3, 10, 0.2)] });
   registrarTipo({ id: 'criatura_patrulla', nombre: 'Criatura patrullera', icono: '👾', grupo: 'juego',
-    props: { especie: 'setita', radio: 0.62, alto: 1.05, amp: 2.3, vel: 1.5, fase: 0, ejeLocal: 'x' },
-    campos: [{ k: 'especie', n: 'Especie', t: 'texto' }, NUM('amp', 'Amplitud', 0.5, 8, 0.1), NUM('vel', 'Velocidad', 0.4, 4, 0.1)] });
+    props: { especie: 'setita', habilidad: 'embestidor', radio: 0.62, alto: 1.05, amp: 2.3, vel: 1.5, fase: 0, ejeLocal: 'x' },
+    campos: [{ k: 'especie', n: 'Especie', t: 'texto' }, { k: 'habilidad', n: 'Habilidad', t: 'texto' }, NUM('amp', 'Amplitud', 0.5, 8, 0.1), NUM('vel', 'Velocidad', 0.4, 4, 0.1)] });
   registrarTipo({ id: 'roca_rodante', nombre: 'Roca rodante', icono: '🪨', grupo: 'juego',
     props: { sIni: 20, sFin: 4, lat: 0, radio: 0.96, vel: 6.8, fase: 0 },
     campos: [NUM('radio', 'Radio', 0.5, 2.5, 0.1), NUM('vel', 'Velocidad', 2, 16, 0.5)] });
+  registrarTipo({ id: 'cueva_roca', nombre: 'Boca de cueva de rocas', icono: '🕳', grupo: 'juego',
+    props: { radio: 1.45 },
+    campos: [NUM('radio', 'Radio boca', 0.8, 3, 0.1)] });
+  registrarTipo({ id: 'zanja_roca', nombre: 'Sumidero de rocas', icono: '🕳', grupo: 'juego',
+    props: { radio: 1.25 },
+    campos: [NUM('radio', 'Radio sumidero', 0.8, 3, 0.1)] });
+  registrarTipo({ id: 'trampa_pinchos', nombre: 'Trampa de pinchos retráctiles', icono: '🗡', grupo: 'juego',
+    props: { ancho: 2.4, fondo: 2.4, periodo: 3.4, fase: 0 },
+    campos: [NUM('ancho', 'Ancho', 1.2, 6, 0.2), NUM('periodo', 'Periodo (s)', 1.8, 8, 0.2)] });
   registrarTipo({ id: 'pendulo', nombre: 'Péndulo oscilante', icono: '🪓', grupo: 'juego',
     props: { altoPivote: 6.0, largoBrazo: 5.05, radioMaza: 0.82, angMax: 0.68, vel: 1.75, fase: 0 },
     campos: [NUM('angMax', 'Ángulo máx.', 0.2, 1.2, 0.05), NUM('vel', 'Velocidad', 0.5, 4, 0.1)] });
@@ -3465,12 +3474,12 @@
         obstaculos: esc.elementos.filter(e => e.tipo === 'obstaculo').map(e => ({ id: e.id, subtipo: e.props.subtipo })),
         arosTiempo: esc.elementos.filter(e => e.tipo === 'aro_tiempo').map(e => ({ id: e.id, segundos: e.props.segundos })),
         estrellasAldea: esc.elementos.filter(e => e.tipo === 'estrella_aldea').map(e => ({ id: e.id, aldeaId: e.props.aldeaId, orden: e.props.orden })),
-        criaturas: esc.elementos.filter(e => e.tipo === 'criatura_patrulla').map(e => ({ id: e.id, especie: e.props.especie })),
-        peligros: esc.elementos.filter(e => e.tipo === 'roca_rodante' || e.tipo === 'pendulo' || e.tipo === 'geiser').map(e => ({ id: e.id, tipo: e.tipo })) };
+        criaturas: esc.elementos.filter(e => e.tipo === 'criatura_patrulla').map(e => ({ id: e.id, especie: e.props.especie, habilidad: e.props.habilidad })),
+        peligros: esc.elementos.filter(e => e.tipo === 'roca_rodante' || e.tipo === 'pendulo' || e.tipo === 'geiser' || e.tipo === 'trampa_pinchos').map(e => ({ id: e.id, tipo: e.tipo })) };
     } });
 
-  // Distribuye criaturas patrulleras (aplastables con pisotón) y peligros dinámicos (rocas rodantes,
-  // péndulos y géiseres) adaptados al bioma y dificultad, con semilla independiente.
+  // Distribuye criaturas con habilidades variadas (embestidor, pinchudo, artillero, saltador) y peligros dinámicos
+  // (rocas con cueva y sumidero, trampas de pinchos, péndulos y géiseres burbujeantes) con semilla independiente.
   function poblarPeligrosYCriaturas(esc, nivel, opts) {
     opts = opts || {};
     const eje = nivel.eje;
@@ -3478,11 +3487,17 @@
     const bioma = esc.terreno.bioma || 'templado';
     const dif = opts.dificultad != null ? clamp(opts.dificultad, 0, 1) : 0.55;
     const rngP = crearAzar((((opts.semilla || 1) * 2246822519) + 3266489917) >>> 0);
-    const especieBioma = bioma === 'volcanico' ? 'magma'
-      : bioma === 'nevado' ? 'yeti'
-      : bioma === 'desierto' ? 'escarabajo'
-      : bioma === 'otono' ? 'erizo'
-      : 'setita';
+
+    // Elenco variado por bioma: especie icónica principal + compañeros con distintas skills
+    const elencoBioma = bioma === 'volcanico'
+      ? [['magma', 'artillero'], ['escarabajo', 'embestidor'], ['yeti', 'saltador'], ['erizo', 'pinchudo']]
+      : bioma === 'nevado'
+        ? [['yeti', 'saltador'], ['erizo', 'pinchudo'], ['escarabajo', 'embestidor'], ['magma', 'artillero']]
+        : bioma === 'desierto'
+          ? [['escarabajo', 'embestidor'], ['magma', 'artillero'], ['erizo', 'pinchudo'], ['jabali', 'embestidor']]
+          : bioma === 'otono'
+            ? [['erizo', 'pinchudo'], ['jabali', 'embestidor'], ['setita', 'artillero'], ['yeti', 'saltador']]
+            : [['setita', 'embestidor'], ['jabali', 'embestidor'], ['erizo', 'pinchudo'], ['setita', 'saltador']];
 
     const en = s => {
       const sc = clamp(s, 0, eje.length - 1.001);
@@ -3496,19 +3511,26 @@
     let totalCriaturas = 0;
     let totalPeligros = 0;
 
-    const crearCriatura = (s, lat, hSuelo, amp = 2.2, ejeLocal = 'x', conMonedaAlta = true) => {
+    const crearCriatura = (s, lat, hSuelo, amp = 2.2, ejeLocal = 'x', conMonedaAlta = true, forzarInicial = false) => {
       const q = aMundo(s, lat);
       if (!dentro(esc, q.x, q.z)) return null;
       const rx = Math.round(q.x * 10) / 10, rz = Math.round(q.z * 10) / 10;
       const hReal = hSuelo != null ? hSuelo : alturaEn(esc, rx, rz);
+      const par = forzarInicial
+        ? elencoBioma[0]
+        : elencoBioma[totalCriaturas % elencoBioma.length];
+      const especie = par[0];
+      // En el primer encuentro de iniciación nunca activar púas superiores al instante para premiar el primer pisotón
+      const habilidad = (forzarInicial && par[1] === 'pinchudo') ? 'embestidor' : par[1];
       const vel = Math.round(rngP.range(1.35, 1.75 + dif * 0.45) * 100) / 100;
       const el = ponerExacto(crearElemento(esc, 'criatura_patrulla', rx, rz, {
-        especie: especieBioma,
+        especie,
+        habilidad,
         radio: 0.62,
         alto: 1.05,
         amp: Math.round(amp * 100) / 100,
         vel,
-        fase: Math.round(rngP.range(0, 6.2) * 100) / 100,
+        fase: forzarInicial ? 0.25 : Math.round(rngP.range(0, 6.2) * 100) / 100,
         ejeLocal
       }), hReal);
       el.rotY = rotEn(s);
@@ -3521,9 +3543,27 @@
     };
 
     const crearRocaRodante = (sIni, sFin, lat) => {
-      const q = aMundo(sIni, lat);
-      if (!dentro(esc, q.x, q.z)) return null;
-      const el = crearElemento(esc, 'roca_rodante', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, {
+      const qIni = aMundo(sIni, lat);
+      const qFin = aMundo(sFin, lat);
+      if (!dentro(esc, qIni.x, qIni.z)) return null;
+      const sgDir = sFin < sIni ? -1 : 1;
+      const rotBajada = rotEn(sIni) + (sgDir < 0 ? 180 : 0);
+
+      // Boca de cueva emisora en lo alto de la cuesta y sumidero rocoso al pie
+      const sCueva = sIni - sgDir * 0.85;
+      const qCueva = aMundo(sCueva, lat);
+      if (dentro(esc, qCueva.x, qCueva.z)) {
+        const cx = Math.round(qCueva.x * 10) / 10, cz = Math.round(qCueva.z * 10) / 10;
+        const cueva = ponerExacto(crearElemento(esc, 'cueva_roca', cx, cz, { radio: 1.48 }), alturaEn(esc, cx, cz) - 0.12);
+        cueva.rotY = rotBajada;
+      }
+      if (dentro(esc, qFin.x, qFin.z)) {
+        const zx = Math.round(qFin.x * 10) / 10, zz = Math.round(qFin.z * 10) / 10;
+        const zanja = ponerExacto(crearElemento(esc, 'zanja_roca', zx, zz, { radio: 1.28 }), alturaEn(esc, zx, zz) - 0.06);
+        zanja.rotY = rotBajada + 180;
+      }
+
+      const el = crearElemento(esc, 'roca_rodante', Math.round(qIni.x * 10) / 10, Math.round(qIni.z * 10) / 10, {
         sIni: Math.round(sIni * 10) / 10,
         sFin: Math.round(sFin * 10) / 10,
         lat: Math.round(lat * 100) / 100,
@@ -3531,7 +3571,23 @@
         vel: Math.round((6.2 + dif * 2.4) * 100) / 100,
         fase: Math.round(rngP.range(0, 1) * 100) / 100
       });
-      el.rotY = rotEn(sIni);
+      el.rotY = rotBajada;
+      totalPeligros++;
+      return el;
+    };
+
+    const crearPinchos = (s, lat, hSuelo, fase = 0) => {
+      const q = aMundo(s, lat);
+      if (!dentro(esc, q.x, q.z)) return null;
+      const rx = Math.round(q.x * 10) / 10, rz = Math.round(q.z * 10) / 10;
+      const hReal = hSuelo != null ? hSuelo : alturaEn(esc, rx, rz);
+      const el = ponerExacto(crearElemento(esc, 'trampa_pinchos', rx, rz, {
+        ancho: 2.4,
+        fondo: 2.4,
+        periodo: Math.round((3.6 - dif * 0.65) * 100) / 100,
+        fase: Math.round(fase * 100) / 100
+      }), hReal);
+      el.rotY = rotEn(s);
       totalPeligros++;
       return el;
     };
@@ -3575,21 +3631,20 @@
       const largo = tr.s1 - tr.s0;
       idxTramo++;
 
-      // Criatura inicial estilo 1-1 a 14,5 m de la salida en inicios largos para enseñar el pisotón sin riesgo
+      // Criatura inicial estilo 1-1 a 18,5 m de la salida en inicios largos para enseñar el pisotón
       if (tr.inicio && largo >= 20) {
-        crearCriatura(tr.s0 + 18.5, 0, tr.h0, 2.3, 'x', true);
+        crearCriatura(tr.s0 + 18.5, 0, tr.h0, 2.3, 'x', true, true);
         continue;
       }
 
       if (tr.cumbre) {
-        // Un péndulo ceremonial a la entrada de la explanada de cumbre (lejos del arco de meta)
         if (largo >= 18 && (dif >= 0.45 || totalPeligros < 2)) {
           crearPendulo(tr.s0 + 3.2, tr.h1, rngP.range(0, 3.14));
         }
         continue;
       }
 
-      // Rampas: rocas rodantes bajando + criatura o péndulo
+      // Rampas: rocas rodantes saliendo de su cueva en la cumbre y cayendo al sumidero + criatura
       if (tr.tipo === 'rampa' && largo >= 15) {
         if (tr.h1 > tr.h0 + 1.5) {
           const latR = (idxTramo % 2 === 0 ? 1 : -1) * 1.35;
@@ -3600,49 +3655,76 @@
         } else {
           crearPendulo(tr.s0 + largo * 0.5, (tr.h0 + tr.h1) * 0.5, idxTramo * 1.1);
         }
-        if (largo >= 22) {
+        if (largo >= 20) {
           const sCr = tr.s0 + largo * 0.48;
           crearCriatura(sCr, 0, lerp(tr.h0, tr.h1, 0.48), 2.2, 'x', true);
         }
         continue;
       }
 
-      // Escalones amplios: criatura patrullera sobre un peldaño intermedio y géiser en dificultad media/alta
+      // Escalones amplios: criatura con habilidad sobre peldaño intermedio y géiser o pinchos
       if (tr.tipo === 'escalones' && tr.n >= 2) {
         const kEsc = Math.min(tr.n, 2);
         const sPel = tr.s0 + 1 + (kEsc - 0.45) * tr.huella;
         const hPel = tr.h0 + kEsc * tr.alto;
         crearCriatura(sPel, 0, hPel, 2.3, 'x', true);
-        if (bioma === 'volcanico' || bioma === 'nevado' || bioma === 'desierto' || dif >= 0.45) {
-          const sG = tr.s0 + 1 + (1 - 0.45) * tr.huella;
-          crearGeiser(sG, (idxTramo % 2 ? 1 : -1) * 1.45, tr.h0 + tr.alto, idxTramo * 0.9);
+        const sG = tr.s0 + 1 + (1 - 0.45) * tr.huella;
+        const latG = (idxTramo % 2 ? 1 : -1) * 1.45;
+        if (bioma === 'volcanico' || bioma === 'nevado' || idxTramo % 2 === 0) {
+          crearGeiser(sG, latG, tr.h0 + tr.alto, idxTramo * 0.9);
+        } else {
+          crearPinchos(sG, latG, tr.h0 + tr.alto, idxTramo * 0.7);
         }
         continue;
       }
 
-      // Llanos normales sin punto de control: péndulo oscilante + géiser o criatura
+      // Llanos normales sin punto de control: rotación entre péndulo, géiser burbujeante y trampa de pinchos + criatura
       if (tr.tipo === 'llano' && !tr.control) {
         if (largo >= 9) {
-          if (idxTramo % 2 === 0) crearPendulo(tr.s0 + largo * 0.5, tr.h0, idxTramo * 1.3);
-          else crearGeiser(tr.s0 + largo * 0.5, 0, tr.h0, idxTramo * 0.8);
+          const modP = idxTramo % 3;
+          if (modP === 0) crearPendulo(tr.s0 + largo * 0.5, tr.h0, idxTramo * 1.3);
+          else if (modP === 1) crearGeiser(tr.s0 + largo * 0.5, 0, tr.h0, idxTramo * 0.8);
+          else crearPinchos(tr.s0 + largo * 0.5, 0, tr.h0, idxTramo * 0.95);
+        }
+        if (largo >= 13.5) {
+          crearCriatura(tr.s0 + largo * 0.24, (idxTramo % 2 ? 1 : -1) * 1.8, tr.h0, 1.45, 'x', true);
         }
         continue;
       }
 
       // Salida de puntos de control largos (a >= 4,6 m del arco de reaparición sc = s0 + largo/2)
-      if (tr.tipo === 'llano' && tr.control && largo >= 11.5 && (dif >= 0.52 || totalPeligros < 2)) {
+      if (tr.tipo === 'llano' && tr.control && largo >= 11.5 && (dif >= 0.45 || totalPeligros < 2)) {
         const sBorde = tr.s1 - 1.3;
+        const latB = (idxTramo % 2 ? 1 : -1) * 1.5;
         if (bioma === 'volcanico' || bioma === 'desierto') {
-          crearGeiser(sBorde, (idxTramo % 2 ? 1 : -1) * 1.5, tr.h0, idxTramo * 1.2);
+          crearGeiser(sBorde, latB, tr.h0, idxTramo * 1.2);
+        } else if (idxTramo % 2 === 0) {
+          crearPinchos(sBorde, latB, tr.h0, idxTramo * 0.85);
         } else {
           crearPendulo(sBorde, tr.h0, idxTramo * 1.4);
         }
       }
 
-      // Dentro de los pueblos: criatura patrullando en la plaza final (dejando libre lat = 0)
+      // Dentro de los pueblos: erizo pinchudo patrullando en la plaza final (dejando libre lat = 0)
       if (tr.tipo === 'aldea') {
         const ladoA = tr.ladoAldea || 1;
-        crearCriatura(tr.s1 - 12.5, 2.7 * ladoA, tr.h1, 1.15, 'x', true);
+        const qA = aMundo(tr.s1 - 12.5, 2.7 * ladoA);
+        if (dentro(esc, qA.x, qA.z)) {
+          const rxA = Math.round(qA.x * 10) / 10, rzA = Math.round(qA.z * 10) / 10;
+          const elA = ponerExacto(crearElemento(esc, 'criatura_patrulla', rxA, rzA, {
+            especie: 'erizo',
+            habilidad: 'pinchudo',
+            radio: 0.62,
+            alto: 1.05,
+            amp: 1.15,
+            vel: 1.45,
+            fase: 0.4,
+            ejeLocal: 'x'
+          }), tr.h1);
+          elA.rotY = rotEn(tr.s1 - 12.5);
+          ponerExacto(crearElemento(esc, 'moneda', rxA, rzA), tr.h1 + 3.35);
+          totalCriaturas++;
+        }
       }
 
       // En tramos de molinos: géiser lateral en el carril opuesto (-2,2) para enriquecer el ritmo

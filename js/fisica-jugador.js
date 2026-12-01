@@ -72,6 +72,9 @@ export function prepararColisionesNivel(esc, Escenario) {
   const obstaculos = [];
   const criaturas = [];
   const rocasRodantes = [];
+  const trampasPinchos = [];
+  const proyectilesEnemigos = [];
+  const ondasEnemigas = [];
   const pendulos = [];
   const geiseres = [];
   const arosTiempo = [];
@@ -393,12 +396,14 @@ export function prepararColisionesNivel(esc, Escenario) {
       criaturas.push({
         id: el.id,
         especie: p.especie || 'setita',
+        habilidad: p.habilidad || 'embestidor',
         baseX: el.x,
         baseY: yBase,
         baseZ: el.z,
         x: el.x,
         y: yBase,
         z: el.z,
+        saltoY: 0,
         cos,
         sin,
         rotY: el.rotY || 0,
@@ -410,7 +415,14 @@ export function prepararColisionesNivel(esc, Escenario) {
         fase: p.fase || 0,
         ejeLocal: p.ejeLocal || 'x',
         estado: 'activa',
-        tEstado: 0
+        tEstado: 0,
+        estadoHabilidad: 'patrulla',
+        tHabilidad: 0,
+        tEnfriaHab: 0.9,
+        dirHabX: 0,
+        dirHabZ: 1,
+        puasActivas: false,
+        escalaPuas: 0.18
       });
     } else if (el.tipo === 'roca_rodante') {
       rocasRodantes.push({
@@ -424,10 +436,27 @@ export function prepararColisionesNivel(esc, Escenario) {
         x: el.x,
         y: yBase,
         z: el.z,
+        hundimiento: 0,
+        progPrev: 0,
         yaw: rad,
         rotRodadura: 0,
         escala: 1,
         activa: true
+      });
+    } else if (el.tipo === 'trampa_pinchos') {
+      trampasPinchos.push({
+        id: el.id,
+        x: el.x,
+        yBase,
+        z: el.z,
+        cos,
+        sin,
+        semiancho: (p.ancho || 2.4) * 0.5,
+        semifondo: (p.fondo || 2.4) * 0.5,
+        periodo: p.periodo || 3.4,
+        fase: p.fase || 0,
+        estadoPinchos: 'reposo',
+        extension: 0.04
       });
     } else if (el.tipo === 'pendulo') {
       pendulos.push({
@@ -532,6 +561,9 @@ export function prepararColisionesNivel(esc, Escenario) {
     obstaculos,
     criaturas,
     rocasRodantes,
+    trampasPinchos,
+    proyectilesEnemigos,
+    ondasEnemigas,
     pendulos,
     geiseres,
     arosTiempo,
@@ -610,6 +642,7 @@ export function crearEstadoJugador(colisiones, opts = {}) {
     aldeasCompletadas: 0,
     caidasEnTramo: 0,
     sUltimaCaida: -999,
+    derrota: null,
     metaAlcanzada: false,
     reapariciones: 0
   };
@@ -777,6 +810,7 @@ export function reaparecerJugador(estado, colisiones = null) {
   estado.tCoyote = estado.modoAyuda ? 0.28 : PARAMETROS_FISICA.coyoteTime;
   estado.tBufferSalto = 0;
   estado.saltando = false;
+  estado.derrota = null;
   if (estado.modoAyuda && estado.poderes) {
     estado.poderes.escudo = true;
   }
@@ -784,11 +818,21 @@ export function reaparecerJugador(estado, colisiones = null) {
   estado.ultimoSueloSeguro = { x: cp.x, y: cp.y, z: cp.z, yaw: (cp.rotY || 0) * DEG };
   estado.reapariciones++;
 
-  if (colisiones && colisiones.plataformas) {
-    for (const pl of colisiones.plataformas) {
-      if (pl.fragil) {
-        pl.estadoFragil = 'firme';
-        pl.tFragil = 0;
+  if (colisiones) {
+    if (colisiones.plataformas) {
+      for (const pl of colisiones.plataformas) {
+        if (pl.fragil) {
+          pl.estadoFragil = 'firme';
+          pl.tFragil = 0;
+        }
+      }
+    }
+    if (colisiones.proyectilesEnemigos) colisiones.proyectilesEnemigos.length = 0;
+    if (colisiones.ondasEnemigas) colisiones.ondasEnemigas.length = 0;
+    for (const cr of colisiones.criaturas || []) {
+      if (cr.estadoHabilidad === 'embistiendo' || cr.estadoHabilidad === 'aviso') {
+        cr.estadoHabilidad = 'patrulla';
+        cr.tEnfriaHab = 1.2;
       }
     }
   }
@@ -798,10 +842,34 @@ export function reaparecerJugador(estado, colisiones = null) {
  * Avanza la física del jugador un intervalo dt (segundos).
  * entrada = { moverX, moverZ, saltar } donde moverX/moverZ están en espacio mundo.
  */
-export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenario) {
+export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escenario) {
   const eventos = [];
   if (dt <= 0) return eventos;
   const clampedDt = Math.min(dt, 0.05);
+  const entrada = estado.derrota
+    ? { moverX: 0, moverZ: 0, saltar: false, impulso: false }
+    : (entradaRaw || {});
+
+  if (estado.derrota) {
+    const dtReal = Math.min(0.06, Number(entradaRaw && entradaRaw.dtReal) || clampedDt);
+    estado.derrota.t += dtReal;
+    if (estado.derrota.t >= estado.derrota.dur) {
+      const sCaida = proyectarSEnEje(colisiones.eje, estado.x, estado.z);
+      if (Math.abs(sCaida - (estado.sUltimaCaida ?? -999)) <= 36) {
+        estado.caidasEnTramo = (estado.caidasEnTramo || 0) + 1;
+      } else {
+        estado.caidasEnTramo = 1;
+      }
+      estado.sUltimaCaida = sCaida;
+      if (estado.caidasEnTramo >= 2) {
+        eventos.push({ tipo: 'ofrecer_fantasma', caidas: estado.caidasEnTramo, sCaida });
+      }
+      estado.derrota = null;
+      reaparecerJugador(estado, colisiones);
+      eventos.push('reaparicion_derrota');
+      return eventos;
+    }
+  }
   if (!estado.metaAlcanzada && !estado.tiempoAgotado) {
     estado.tiempoNivel += clampedDt;
     if (estado.modoContrarreloj) {
@@ -1323,76 +1391,301 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
       }
     }
 
-    // 7d. Obstáculos giratorios, criaturas patrulleras (con pisotón) y peligros dinámicos
-    const aplicarEmpujePeligro = (dxEmp, dzEmp, eventoNombre, vyEmp = 5.8) => {
+    // 7d. Obstáculos giratorios, enemigos con skills (pisotón, embestida, púas, proyectil, onda) y trampas del camino
+    const aplicarEmpujePeligro = (dxEmp, dzEmp, eventoNombre, vyEmp = 8.8, modoDerrota = 'lanzado', focoX = null, focoZ = null) => {
+      if (estado.esSimulacionBot) return;
       if (estado.poderes.escudo) {
         estado.poderes.escudo = false;
-        estado.tInvulnGolpe = 1.1;
+        estado.tInvulnGolpe = 1.15;
+        estado.vy = Math.max(estado.vy, 6.2);
+        estado.enSuelo = false;
+        estado.enPlataforma = null;
         eventos.push('escudo_salva');
         return;
       }
       const magE = Math.hypot(dxEmp, dzEmp);
       const nxE = magE > 0.01 ? dxEmp / magE : -Math.sin(estado.yaw);
       const nzE = magE > 0.01 ? dzEmp / magE : -Math.cos(estado.yaw);
-      estado.vx = nxE * 6.6;
-      estado.vz = nzE * 6.6;
-      estado.vy = vyEmp;
+      if (modoDerrota === 'pinchazo') {
+        estado.vx = nxE * 2.6;
+        estado.vz = nzE * 2.6;
+        estado.vy = Math.max(vyEmp, 9.6);
+      } else {
+        estado.vx = nxE * 8.4;
+        estado.vz = nzE * 8.4;
+        estado.vy = Math.max(vyEmp, 8.8);
+      }
       estado.enSuelo = false;
       estado.enPlataforma = null;
-      estado.tInvulnGolpe = 0.9;
+      estado.enPlaneo = false;
+      estado.tInvulnGolpe = 1.15;
+      estado.derrota = {
+        tipo: modoDerrota,
+        causa: eventoNombre,
+        t: 0,
+        dur: 0.68,
+        focoX: focoX != null ? focoX : (estado.x - nxE * 1.5),
+        focoZ: focoZ != null ? focoZ : (estado.z - nzE * 1.5)
+      };
       eventos.push(eventoNombre);
+      eventos.push({ tipo: 'derrota_dramatica', modo: modoDerrota, causa: eventoNombre });
     };
 
-    // Actualizar posiciones en tiempo real de criaturas, rocas rodantes, péndulos y géiseres
+    // Actualizar posiciones y habilidades activas de criaturas, proyectiles, ondas, cuevas de roca, pinchos, péndulos y géiseres
     for (const cr of colisiones.criaturas || []) {
       if (cr.estado === 'aplastada') {
         cr.tEstado += hDt;
+        cr.saltoY = 0;
         if (cr.tEstado >= 0.48) { cr.estado = 'oculta'; cr.tEstado = 0; }
-      } else if (cr.estado === 'oculta') {
+        continue;
+      }
+      if (cr.estado === 'oculta') {
         cr.tEstado += hDt;
-        if (cr.tEstado >= 4.5) { cr.estado = 'activa'; cr.tEstado = 0; }
-      } else {
-        const sR = Math.sin(tPlat * cr.vel + cr.fase);
-        const cR = Math.cos(tPlat * cr.vel + cr.fase);
-        const off = sR * cr.amp;
-        let vxC = 0, vzC = 0;
-        if (cr.ejeLocal === 'z') {
-          cr.x = cr.baseX + off * cr.sin;
-          cr.z = cr.baseZ + off * cr.cos;
-          vxC = cR * cr.amp * cr.vel * cr.sin;
-          vzC = cR * cr.amp * cr.vel * cr.cos;
-        } else {
-          cr.x = cr.baseX + off * cr.cos;
-          cr.z = cr.baseZ - off * cr.sin;
-          vxC = cR * cr.amp * cr.vel * cr.cos;
-          vzC = -cR * cr.amp * cr.vel * cr.sin;
+        if (cr.tEstado >= 4.5) {
+          cr.estado = 'activa';
+          cr.tEstado = 0;
+          cr.estadoHabilidad = 'patrulla';
+          cr.tEnfriaHab = 1.0;
+          cr.x = cr.baseX;
+          cr.z = cr.baseZ;
         }
-        cr.y = Math.max(cr.baseY - 0.8, Escenario.alturaEn(esc, cr.x, cr.z));
-        if (Math.hypot(vxC, vzC) > 0.06) cr.yawVista = Math.atan2(vxC, vzC);
+        continue;
+      }
+
+      cr.tEnfriaHab = Math.max(0, (cr.tEnfriaHab || 0) - hDt);
+      const hab = cr.habilidad || 'embestidor';
+      const dxJug = estado.x - cr.x;
+      const dzJug = estado.z - cr.z;
+      const distJug = Math.hypot(dxJug, dzJug);
+      const dyJug = Math.abs(estado.y - cr.y);
+      const puedeActivarHab = !estado.esSimulacionBot && !estado.derrota && !estado.metaAlcanzada && cr.tEnfriaHab <= 0;
+
+      // 1) Pinchudo cíclico: despliega y pliega púas dorsales con fase de aviso
+      if (hab === 'pinchudo') {
+        const perP = 3.8;
+        const uP = ((((tPlat + cr.fase) % perP) + perP) % perP) / perP;
+        if (uP < 0.54) {
+          cr.estadoHabilidad = 'patrulla';
+          cr.puasActivas = false;
+          cr.escalaPuas = 0.18;
+        } else if (uP < 0.70) {
+          cr.estadoHabilidad = 'aviso';
+          cr.puasActivas = false;
+          cr.escalaPuas = 0.46 + Math.sin(tPlat * 34) * 0.08;
+        } else {
+          cr.estadoHabilidad = 'puas';
+          cr.puasActivas = true;
+          cr.escalaPuas = 1.15;
+        }
+      } else {
+        cr.puasActivas = false;
+        cr.escalaPuas = 0.18;
+      }
+
+      // 2) Embestidor: aviso rascando suelo -> carga rápida -> queda mareado con estrellas (fácil de aplastar)
+      if (hab === 'embestidor' && cr.estadoHabilidad !== 'patrulla') {
+        cr.tHabilidad -= hDt;
+        if (cr.estadoHabilidad === 'aviso') {
+          cr.saltoY = Math.abs(Math.sin(tPlat * 32)) * 0.12;
+          if (cr.tHabilidad <= 0) {
+            cr.estadoHabilidad = 'embistiendo';
+            cr.tHabilidad = 0.52;
+            cr.saltoY = 0;
+            eventos.push({ tipo: 'enemigo_embiste', id: cr.id, x: cr.x, y: cr.y, z: cr.z });
+          }
+        } else if (cr.estadoHabilidad === 'embistiendo') {
+          const nxC = cr.x + cr.dirHabX * 11.6 * hDt;
+          const nzC = cr.z + cr.dirHabZ * 11.6 * hDt;
+          if (Math.hypot(nxC - cr.baseX, nzC - cr.baseZ) <= Math.max(5.6, cr.amp + 3.2)) {
+            cr.x = nxC;
+            cr.z = nzC;
+          } else {
+            cr.tHabilidad = 0;
+          }
+          cr.y = Math.max(cr.baseY - 0.8, Escenario.alturaEn(esc, cr.x, cr.z));
+          if (cr.tHabilidad <= 0) {
+            cr.estadoHabilidad = 'aturdida';
+            cr.tHabilidad = 1.25;
+          }
+        } else if (cr.estadoHabilidad === 'aturdida') {
+          cr.saltoY = 0;
+          if (cr.tHabilidad <= 0) {
+            cr.estadoHabilidad = 'patrulla';
+            cr.tEnfriaHab = 2.4;
+          }
+        }
+        continue;
+      }
+
+      // 3) Saltador sísmico (Yeti): agacharse -> gran salto -> onda expansiva circular al aterrizar
+      if (hab === 'saltador' && cr.estadoHabilidad !== 'patrulla') {
+        cr.tHabilidad -= hDt;
+        if (cr.estadoHabilidad === 'aviso') {
+          cr.saltoY = -0.06;
+          if (cr.tHabilidad <= 0) {
+            cr.estadoHabilidad = 'saltando';
+            cr.tHabilidad = 0.56;
+          }
+        } else if (cr.estadoHabilidad === 'saltando') {
+          const progS = Math.max(0, Math.min(1, 1 - cr.tHabilidad / 0.56));
+          cr.saltoY = Math.sin(progS * Math.PI) * 1.75;
+          if (cr.tHabilidad <= 0) {
+            cr.saltoY = 0;
+            cr.estadoHabilidad = 'patrulla';
+            cr.tEnfriaHab = 3.0;
+            colisiones.ondasEnemigas.push({
+              x: cr.x,
+              y: cr.y + 0.12,
+              z: cr.z,
+              radio: 0.55,
+              radioMax: 4.1,
+              vel: 6.2
+            });
+            eventos.push({ tipo: 'enemigo_onda', id: cr.id, x: cr.x, y: cr.y, z: cr.z });
+          }
+        }
+        continue;
+      }
+
+      // 4) Artillero (Magma / Setita morada): se hincha y escupe bola rebotadora hacia el jugador
+      if (hab === 'artillero' && cr.estadoHabilidad === 'aviso') {
+        cr.tHabilidad -= hDt;
+        cr.saltoY = Math.sin(tPlat * 26) * 0.08;
+        if (cr.tHabilidad <= 0) {
+          cr.saltoY = 0;
+          cr.estadoHabilidad = 'patrulla';
+          cr.tEnfriaHab = 2.8;
+          colisiones.proyectilesEnemigos.push({
+            x: cr.x + cr.dirHabX * 0.65,
+            y: cr.y + 0.68,
+            z: cr.z + cr.dirHabZ * 0.65,
+            vx: cr.dirHabX * 7.6,
+            vy: 5.2,
+            vz: cr.dirHabZ * 7.6,
+            radio: 0.34,
+            esFuego: cr.especie === 'magma',
+            vida: 1.65
+          });
+          eventos.push({ tipo: 'enemigo_dispara', id: cr.id, x: cr.x, y: cr.y + 0.6, z: cr.z });
+        }
+        continue;
+      }
+
+      // Movimiento base de patrulla + disparo de habilidades cuando el jugador entra en alcance
+      cr.saltoY = 0;
+      const sR = Math.sin(tPlat * cr.vel + cr.fase);
+      const cR = Math.cos(tPlat * cr.vel + cr.fase);
+      const off = sR * cr.amp;
+      let vxC = 0, vzC = 0;
+      if (cr.ejeLocal === 'z') {
+        cr.x = cr.baseX + off * cr.sin;
+        cr.z = cr.baseZ + off * cr.cos;
+        vxC = cR * cr.amp * cr.vel * cr.sin;
+        vzC = cR * cr.amp * cr.vel * cr.cos;
+      } else {
+        cr.x = cr.baseX + off * cr.cos;
+        cr.z = cr.baseZ - off * cr.sin;
+        vxC = cR * cr.amp * cr.vel * cr.cos;
+        vzC = -cR * cr.amp * cr.vel * cr.sin;
+      }
+      cr.y = Math.max(cr.baseY - 0.8, Escenario.alturaEn(esc, cr.x, cr.z));
+      if (Math.hypot(vxC, vzC) > 0.06) cr.yawVista = Math.atan2(vxC, vzC);
+
+      if (puedeActivarHab && distJug > 1.4) {
+        const nxJ = dxJug / distJug;
+        const nzJ = dzJug / distJug;
+        if (hab === 'embestidor' && distJug <= 7.8 && dyJug < 1.6) {
+          cr.estadoHabilidad = 'aviso';
+          cr.tHabilidad = 0.40;
+          cr.dirHabX = nxJ;
+          cr.dirHabZ = nzJ;
+          cr.yawVista = Math.atan2(nxJ, nzJ);
+        } else if (hab === 'saltador' && distJug <= 8.8 && dyJug < 2.2) {
+          cr.estadoHabilidad = 'aviso';
+          cr.tHabilidad = 0.34;
+          cr.yawVista = Math.atan2(nxJ, nzJ);
+        } else if (hab === 'artillero' && distJug <= 12.0 && dyJug < 3.2) {
+          cr.estadoHabilidad = 'aviso';
+          cr.tHabilidad = 0.38;
+          cr.dirHabX = nxJ;
+          cr.dirHabZ = nzJ;
+          cr.yawVista = Math.atan2(nxJ, nzJ);
+        }
       }
     }
 
+    // Proyectiles rebotadores y ondas sísmicas de enemigos
+    for (let i = colisiones.proyectilesEnemigos.length - 1; i >= 0; i--) {
+      const pr = colisiones.proyectilesEnemigos[i];
+      pr.vida -= hDt;
+      if (pr.vida <= 0) {
+        colisiones.proyectilesEnemigos.splice(i, 1);
+        continue;
+      }
+      pr.vy -= 18 * hDt;
+      pr.x += pr.vx * hDt;
+      pr.z += pr.vz * hDt;
+      pr.y += pr.vy * hDt;
+      const hS = Escenario.alturaEn(esc, pr.x, pr.z) + pr.radio;
+      if (pr.y <= hS) {
+        pr.y = hS;
+        pr.vy = 5.4;
+      }
+    }
+
+    for (let i = colisiones.ondasEnemigas.length - 1; i >= 0; i--) {
+      const on = colisiones.ondasEnemigas[i];
+      on.radio += on.vel * hDt;
+      if (on.radio >= on.radioMax) {
+        colisiones.ondasEnemigas.splice(i, 1);
+      }
+    }
+
+    // Rocas rodantes: nacen a tamaño real dentro de la cueva superior y se hunden en el sumidero inferior
     for (const rr of colisiones.rocasRodantes || []) {
-      const distT = Math.max(4, Math.abs(rr.sIni - rr.sFin));
+      const sgDir = rr.sFin < rr.sIni ? -1 : 1;
+      const sOrigenCueva = rr.sIni - sgDir * 0.9;
+      const distT = Math.max(4, Math.abs(sOrigenCueva - rr.sFin));
       const durRodar = distT / rr.vel;
-      const durPausa = 1.15;
+      const durPausa = 0.95;
       const ciclo = durRodar + durPausa;
       const tCiclo = (((tPlat + rr.fase * ciclo) % ciclo) + ciclo) % ciclo;
       if (tCiclo > durRodar) {
         rr.activa = false;
         rr.escala = 0;
+        rr.progPrev = 0;
       } else {
         const prog = tCiclo / durRodar;
-        const sAct = rr.sIni + (rr.sFin - rr.sIni) * prog;
+        const sAct = sOrigenCueva + (rr.sFin - sOrigenCueva) * prog;
         const q = interpolarEjeRuta(colisiones.eje, sAct);
         rr.x = q.x - q.tz * rr.lat;
         rr.z = q.z + q.tx * rr.lat;
-        rr.y = Escenario.alturaEn(esc, rr.x, rr.z);
-        const sgDir = rr.sFin < rr.sIni ? -1 : 1;
+        const fHundir = prog > 0.91 ? (prog - 0.91) / 0.09 : 0;
+        rr.hundimiento = fHundir * 1.45;
+        rr.y = Escenario.alturaEn(esc, rr.x, rr.z) - rr.hundimiento;
         rr.yaw = Math.atan2(q.tx * sgDir, q.tz * sgDir);
         rr.rotRodadura = (prog * distT) / rr.radio;
-        rr.escala = prog < 0.08 ? prog / 0.08 : (prog > 0.92 ? (1 - prog) / 0.08 : 1);
-        rr.activa = rr.escala > 0.35;
+        rr.escala = prog > 0.93 ? Math.max(0.25, 1 - ((prog - 0.93) / 0.07) * 0.75) : 1;
+        rr.activa = prog >= 0.03 && prog <= 0.95;
+        if (rr.progPrev < 0.05 && prog >= 0.05) {
+          eventos.push({ tipo: 'roca_sale_cueva', x: rr.x, y: rr.y + 0.5, z: rr.z });
+        }
+        rr.progPrev = prog;
+      }
+    }
+
+    // Trampas de pinchos retráctiles (reposo -> aviso asomando puntas -> activo letal)
+    for (const trp of colisiones.trampasPinchos || []) {
+      const u = ((((tPlat + trp.fase) % trp.periodo) + trp.periodo) % trp.periodo) / trp.periodo;
+      if (u < 0.50) {
+        trp.estadoPinchos = 'reposo';
+        trp.extension = 0.04;
+      } else if (u < 0.68) {
+        trp.estadoPinchos = 'aviso';
+        trp.extension = 0.24 + Math.sin(tPlat * 38) * 0.04;
+      } else {
+        trp.estadoPinchos = 'activo';
+        trp.extension = 1.0;
       }
     }
 
@@ -1421,44 +1714,90 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
       }
     }
 
-    // Interacción con criaturas patrulleras: pisotón (rebote alto + rearma doble salto), embestida con impulso o golpe lateral
-    for (const cr of colisiones.criaturas || []) {
-      if (cr.estado !== 'activa') continue;
-      const distH = Math.hypot(estado.x - cr.x, estado.z - cr.z);
-      if (distH > P.radio + cr.radio + 0.18) continue;
+    // Interacción con criaturas: pisotón (salvo que tenga púas desplegadas), embestida con impulso o K.O. cómico
+    if (!estado.esSimulacionBot && !estado.derrota) {
+      for (const cr of colisiones.criaturas || []) {
+        if (cr.estado !== 'activa') continue;
+        const yRealCr = cr.y + (cr.saltoY || 0);
+        const distH = Math.hypot(estado.x - cr.x, estado.z - cr.z);
+        if (distH > P.radio + cr.radio + 0.18) continue;
 
-      const desdeArriba = estado.vy <= 1.2 && estado.y >= cr.y + cr.alto * 0.45 && estado.y <= cr.y + cr.alto + 0.55;
-      if (desdeArriba) {
-        cr.estado = 'aplastada';
-        cr.tEstado = 0;
-        estado.y = cr.y + cr.alto + 0.05;
-        estado.vy = entrada.saltar ? 14.8 : 12.2;
-        estado.enSuelo = false;
-        estado.enPlataforma = null;
-        estado.enImpulso = true;
-        estado.saltosAereosRestantes = (estado.poderes?.supersalto || 0) > 0 ? 2 : 1;
-        estado.dobleSaltoDisp = true;
-        estado.criaturasAplastadas = (estado.criaturasAplastadas || 0) + 1;
-        eventos.push({ tipo: 'pisoton_criatura', id: cr.id, especie: cr.especie, x: cr.x, y: cr.y + 0.5, z: cr.z });
-        continue;
-      }
+        if (estado.tImpulsoDash > 0 && distH <= P.radio + cr.radio + 0.12 && Math.abs((estado.y + 0.6) - (yRealCr + 0.5)) < 0.95) {
+          cr.estado = 'aplastada';
+          cr.tEstado = 0;
+          estado.criaturasAplastadas = (estado.criaturasAplastadas || 0) + 1;
+          eventos.push({ tipo: 'pisoton_criatura', id: cr.id, especie: cr.especie, x: cr.x, y: yRealCr + 0.5, z: cr.z, porImpulso: true });
+          continue;
+        }
 
-      if (estado.tImpulsoDash > 0 && distH <= P.radio + cr.radio + 0.12 && Math.abs((estado.y + 0.6) - (cr.y + 0.5)) < 0.95) {
-        cr.estado = 'aplastada';
-        cr.tEstado = 0;
-        estado.criaturasAplastadas = (estado.criaturasAplastadas || 0) + 1;
-        eventos.push({ tipo: 'pisoton_criatura', id: cr.id, especie: cr.especie, x: cr.x, y: cr.y + 0.5, z: cr.z, porImpulso: true });
-        continue;
-      }
+        const desdeArriba = estado.vy <= 1.2 && estado.y >= yRealCr + cr.alto * 0.45 && estado.y <= yRealCr + cr.alto + 0.55;
+        if (desdeArriba) {
+          if (cr.puasActivas) {
+            if (estado.tInvulnGolpe <= 0) {
+              aplicarEmpujePeligro(estado.x - cr.x, estado.z - cr.z, 'golpe_puas_criatura', 9.8, 'pinchazo', cr.x, cr.z);
+              break;
+            }
+            continue;
+          }
+          cr.estado = 'aplastada';
+          cr.tEstado = 0;
+          estado.y = yRealCr + cr.alto + 0.05;
+          const bonusMareo = cr.estadoHabilidad === 'aturdida' ? 1.4 : 0;
+          estado.vy = (entrada.saltar ? 14.8 : 12.2) + bonusMareo;
+          estado.enSuelo = false;
+          estado.enPlataforma = null;
+          estado.enImpulso = true;
+          estado.saltosAereosRestantes = (estado.poderes?.supersalto || 0) > 0 ? 2 : 1;
+          estado.dobleSaltoDisp = true;
+          estado.criaturasAplastadas = (estado.criaturasAplastadas || 0) + 1;
+          eventos.push({ tipo: 'pisoton_criatura', id: cr.id, especie: cr.especie, x: cr.x, y: yRealCr + 0.5, z: cr.z });
+          continue;
+        }
 
-      if (estado.tInvulnGolpe <= 0 && distH <= P.radio + cr.radio - 0.04
-        && estado.y < cr.y + cr.alto * 0.52 && estado.y + P.altura > cr.y + 0.1) {
-        aplicarEmpujePeligro(estado.x - cr.x, estado.z - cr.z, 'golpe_criatura', 5.4);
-        break;
+        if (estado.tInvulnGolpe <= 0 && distH <= P.radio + cr.radio - 0.04
+          && estado.y < yRealCr + cr.alto * 0.52 && estado.y + P.altura > yRealCr + 0.1) {
+          const modoCr = cr.puasActivas ? 'pinchazo' : 'lanzado';
+          aplicarEmpujePeligro(estado.x - cr.x, estado.z - cr.z, 'golpe_criatura', 8.8, modoCr, cr.x, cr.z);
+          break;
+        }
       }
     }
 
-    if (estado.tInvulnGolpe <= 0) {
+    if (!estado.esSimulacionBot && !estado.derrota && estado.tInvulnGolpe <= 0) {
+      for (const pr of colisiones.proyectilesEnemigos || []) {
+        const dP = Math.hypot(estado.x - pr.x, (estado.y + 0.75) - pr.y, estado.z - pr.z);
+        if (dP <= P.radio + pr.radio) {
+          aplicarEmpujePeligro(pr.vx, pr.vz, 'golpe_proyectil', 8.8, 'lanzado', pr.x, pr.z);
+          break;
+        }
+      }
+    }
+
+    if (!estado.esSimulacionBot && !estado.derrota && estado.tInvulnGolpe <= 0) {
+      for (const on of colisiones.ondasEnemigas || []) {
+        const dO = Math.hypot(estado.x - on.x, estado.z - on.z);
+        if (Math.abs(dO - on.radio) <= 0.48 && estado.y <= on.y + 0.65 && estado.y + P.altura >= on.y - 0.3) {
+          aplicarEmpujePeligro(estado.x - on.x, estado.z - on.z, 'golpe_onda', 9.0, 'lanzado', on.x, on.z);
+          break;
+        }
+      }
+    }
+
+    if (!estado.esSimulacionBot && !estado.derrota && estado.tInvulnGolpe <= 0) {
+      for (const trp of colisiones.trampasPinchos || []) {
+        if (trp.estadoPinchos !== 'activo') continue;
+        const { lx, lz } = aLocalObb(estado.x, estado.z, trp);
+        if (Math.abs(lx) <= trp.semiancho * 0.86 + P.radio * 0.5
+          && Math.abs(lz) <= trp.semifondo * 0.86 + P.radio * 0.5
+          && estado.y <= trp.yBase + 0.88
+          && estado.y + P.altura >= trp.yBase) {
+          aplicarEmpujePeligro(estado.x - trp.x, estado.z - trp.z, 'golpe_pinchos', 9.8, 'pinchazo', trp.x, trp.z);
+          break;
+        }
+      }
+    }
+
+    if (!estado.esSimulacionBot && !estado.derrota && estado.tInvulnGolpe <= 0) {
       for (const ob of colisiones.obstaculos || []) {
         const yBarra = ob.y + ob.alto;
         if (estado.y > yBarra + 0.28 || estado.y + P.altura < yBarra - 0.24) continue;
@@ -1473,42 +1812,42 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
         const distH = Math.hypot(estado.x - cx, estado.z - cz);
         if (distH <= P.radio + 0.28) {
           const sgVel = (ob.vel >= 0 ? 1 : -1) * (proj >= 0 ? 1 : -1);
-          aplicarEmpujePeligro(-dzB * sgVel, dxB * sgVel, 'golpe_obstaculo', 5.6);
+          aplicarEmpujePeligro(-dzB * sgVel, dxB * sgVel, 'golpe_obstaculo', 8.8, 'lanzado', cx, cz);
           break;
         }
       }
     }
 
-    if (estado.tInvulnGolpe <= 0) {
+    if (!estado.esSimulacionBot && !estado.derrota && estado.tInvulnGolpe <= 0) {
       for (const rr of colisiones.rocasRodantes || []) {
         if (!rr.activa) continue;
         const dist3 = Math.hypot(estado.x - rr.x, (estado.y + 0.85) - (rr.y + rr.radio), estado.z - rr.z);
         if (dist3 <= P.radio + rr.radio - 0.06) {
-          aplicarEmpujePeligro(estado.x - rr.x, estado.z - rr.z, 'golpe_roca', 6.2);
+          aplicarEmpujePeligro(estado.x - rr.x, estado.z - rr.z, 'golpe_roca', 9.2, 'lanzado', rr.x, rr.z);
           break;
         }
       }
     }
 
-    if (estado.tInvulnGolpe <= 0) {
+    if (!estado.esSimulacionBot && !estado.derrota && estado.tInvulnGolpe <= 0) {
       for (const pd of colisiones.pendulos || []) {
         const yCercano = Math.max(estado.y + 0.2, Math.min(estado.y + P.altura - 0.15, pd.mazaY));
         const distP = Math.hypot(estado.x - pd.mazaX, yCercano - pd.mazaY, estado.z - pd.mazaZ);
         if (distP <= P.radio + pd.radioMaza - 0.06) {
-          aplicarEmpujePeligro(estado.x - pd.mazaX, estado.z - pd.mazaZ, 'golpe_pendulo', 6.0);
+          aplicarEmpujePeligro(estado.x - pd.mazaX, estado.z - pd.mazaZ, 'golpe_pendulo', 9.4, 'lanzado', pd.mazaX, pd.mazaZ);
           break;
         }
       }
     }
 
-    if (estado.tInvulnGolpe <= 0) {
+    if (!estado.esSimulacionBot && !estado.derrota && estado.tInvulnGolpe <= 0) {
       for (const gs of colisiones.geiseres || []) {
         if (gs.estadoGeiser !== 'activo' || gs.intensidad <= 0.45) continue;
         const distG = Math.hypot(estado.x - gs.x, estado.z - gs.z);
         if (distG <= P.radio + gs.radio * 0.78
           && estado.y <= gs.yBase + gs.altoChorro * gs.intensidad
           && estado.y + P.altura >= gs.yBase + 0.2) {
-          aplicarEmpujePeligro(estado.x - gs.x, estado.z - gs.z, 'golpe_geiser', 8.8);
+          aplicarEmpujePeligro(estado.x - gs.x, estado.z - gs.z, 'golpe_geiser', 11.2, 'lanzado', gs.x, gs.z);
           break;
         }
       }
@@ -1570,7 +1909,7 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
       eventos.push('escudo_salva');
     };
 
-    if (!estado.enPlataforma) {
+    if (!estado.derrota && !estado.enPlataforma) {
       const yAgua = puntoEnAgua(esc, Escenario, colisiones, estado.x, estado.y, estado.z);
       if (yAgua !== null) {
         if (estado.poderes?.escudo) {
@@ -1583,7 +1922,7 @@ export function actualizarJugador(estado, entrada, dt, esc, colisiones, Escenari
         break;
       }
     }
-    if (estado.y < cotaMinimaSegura(estado, colisiones)) {
+    if (!estado.derrota && estado.y < cotaMinimaSegura(estado, colisiones)) {
       if (estado.poderes?.escudo) {
         rescueConEscudo();
       } else {
@@ -1855,6 +2194,7 @@ export function calcularRutaFantasma(esc, estadoJugador, colisionesLive, Escenar
     const colSim = prepararColisionesNivel(esc, Escenario);
     colSim.tiempoPlataformas = ((colisionesLive && colisionesLive.tiempoPlataformas) || 0) + intentoFase * 1.1;
     const est = crearEstadoJugador(colSim);
+    est.esSimulacionBot = true;
     est.tInvulnGolpe = 999;
 
     const frames = [];

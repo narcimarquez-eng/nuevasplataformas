@@ -1158,6 +1158,20 @@ export class GestorPersonaje {
     this.aroPoder.visible = false;
     this.grupoRaiz.add(this.aroPoder);
 
+    // Halo cómico de estrellas giratorias al pincharse o salir lanzado por una trampa/enemigo
+    this.haloMareo = new THREE.Group();
+    this.haloMareo.position.y = 1.68;
+    this.haloMareo.visible = false;
+    const matEstMareo = new THREE.MeshBasicMaterial({ color: '#fde047' });
+    const matChispaMareo = new THREE.MeshBasicMaterial({ color: '#fb7185' });
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const estrella = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), i % 2 === 0 ? matEstMareo : matChispaMareo);
+      estrella.position.set(Math.cos(a) * 0.44, (i % 2) * 0.06, Math.sin(a) * 0.44);
+      this.haloMareo.add(estrella);
+    }
+    this.grupoRaiz.add(this.haloMareo);
+
     this.loader = new GLTFLoader();
     this.loader.setMeshoptDecoder(MeshoptDecoder);
     this.cacheGlb = new Map();
@@ -1396,11 +1410,16 @@ export class GestorPersonaje {
       this.flechaGuia.visible = false;
     }
 
-    // Efectos de escudo, planeo suave y potenciadores alrededor del personaje
+    // Efectos de escudo, planeo suave, mareo cómico y potenciadores alrededor del personaje
     const pod = estado.poderes || {};
     this.burbujaEscudo.visible = !!pod.escudo;
     if (pod.escudo) {
       this.burbujaEscudo.scale.setScalar(1 + Math.sin(this.reloj * 4.5) * 0.04);
+    }
+    this.haloMareo.visible = !!estado.derrota;
+    if (estado.derrota) {
+      this.haloMareo.rotation.y = this.reloj * 9.5;
+      this.haloMareo.rotation.z = Math.sin(this.reloj * 12) * 0.16;
     }
     const hayAura = (pod.turbo > 0) || (pod.supersalto > 0) || (pod.iman > 0)
       || (estado.tTurboPad > 0) || (estado.tImpulsoDash > 0) || !!estado.enPlaneo;
@@ -1450,7 +1469,37 @@ export class GestorPersonaje {
       m.brazoIzq.rotation.z = 0;
       m.brazoDer.rotation.z = 0;
 
-      if (estado.metaAlcanzada) {
+      if (estado.derrota) {
+        if (estado.derrota.tipo === 'pinchazo') {
+          // Bote cómico "¡AY!" encogiendo los pies y agitando brazos
+          m.cuerpoPivote.position.y = 0.08;
+          m.cuerpoPivote.rotation.x = -0.24;
+          m.cuerpoPivote.rotation.z = Math.sin(this.reloj * 38) * 0.16;
+          m.cabeza.rotation.x = -0.45;
+          m.cabeza.rotation.y = Math.sin(this.reloj * 30) * 0.25;
+          m.brazoIzq.rotation.x = -2.35;
+          m.brazoDer.rotation.x = -2.35;
+          m.brazoIzq.rotation.z = -0.85 + Math.sin(this.reloj * 40) * 0.25;
+          m.brazoDer.rotation.z = 0.85 - Math.sin(this.reloj * 40) * 0.25;
+          m.piernaIzq.rotation.x = -1.35 + Math.sin(this.reloj * 42) * 0.3;
+          m.piernaDer.rotation.x = -1.35 - Math.sin(this.reloj * 42) * 0.3;
+        } else {
+          // Voltereta cómica en parábola al salir despedido fuera del camino
+          m.cuerpoPivote.position.y = 0.15;
+          m.cuerpoPivote.rotation.x = estado.derrota.t * 14.5;
+          m.cuerpoPivote.rotation.z = Math.sin(estado.derrota.t * 12) * 0.55;
+          m.cabeza.rotation.x = 0.25;
+          m.brazoIzq.rotation.x = Math.sin(this.reloj * 28) * 1.4;
+          m.brazoDer.rotation.x = -Math.sin(this.reloj * 28) * 1.4;
+          m.brazoIzq.rotation.z = -1.1;
+          m.brazoDer.rotation.z = 1.1;
+          m.piernaIzq.rotation.x = -Math.sin(this.reloj * 28) * 1.1;
+          m.piernaDer.rotation.x = Math.sin(this.reloj * 28) * 1.1;
+        }
+        baseBufandaX = 0.65;
+        ampOndaBufanda = 0.38;
+        velOndaBufanda = 24;
+      } else if (estado.metaAlcanzada) {
         const saltoF = Math.abs(Math.sin(this.reloj * 7)) * 0.35;
         m.cuerpoPivote.position.y = saltoF;
         m.cuerpoPivote.rotation.x = 0;
@@ -1558,6 +1607,21 @@ export class GestorPersonaje {
     // Aldeano GLB
     const a = this.activo;
     a.pivote.scale.set(invXZ, this.squashY, invXZ);
+    if (estado.derrota) {
+      if (estado.derrota.tipo === 'pinchazo') {
+        a.pivote.rotation.x = -0.2;
+        a.pivote.rotation.z = Math.sin(this.reloj * 38) * 0.22;
+        a.pivote.rotation.y = Math.sin(this.reloj * 24) * 0.35;
+      } else {
+        a.pivote.rotation.x = estado.derrota.t * 11.5;
+        a.pivote.rotation.z = Math.sin(estado.derrota.t * 10) * 0.45;
+        a.pivote.rotation.y = estado.derrota.t * 7.5;
+      }
+      this._cambiarAnimGlb('saltar', 0.06);
+      a.mixer.update(dt);
+      return;
+    }
+    a.pivote.rotation.x = 0;
     a.pivote.rotation.z += (inclinacionGiro * 0.65 - a.pivote.rotation.z) * Math.min(1, dt * 10);
     if (estado.tGiroDobleSalto > 0) {
       a.pivote.rotation.y = (1 - estado.tGiroDobleSalto / 0.38) * Math.PI * 2;

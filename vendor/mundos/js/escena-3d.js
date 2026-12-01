@@ -1519,6 +1519,7 @@ registrarDibujo('guirnalda_calle', (el) => {
 registrarDibujo('criatura_patrulla', (el) => {
   const g = new THREE.Group();
   const esp = el.props.especie || 'setita';
+  const hab = el.props.habilidad || 'embestidor';
   const pivote = new THREE.Group();
   const matOjoBlanco = mat('#f8fafc', { roughness: 0.2 });
   const matPupila = mat('#0f172a', { roughness: 0.15 });
@@ -1532,10 +1533,12 @@ registrarDibujo('criatura_patrulla', (el) => {
   pieDer.position.set(0.22, 0.12, 0.04);
   pivote.add(pieIzq, pieDer);
 
+  let grupoPuas = null;
   if (esp === 'setita') {
     const tallo = malla(new THREE.CylinderGeometry(0.28, 0.34, 0.52, 14), mat('#fef3c7', { roughness: 0.6 }));
     tallo.position.y = 0.38;
-    const copa = malla(new THREE.SphereGeometry(0.56, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), mat('#ef4444', { roughness: 0.42 }));
+    const colCopa = hab === 'artillero' ? '#9333ea' : '#ef4444';
+    const copa = malla(new THREE.SphereGeometry(0.56, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), mat(colCopa, { roughness: 0.42 }));
     copa.position.y = 0.56;
     pivote.add(tallo, copa);
     for (const [mx, my, mz] of [[0, 1.05, 0], [-0.34, 0.86, 0.22], [0.34, 0.86, -0.2], [0.18, 0.9, 0.36], [-0.22, 0.88, -0.34]]) {
@@ -1544,24 +1547,40 @@ registrarDibujo('criatura_patrulla', (el) => {
       mota.position.set(mx, my, mz);
       pivote.add(mota);
     }
+  } else if (esp === 'jabali') {
+    const lomo = malla(new THREE.SphereGeometry(0.50, 16, 12), mat('#7c2d12', { roughness: 0.68 }));
+    lomo.scale.set(0.95, 0.84, 1.24);
+    lomo.position.y = 0.48;
+    const cresta = malla(new THREE.BoxGeometry(0.12, 0.22, 0.68), mat('#451a03', { roughness: 0.8 }));
+    cresta.position.set(0, 0.88, -0.05);
+    const hocico = malla(new THREE.CylinderGeometry(0.18, 0.21, 0.18, 12).rotateX(Math.PI * 0.5), mat('#fda4af', { roughness: 0.55 }));
+    hocico.position.set(0, 0.42, 0.56);
+    pivote.add(lomo, cresta, hocico);
+    for (const sx of [-1, 1]) {
+      const colmillo = malla(new THREE.ConeGeometry(0.055, 0.28, 8), mat('#fef9c3', { roughness: 0.28, metalness: 0.15 }));
+      colmillo.position.set(sx * 0.21, 0.46, 0.54);
+      colmillo.rotation.set(0.45, 0, -sx * 0.35);
+      const oreja = malla(new THREE.ConeGeometry(0.09, 0.22, 6), mat('#7c2d12', { roughness: 0.7 }));
+      oreja.position.set(sx * 0.28, 0.84, 0.18);
+      oreja.rotation.z = -sx * 0.4;
+      pivote.add(colmillo, oreja);
+    }
   } else if (esp === 'erizo') {
     const cuerpo = malla(new THREE.SphereGeometry(0.48, 14, 12), mat('#b45309', { roughness: 0.65 }));
     cuerpo.scale.set(1.0, 0.86, 1.12);
     cuerpo.position.y = 0.48;
     const capucha = malla(new THREE.SphereGeometry(0.44, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat('#78350f', { roughness: 0.72 }));
     capucha.position.set(0, 0.56, -0.06);
-    const diana = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.08, 12), mat('#fde68a', { emissive: '#d97706', emissiveIntensity: 0.25, roughness: 0.4 }));
-    diana.position.set(0, 0.98, -0.02);
-    pivote.add(cuerpo, capucha, diana);
+    pivote.add(cuerpo, capucha);
   } else if (esp === 'escarabajo') {
     const caparazon = malla(new THREE.SphereGeometry(0.52, 16, 12), mat('#d97706', { roughness: 0.25, metalness: 0.68, emissive: '#92400e', emissiveIntensity: 0.2 }));
     caparazon.scale.set(0.96, 0.78, 1.18);
     caparazon.position.y = 0.48;
     const franja = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.98), mat('#2dd4bf', { emissive: '#0d9488', emissiveIntensity: 0.45, roughness: 0.25 }));
     franja.position.set(0, 0.68, -0.02);
-    const cuerno = malla(new THREE.ConeGeometry(0.11, 0.38, 8), mat('#fef08a', { metalness: 0.6, roughness: 0.3 }));
-    cuerno.rotation.x = 0.65;
-    cuerno.position.set(0, 0.72, 0.52);
+    const cuerno = malla(new THREE.ConeGeometry(0.11, 0.42, 8), mat('#fef08a', { metalness: 0.6, roughness: 0.3 }));
+    cuerno.rotation.x = 0.68;
+    cuerno.position.set(0, 0.72, 0.54);
     pivote.add(caparazon, franja, cuerno);
   } else if (esp === 'yeti') {
     const bola = malla(new THREE.SphereGeometry(0.5, 16, 12), mat('#e0f2fe', { roughness: 0.55, emissive: '#38bdf8', emissiveIntensity: 0.12 }));
@@ -1581,8 +1600,42 @@ registrarDibujo('criatura_patrulla', (el) => {
     pivote.add(nucleo, coraza);
   }
 
-  const yOjos = esp === 'setita' ? 0.44 : 0.56;
-  const zOjos = esp === 'setita' ? 0.28 : 0.43;
+  // Púas retráctiles superiores para enemigos pinchudos (se despliegan en aviso/activo)
+  if (hab === 'pinchudo' || esp === 'erizo') {
+    grupoPuas = new THREE.Group();
+    grupoPuas.position.set(0, 0.56, -0.02);
+    const matPua = mat('#ef4444', { emissive: '#dc2626', emissiveIntensity: 0.55, roughness: 0.28, metalness: 0.35 });
+    const dirs = [
+      [0, 1, 0], [0.55, 0.82, 0], [-0.55, 0.82, 0],
+      [0, 0.82, -0.55], [0.45, 0.72, -0.45], [-0.45, 0.72, -0.45],
+      [0.38, 0.85, 0.32], [-0.38, 0.85, 0.32]
+    ];
+    for (const [dx, dy, dz] of dirs) {
+      const v = new THREE.Vector3(dx, dy, dz).normalize();
+      const pua = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.42, 7), matPua);
+      pua.position.copy(v).multiplyScalar(0.42);
+      pua.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
+      grupoPuas.add(pua);
+    }
+    grupoPuas.scale.setScalar(0.18);
+    pivote.add(grupoPuas);
+  }
+
+  // Estrellas cómicas de mareo cuando un embestidor frena aturdido
+  const haloMareo = new THREE.Group();
+  haloMareo.position.set(0, 1.26, 0);
+  haloMareo.visible = false;
+  const matEstrella = new THREE.MeshBasicMaterial({ color: '#fde047' });
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const est = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), matEstrella);
+    est.position.set(Math.cos(a) * 0.34, 0, Math.sin(a) * 0.34);
+    haloMareo.add(est);
+  }
+  pivote.add(haloMareo);
+
+  const yOjos = esp === 'setita' ? 0.44 : (esp === 'jabali' ? 0.58 : 0.56);
+  const zOjos = esp === 'setita' ? 0.28 : (esp === 'jabali' ? 0.47 : 0.43);
   for (const sx of [-1, 1]) {
     const blanco = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 8), matOjoBlanco);
     blanco.position.set(sx * 0.16, yOjos, zOjos);
@@ -1597,6 +1650,124 @@ registrarDibujo('criatura_patrulla', (el) => {
   g.add(pivote);
   g.userData.cuerpoCriatura = pivote;
   g.userData.piesCriatura = [pieIzq, pieDer];
+  g.userData.puasCriatura = grupoPuas;
+  g.userData.haloMareoCriatura = haloMareo;
+  return g;
+});
+
+registrarDibujo('cueva_roca', (el, ctx) => {
+  const g = new THREE.Group();
+  const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
+  const r = el.props.radio || 1.45;
+  const matRoca = bioma === 'volcanico'
+    ? matPolyHaven('islote_volcanico', '#57534e')
+    : bioma === 'nevado'
+      ? matPolyHaven('islote_nevado', '#cbd5e1')
+      : bioma === 'desierto'
+        ? matPolyHaven('islote_desierto', '#c27838')
+        : matPolyHaven('piedra', '#78716c');
+  const matMadera = matPolyHaven('madera', '#7c5333');
+  const matOscuro = new THREE.MeshBasicMaterial({ color: '#050811' });
+
+  // Domo rocoso trasero excavado en la cuesta + arco frontal esculpido + garganta negra profunda
+  const domo = malla(uvEnMetros(new THREE.SphereGeometry(r * 1.38, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), 2.0), matRoca);
+  domo.scale.set(1.08, 0.96, 1.25);
+  domo.position.set(0, 0, -r * 0.55);
+  g.add(domo);
+
+  const arco = malla(uvEnMetros(new THREE.TorusGeometry(r * 0.95, r * 0.36, 10, 18, Math.PI), 1.8), matRoca);
+  arco.position.set(0, r * 0.2, 0.15);
+  g.add(arco);
+
+  const bocaNegra = new THREE.Mesh(new THREE.CircleGeometry(r * 0.92, 18), matOscuro);
+  bocaNegra.position.set(0, r * 0.42, 0.12);
+  const tunelNegro = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.88, r * 0.88, r * 1.4, 14, 1, true).rotateX(Math.PI * 0.5),
+    new THREE.MeshBasicMaterial({ color: '#04060d', side: THREE.BackSide }));
+  tunelNegro.position.set(0, r * 0.42, -r * 0.55);
+  g.add(bocaNegra, tunelNegro);
+
+  // Entibado rústico de mina / dintel y rocas laterales
+  for (const sx of [-1, 1]) {
+    const poste = malla(new THREE.BoxGeometry(0.24, r * 1.05, 0.24), matMadera);
+    poste.position.set(sx * r * 0.82, r * 0.52, 0.28);
+    poste.rotation.z = -sx * 0.06;
+    const pedrusco = malla(uvEnMetros(new THREE.DodecahedronGeometry(r * 0.42, 0), 1.4), matRoca);
+    pedrusco.position.set(sx * r * 1.18, r * 0.25, 0.32);
+    g.add(poste, pedrusco);
+  }
+  const viga = malla(new THREE.BoxGeometry(r * 1.95, 0.24, 0.28), matMadera);
+  viga.position.set(0, r * 1.08, 0.28);
+  g.add(viga);
+  return g;
+});
+
+registrarDibujo('zanja_roca', (el, ctx) => {
+  const g = new THREE.Group();
+  const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
+  const r = el.props.radio || 1.25;
+  const matRoca = bioma === 'volcanico'
+    ? matPolyHaven('islote_volcanico', '#57534e')
+    : matPolyHaven('piedra', '#64748b');
+
+  const brocal = malla(uvEnMetros(new THREE.TorusGeometry(r * 0.92, 0.28, 8, 16).rotateX(Math.PI * 0.5), 1.6), matRoca);
+  brocal.position.y = 0.10;
+  const fosoNegro = new THREE.Mesh(
+    new THREE.CircleGeometry(r * 0.88, 16).rotateX(-Math.PI * 0.5),
+    new THREE.MeshBasicMaterial({ color: bioma === 'volcanico' ? '#431407' : '#050811' })
+  );
+  fosoNegro.position.y = 0.08;
+  g.add(brocal, fosoNegro);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const canto = malla(new THREE.DodecahedronGeometry(0.28, 0), matRoca);
+    canto.position.set(Math.cos(a) * r * 0.98, 0.16, Math.sin(a) * r * 0.98);
+    g.add(canto);
+  }
+  return g;
+});
+
+registrarDibujo('trampa_pinchos', (el, ctx) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const ancho = p.ancho || 2.4;
+  const fondo = p.fondo || 2.4;
+  const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
+  const matMarco = matPolyHaven(bioma === 'volcanico' ? 'islote_volcanico' : 'piedra', '#64748b');
+  const matPlaca = mat('#1e293b', { roughness: 0.42, metalness: 0.72 });
+  const matAcero = mat('#e2e8f0', { roughness: 0.2, metalness: 0.88 });
+  const matPunta = mat('#ef4444', { emissive: '#dc2626', emissiveIntensity: 0.55, roughness: 0.25 });
+
+  const base = malla(uvEnMetros(new THREE.BoxGeometry(ancho, 0.16, fondo), 1.6), matMarco);
+  base.position.y = 0.08;
+  const rejilla = malla(new THREE.BoxGeometry(ancho * 0.84, 0.18, fondo * 0.84), matPlaca);
+  rejilla.position.y = 0.09;
+  g.add(base, rejilla);
+
+  const grupoPinchos = new THREE.Group();
+  const pasoX = ancho * 0.26;
+  const pasoZ = fondo * 0.26;
+  const matOsc = new THREE.MeshBasicMaterial({ color: '#090d16' });
+  for (const ix of [-1, 0, 1]) {
+    for (const iz of [-1, 0, 1]) {
+      const xP = ix * pasoX;
+      const zP = iz * pasoZ;
+      const hueco = new THREE.Mesh(new THREE.CircleGeometry(0.14, 10).rotateX(-Math.PI * 0.5), matOsc);
+      hueco.position.set(xP, 0.19, zP);
+      g.add(hueco);
+
+      const pua = new THREE.Group();
+      const cuerpoPua = malla(new THREE.ConeGeometry(0.115, 0.78, 8), matAcero);
+      cuerpoPua.position.y = 0.39;
+      const punta = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.26, 8), matPunta);
+      punta.position.y = 0.72;
+      pua.add(cuerpoPua, punta);
+      pua.position.set(xP, 0.12, zP);
+      grupoPinchos.add(pua);
+    }
+  }
+  grupoPinchos.scale.set(1, 0.04, 1);
+  g.add(grupoPinchos);
+  g.userData.grupoPinchos = grupoPinchos;
   return g;
 });
 
@@ -1672,6 +1843,13 @@ registrarDibujo('pendulo', (el, ctx) => {
     );
     anilla.position.set(sx * rMaza, -largoB, 0);
     pivote.add(anilla);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const puaM = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 6), matHierro);
+      puaM.position.set(sx * rMaza, -largoB + Math.cos(a) * (rMaza * 0.84), Math.sin(a) * (rMaza * 0.84));
+      puaM.rotation.x = a;
+      pivote.add(puaM);
+    }
   }
   pivote.add(cadena, maza);
   g.add(pivote);
@@ -1688,17 +1866,78 @@ registrarDibujo('geiser', (el, ctx) => {
   const esFuego = bioma === 'volcanico' || bioma === 'desierto';
   const colNucleo = esFuego ? '#ff6a00' : '#38bdf8';
   const colHalo = esFuego ? '#fde047' : '#e0f2fe';
-
-  const crater = malla(
-    uvEnMetros(new THREE.CylinderGeometry(r * 0.72, r * 1.12, 0.38, 14), 1.6),
-    matPolyHaven(bioma === 'volcanico' ? 'islote_volcanico' : 'piedra', '#64748b')
+  const matRoca = matPolyHaven(
+    bioma === 'volcanico' ? 'islote_volcanico' : (bioma === 'nevado' ? 'islote_nevado' : 'piedra'),
+    bioma === 'volcanico' ? '#44403c' : '#64748b'
   );
-  crater.position.y = 0.16;
-  const matBoca = mat(colNucleo, { emissive: colNucleo, emissiveIntensity: 0.75, roughness: 0.3 });
-  const boca = new THREE.Mesh(new THREE.CircleGeometry(r * 0.62, 16).rotateX(-Math.PI * 0.5), matBoca);
-  boca.position.y = 0.36;
-  g.add(crater, boca);
 
+  // Cráter rocoso esculpido con corona irregular de piedras y garganta hundida
+  const grupoCrater = new THREE.Group();
+  const falda = malla(uvEnMetros(new THREE.CylinderGeometry(r * 0.86, r * 1.38, 0.42, 16, 1, true), 1.6), matRoca);
+  falda.position.y = 0.20;
+  const paredInt = new THREE.Mesh(
+    new THREE.CylinderGeometry(r * 0.84, r * 0.58, 0.36, 14, 1, true),
+    new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.9, side: THREE.BackSide })
+  );
+  paredInt.position.y = 0.23;
+  grupoCrater.add(falda, paredInt);
+
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const escP = 0.24 + (i % 3) * 0.06;
+    const canto = malla(uvEnMetros(new THREE.DodecahedronGeometry(r * escP, 0), 1.2), matRoca);
+    canto.scale.set(1.15, 0.82, 1.0);
+    canto.position.set(Math.cos(a) * r * 1.02, 0.30, Math.sin(a) * r * 1.02);
+    canto.rotation.set((i % 2) * 0.3, -a, 0.22);
+    grupoCrater.add(canto);
+  }
+
+  // Poza líquida incandescente / hidrotermal en el interior del cráter
+  const matBoca = mat(colNucleo, { emissive: colNucleo, emissiveIntensity: 0.85, roughness: 0.22 });
+  const boca = new THREE.Mesh(new THREE.CircleGeometry(r * 0.78, 20).rotateX(-Math.PI * 0.5), matBoca);
+  boca.position.y = 0.22;
+  grupoCrater.add(boca);
+  g.add(grupoCrater);
+
+  // Burbujas 3D que se hinchan y estallan continuamente sobre la poza
+  const matBurbuja = new THREE.MeshStandardMaterial({
+    color: colHalo,
+    emissive: colNucleo,
+    emissiveIntensity: 0.95,
+    roughness: 0.14,
+    transparent: true,
+    opacity: 0.86
+  });
+  const matAroPop = new THREE.MeshBasicMaterial({
+    color: colHalo,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const burbujasPoza = [];
+  const geoBurb = new THREE.SphereGeometry(r * 0.16, 10, 8);
+  const geoPop = new THREE.RingGeometry(r * 0.12, r * 0.20, 14).rotateX(-Math.PI * 0.5);
+  const semillasB = [
+    [0.0, 0.0, 0.0, 1.25],
+    [0.34, 0.18, 0.17, 0.95],
+    [-0.32, 0.22, 0.33, 1.05],
+    [0.18, -0.35, 0.51, 0.88],
+    [-0.26, -0.28, 0.67, 1.12],
+    [0.42, -0.10, 0.81, 0.82],
+    [-0.10, 0.40, 0.93, 0.92]
+  ];
+  for (const [ox, oz, faseB, escB] of semillasB) {
+    const esf = new THREE.Mesh(geoBurb, matBurbuja);
+    esf.position.set(ox * r, 0.24, oz * r);
+    const aro = new THREE.Mesh(geoPop, matAroPop);
+    aro.position.set(ox * r, 0.245, oz * r);
+    aro.visible = false;
+    g.add(esf, aro);
+    burbujasPoza.push({ esf, aro, ox: ox * r, oz: oz * r, faseB, escB });
+  }
+
+  // Columna eruptiva turbulenta de doble capa + espuma burbujeante ascendente
   const chorro = new THREE.Group();
   const matChorro = new THREE.MeshBasicMaterial({
     color: colNucleo,
@@ -1709,22 +1948,35 @@ registrarDibujo('geiser', (el, ctx) => {
   const matEspuma = new THREE.MeshBasicMaterial({
     color: colHalo,
     transparent: true,
-    opacity: 0.75,
+    opacity: 0.78,
     depthWrite: false
   });
-  const colExt = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.78, r * 0.48, alto, 14), matChorro);
+  const colExt = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.80, r * 0.50, alto, 14), matChorro);
   colExt.position.y = alto * 0.5;
-  const colInt = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.42, r * 0.25, alto * 1.04, 10), matEspuma);
+  const colInt = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.44, r * 0.26, alto * 1.04, 10), matEspuma);
   colInt.position.y = alto * 0.52;
-  const corona = new THREE.Mesh(new THREE.SphereGeometry(r * 0.82, 12, 10), matEspuma);
-  corona.scale.set(1, 0.55, 1);
+  const corona = new THREE.Mesh(new THREE.SphereGeometry(r * 0.88, 12, 10), matEspuma);
+  corona.scale.set(1, 0.58, 1);
   corona.position.y = alto;
   chorro.add(colExt, colInt, corona);
-  chorro.position.y = 0.25;
-  chorro.scale.set(0.6, 0.08, 0.6);
+
+  const burbujasChorro = [];
+  for (let k = 0; k < 5; k++) {
+    const bc = new THREE.Mesh(new THREE.SphereGeometry(r * (0.28 + (k % 2) * 0.08), 10, 8), matEspuma);
+    const aK = k * 2.1;
+    bc.userData = { faseK: k / 5, rx: Math.cos(aK) * r * 0.34, rz: Math.sin(aK) * r * 0.34, altoMax: alto };
+    chorro.add(bc);
+    burbujasChorro.push(bc);
+  }
+
+  chorro.position.y = 0.22;
+  chorro.scale.set(0.55, 0.05, 0.55);
   g.add(chorro);
 
+  g.userData.grupoCraterGeiser = grupoCrater;
   g.userData.chorroGeiser = chorro;
+  g.userData.burbujasPozaGeiser = burbujasPoza;
+  g.userData.burbujasChorroGeiser = burbujasChorro;
   g.userData.matBocaGeiser = matBoca;
   g.userData.matChorroGeiser = matChorro;
   return g;

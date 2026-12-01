@@ -613,6 +613,137 @@ async function main() {
     await page.click('#btn-cerrar-personajes');
     await page.evaluate(() => { window.__JUEGO__.setModoAyuda(false); });
 
+    // Mejora Enemigos, Cuevas, Géiser Burbujeante y Cámara de Impacto (Zoom K.O.)
+    // 1) Cueva rocosa emisora con bola saliendo de la garganta oscura en rampa + jabalí/criaturas con skills
+    await page.evaluate(async () => {
+      const j = window.__JUEGO__;
+      await j.cambiarTraje('clasico');
+      // Buscar una fase con roca_rodante y cueva_roca (p. ej. 1-1 tiene rampa final o 2-1)
+      let idConCueva = '1-1';
+      for (const m of j.MUNDOS) {
+        for (const f of m.fases) {
+          const escTmp = window.Escenario.crear({
+            plantilla: 'plataformas', semilla: f.semilla, bioma: m.bioma, dificultad: f.dificultad,
+            ancho: f.ancho, factorSalto: f.factorSalto, intro: f.intro, bloques: f.bloques, final: f.final,
+            trazado: f.trazado, entorno: f.entorno
+          });
+          if (escTmp.elementos.some(e => e.tipo === 'cueva_roca') && escTmp.elementos.some(e => e.tipo === 'trampa_pinchos')) {
+            idConCueva = f.id;
+            break;
+          }
+        }
+        if (idConCueva !== '1-1') break;
+      }
+      j.cargarFasePorId(idConCueva, { contrarreloj: false });
+    });
+    await page.waitForTimeout(1400);
+    const infoCueva = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const E = window.Escenario;
+      const rr = j.colisiones.rocasRodantes && j.colisiones.rocasRodantes[0];
+      const cueva = j.esc.elementos.find(e => e.tipo === 'cueva_roca');
+      if (rr && cueva) {
+        const sgDir = rr.sFin < rr.sIni ? -1 : 1;
+        const distT = Math.max(4, Math.abs((rr.sIni - sgDir * 0.9) - rr.sFin));
+        const durRodar = distT / rr.vel;
+        const ciclo = durRodar + 0.95;
+        j.colisiones.tiempoPlataformas = durRodar * 0.16 - rr.fase * ciclo + ciclo * 3;
+        const rad = (cueva.rotY || 0) * Math.PI / 180;
+        const fx = Math.sin(rad), fz = Math.cos(rad);
+        j.estado.x = cueva.x + fx * 6.2 - fz * 1.4;
+        j.estado.z = cueva.z + fz * 6.2 + fx * 1.4;
+        j.estado.y = E.alturaEn(j.esc, j.estado.x, j.estado.z) + 0.05;
+        j.estado.tInvulnGolpe = 5;
+        j.estado.yaw = Math.atan2(cueva.x - j.estado.x, cueva.z - j.estado.z);
+        j.camara.distBase = 6.8;
+        j.camara.distActual = 6.8;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.12, 0.04);
+      }
+      return {
+        tieneCueva: !!cueva,
+        tieneZanja: j.esc.elementos.some(e => e.tipo === 'zanja_roca'),
+        mallaCueva: !!(cueva && j.escena3d.objetos.get(cueva.id))
+      };
+    });
+    await page.waitForTimeout(140);
+    console.log('Info Cueva de Roca:', infoCueva);
+    if (!infoCueva.tieneCueva || !infoCueva.tieneZanja || !infoCueva.mallaCueva) {
+      throw new Error(`Fallo en validación de cueva/zanja de roca: ${JSON.stringify(infoCueva)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'enemigos_cueva_roca.png') });
+    console.log('Captura: enemigos_cueva_roca.png');
+
+    // 2) Cámara de impacto (Zoom + FOV 46° + estrellas de mareo) al pincharse en trampa_pinchos
+    const infoImpactoPinchos = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const trp = j.colisiones.trampasPinchos && j.colisiones.trampasPinchos[0];
+      if (!trp) return { tieneTrampa: false };
+      j.colisiones.tiempoPlataformas = trp.periodo * 0.80 - trp.fase + trp.periodo * 3;
+      j.estado.poderes.escudo = false;
+      j.estado.tInvulnGolpe = 0;
+      j.estado.derrota = null;
+      j.estado.x = trp.x;
+      j.estado.z = trp.z;
+      j.estado.y = trp.yBase + 0.05;
+      j.estado.enSuelo = true;
+      j.camara.distBase = 7.4;
+      j.camara.distActual = 7.4;
+      j.camara.reiniciarA(j.estado);
+      return { tieneTrampa: true };
+    });
+    await page.waitForTimeout(260);
+    const estadoZoom = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      return {
+        enDerrota: !!j.estado?.derrota,
+        modoDerrota: j.estado?.derrota?.tipo || null,
+        haloMareoVisible: !!j.personaje?.haloMareo?.visible,
+        distCam: j.camara?.distActual || 99,
+        fovCam: j.camara?.camera?.fov || 60
+      };
+    });
+    console.log('Info Cámara Impacto Pinchazo:', Object.assign(infoImpactoPinchos, estadoZoom));
+    if (!infoImpactoPinchos.tieneTrampa || !estadoZoom.enDerrota || estadoZoom.modoDerrota !== 'pinchazo'
+      || !estadoZoom.haloMareoVisible || !(estadoZoom.distCam < 5.6) || !(estadoZoom.fovCam < 55)) {
+      throw new Error(`Fallo en cámara de impacto / pinchazo: ${JSON.stringify(estadoZoom)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'impacto_zoom_pinchazo.png') });
+    console.log('Captura: impacto_zoom_pinchazo.png');
+
+    // 3) Cráter esculpido de géiser en ebullición furiosa (burbujas 3D + aros de espuma) en Fase 5-1
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('5-1', { contrarreloj: false }); });
+    await page.waitForTimeout(1200);
+    const infoGeiserBurbujas = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const gs = j.colisiones.geiseres && j.colisiones.geiseres[0];
+      let numBurbujas = 0;
+      if (gs) {
+        // Fase de aviso (ebullición intensa con burbujas grandes estallando antes del chorro)
+        j.colisiones.tiempoPlataformas = gs.periodo * 0.64 - gs.fase + gs.periodo * 4;
+        j.estado.x = gs.x - 2.5;
+        j.estado.z = gs.z - 2.5;
+        j.estado.y = gs.yBase + 0.06;
+        j.estado.tInvulnGolpe = 5;
+        j.estado.yaw = Math.atan2(gs.x - j.estado.x, gs.z - j.estado.z);
+        j.camara.distBase = 5.2;
+        j.camara.distActual = 5.2;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.22, 0.14);
+        const objG = j.escena3d.objetos.get(gs.id);
+        const ud = objG?.children[0]?.userData || objG?.userData;
+        numBurbujas = (ud?.burbujasPozaGeiser || []).length;
+      }
+      return { numBurbujas };
+    });
+    await page.waitForTimeout(140);
+    console.log('Info Géiser Burbujeante:', infoGeiserBurbujas);
+    if (infoGeiserBurbujas.numBurbujas < 6) {
+      throw new Error(`Faltan burbujas 3D en poza del géiser: ${JSON.stringify(infoGeiserBurbujas)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'geiser_burbujeante_crater.png') });
+    console.log('Captura: geiser_burbujeante_crater.png');
+
     await ctxPc.close();
 
     // 2. Móvil horizontal (844x390, táctil) en Fase 1-1 Contrarreloj comprobando HUD + botón impulso + salto

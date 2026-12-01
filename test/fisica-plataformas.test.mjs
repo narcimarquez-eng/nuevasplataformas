@@ -103,6 +103,8 @@ function simularTramoHacia(estado, esc, colisiones, destino, opts = {}) {
   const dt = 1 / 60;
   const maxPasos = opts.maxPasos || 260;
   const reapsInicial = estado.reapariciones;
+  // El bot de prueba mide solo el plataformeo: los enemigos y trampas del camino se esquivan a mano en el juego real
+  estado.esSimulacionBot = true;
   let enAireSaltando = false;
 
   for (let i = 0; i < maxPasos; i++) {
@@ -1185,4 +1187,127 @@ test('7. Bloque C: desafíos finales de mundo, recompensas por estrellas/monedas
   const rutaMuro = calcularRutaFantasma(esc14, crearEstadoJugador(col14), col14, Escenario, { tramoForzado: trMuro });
   assert.ok(rutaMuro.ok && rutaMuro.tramoTipo === 'muro' && rutaMuro.frames.some(f => f.salto),
     'El fantasma guía debe escalar limpiamente un tramo de muro vertical');
+});
+
+test('8. Enemigos variados con skills (embestidor, pinchudo, artillero, saltador), cuevas de roca, pinchos y K.O. con reinicio', () => {
+  const especies = new Set();
+  const habilidades = new Set();
+  const tiposPeligro = new Set();
+  let totalCuevas = 0;
+  let totalZanjas = 0;
+  let totalRocas = 0;
+
+  for (const { mundo, fase } of todasLasFases()) {
+    const esc = obtenerEscenarioFase(mundo, fase);
+    for (const c of esc.juego.criaturas || []) {
+      especies.add(c.especie);
+      if (c.habilidad) habilidades.add(c.habilidad);
+    }
+    for (const p of esc.juego.peligros || []) tiposPeligro.add(p.tipo);
+    for (const el of esc.elementos) {
+      if (el.tipo === 'cueva_roca') totalCuevas++;
+      if (el.tipo === 'zanja_roca') totalZanjas++;
+      if (el.tipo === 'roca_rodante') totalRocas++;
+    }
+  }
+
+  for (const esp of ['setita', 'jabali', 'erizo', 'escarabajo', 'yeti', 'magma']) {
+    assert.ok(especies.has(esp), `Falta la especie '${esp}' en el reparto de los 5 mundos`);
+  }
+  for (const hab of ['embestidor', 'pinchudo', 'artillero', 'saltador']) {
+    assert.ok(habilidades.has(hab), `Falta la habilidad enemiga '${hab}'`);
+  }
+  assert.ok(tiposPeligro.has('trampa_pinchos'), 'Deben generarse trampas de pinchos retráctiles');
+  assert.ok(totalRocas > 0 && totalCuevas >= totalRocas && totalZanjas >= totalRocas,
+    `Cada roca rodante (${totalRocas}) debe tener su boca de cueva (${totalCuevas}) y sumidero (${totalZanjas})`);
+
+  const buscarHab = (hab) => {
+    for (const { mundo, fase } of todasLasFases()) {
+      const e = obtenerEscenarioFase(mundo, fase);
+      const c = prepararColisionesNivel(e, Escenario);
+      const cr = c.criaturas.find(x => x.habilidad === hab);
+      if (cr) return { esc: e, col: c, cr };
+    }
+    return { esc: null, col: null, cr: null };
+  };
+
+  // 1) Embestidor: detecta al jugador -> aviso -> embiste rápido -> queda aturdido con mareo
+  const { esc: escDes, col: colDes, cr: crEmb } = buscarHab('embestidor');
+  assert.ok(crEmb, 'Debe existir criatura embestidora');
+  crEmb.tEnfriaHab = 0;
+  const estEmb = crearEstadoJugador(colDes);
+  estEmb.x = crEmb.baseX + 4.2;
+  estEmb.z = crEmb.baseZ;
+  estEmb.y = crEmb.baseY;
+  estEmb.tInvulnGolpe = 99; // observar el ciclo completo de la criatura sin recibir K.O.
+  let vioAviso = false, vioCarga = false, vioAturdida = false;
+  for (let i = 0; i < 110; i++) {
+    actualizarJugador(estEmb, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escDes, colDes, Escenario);
+    if (crEmb.estadoHabilidad === 'aviso') vioAviso = true;
+    if (crEmb.estadoHabilidad === 'embistiendo') vioCarga = true;
+    if (crEmb.estadoHabilidad === 'aturdida') vioAturdida = true;
+  }
+  assert.ok(vioAviso && vioCarga && vioAturdida,
+    `El embestidor debe pasar por aviso -> embestida -> mareo (${vioAviso}, ${vioCarga}, ${vioAturdida})`);
+
+  // 2) Pinchudo con púas activas: saltar encima pincha al jugador y tras ~0,68 s lo reinicia al punto de control
+  const { esc: escOto, col: colOto, cr: crPin } = buscarHab('pinchudo');
+  assert.ok(crPin, 'Debe existir criatura pinchuda');
+  colOto.tiempoPlataformas = 3.8 * 0.80 - crPin.fase + 3.8 * 3; // fase de púas desplegadas
+  actualizarJugador(crearEstadoJugador(colOto), { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escOto, colOto, Escenario);
+  assert.equal(crPin.puasActivas, true, 'El erizo debe tener las púas desplegadas en fase activa');
+
+  const estPin = crearEstadoJugador(colOto);
+  estPin.x = crPin.x;
+  estPin.z = crPin.z;
+  estPin.y = crPin.y + crPin.alto + 0.1;
+  estPin.vy = -4.5;
+  estPin.enSuelo = false;
+  estPin.tCoyote = 0;
+  let pinchoArriba = false;
+  for (let i = 0; i < 8 && !pinchoArriba; i++) {
+    estPin.x = crPin.x;
+    estPin.z = crPin.z;
+    const ev = actualizarJugador(estPin, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escOto, colOto, Escenario);
+    if (ev.includes('golpe_puas_criatura')) pinchoArriba = true;
+  }
+  assert.ok(pinchoArriba && estPin.derrota && estPin.derrota.tipo === 'pinchazo' && crPin.estado === 'activa',
+    'Saltar sobre un enemigo con púas desplegadas debe pinchar al jugador en vez de aplastarlo');
+
+  let reaparecioTrasKO = false;
+  for (let i = 0; i < 50 && !reaparecioTrasKO; i++) {
+    const ev = actualizarJugador(estPin, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escOto, colOto, Escenario);
+    if (ev.includes('reaparicion_derrota')) reaparecioTrasKO = true;
+  }
+  assert.ok(reaparecioTrasKO && estPin.reapariciones === 1 && estPin.derrota === null,
+    'Tras la secuencia cómica de K.O. (~0.68 s) debe reiniciar al jugador en el punto de control');
+
+  // 3) Artillero (proyectil rebotador) y Saltador (onda expansiva) + Trampa de pinchos
+  const { esc: escVol, col: colVol, cr: crArt } = buscarHab('artillero');
+  assert.ok(crArt, 'Fase volcánica debe contar con enemigo artillero');
+  crArt.tEnfriaHab = 0;
+  const estArt = crearEstadoJugador(colVol);
+  estArt.x = crArt.baseX + 5.5;
+  estArt.z = crArt.baseZ;
+  estArt.y = crArt.baseY;
+  estArt.tInvulnGolpe = 99;
+  for (let i = 0; i < 35; i++) {
+    actualizarJugador(estArt, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escVol, colVol, Escenario);
+  }
+  assert.ok(colVol.proyectilesEnemigos.length >= 1, 'El artillero debe disparar un proyectil rebotador');
+
+  const { esc: escNieve, col: colNieve, cr: crSalt } = buscarHab('saltador');
+  assert.ok(crSalt, 'Fase nevada debe contar con yeti saltador sísmico');
+  crSalt.tEnfriaHab = 0;
+  const estSalt = crearEstadoJugador(colNieve);
+  estSalt.x = crSalt.baseX + 5.0;
+  estSalt.z = crSalt.baseZ;
+  estSalt.y = crSalt.baseY;
+  estSalt.tInvulnGolpe = 99;
+  let vioOnda = false;
+  for (let i = 0; i < 75; i++) {
+    actualizarJugador(estSalt, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escNieve, colNieve, Escenario);
+    if (colNieve.ondasEnemigas.length >= 1) vioOnda = true;
+  }
+  assert.ok(vioOnda, 'El saltador sísmico debe generar un anillo de onda expansiva al aterrizar');
 });

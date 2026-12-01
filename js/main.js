@@ -121,6 +121,20 @@ async function iniciar() {
 
   const particulas = new SistemaParticulas(scene);
   const visualizadorFantasma = new VisualizadorFantasma(scene);
+  const grupoAtaquesEnemigos = new THREE.Group();
+  grupoAtaquesEnemigos.name = 'ataques_enemigos';
+  scene.add(grupoAtaquesEnemigos);
+  const geoProyectilEnemigo = new THREE.SphereGeometry(0.32, 12, 10);
+  const geoOndaEnemiga = new THREE.RingGeometry(0.84, 1.0, 28).rotateX(-Math.PI / 2);
+  const matProyFuego = new THREE.MeshBasicMaterial({ color: '#ff6a00' });
+  const matProyEspora = new THREE.MeshBasicMaterial({ color: '#c084fc' });
+  const matOndaEnemiga = new THREE.MeshBasicMaterial({
+    color: '#38bdf8',
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
   const camara = new CamaraTercera(camera, { yaw: 0, pitch: 0.36, distancia: 8.2 });
 
   const gestorPersonaje = new GestorPersonaje(scene, {
@@ -761,6 +775,9 @@ async function iniciar() {
       modoAyuda: progreso.datos.modoAyuda
     });
     visualizadorFantasma.detener();
+    while (grupoAtaquesEnemigos.children.length) {
+      grupoAtaquesEnemigos.remove(grupoAtaquesEnemigos.children[0]);
+    }
     if (bannerAyudaTramo) bannerAyudaTramo.hidden = true;
     actualizarBotonesAyuda();
     for (const aro of colisiones.arosTiempo || []) {
@@ -970,7 +987,7 @@ async function iniciar() {
       if (obj) obj.visible = !est.recogida;
     }
 
-    // Sincronizar criaturas patrulleras, rocas rodantes, péndulos y géiseres
+    // Sincronizar criaturas con skills, trampas de pinchos, rocas de cueva, péndulos y géiseres burbujeantes
     const tP = colisiones.tiempoPlataformas || 0;
     for (const cr of colisiones.criaturas || []) {
       const obj = escena3d.objetos.get(cr.id);
@@ -980,24 +997,70 @@ async function iniciar() {
         continue;
       }
       obj.visible = true;
-      obj.position.set(cr.x, cr.y, cr.z);
+      obj.position.set(cr.x, cr.y + (cr.saltoY || 0), cr.z);
       obj.rotation.y = cr.yawVista;
-      const cuerpo = obj.children[0]?.userData?.cuerpoCriatura || obj.userData?.cuerpoCriatura;
-      const pies = obj.children[0]?.userData?.piesCriatura || obj.userData?.piesCriatura;
+      const udCr = obj.children[0]?.userData || obj.userData;
+      const cuerpo = udCr?.cuerpoCriatura;
+      const pies = udCr?.piesCriatura;
+      const puas = udCr?.puasCriatura;
+      const haloMareo = udCr?.haloMareoCriatura;
       if (cuerpo) {
         if (cr.estado === 'aplastada') {
           cuerpo.scale.set(1.42, 0.22, 1.42);
           cuerpo.position.y = 0;
+          cuerpo.rotation.z = 0;
+        } else if (cr.estadoHabilidad === 'aviso') {
+          cuerpo.scale.set(1.12, 0.86, 1.12);
+          cuerpo.position.y = 0.04;
+          cuerpo.rotation.z = Math.sin(tP * 38) * 0.16;
+        } else if (cr.estadoHabilidad === 'embistiendo') {
+          cuerpo.scale.set(0.94, 0.92, 1.22);
+          cuerpo.position.y = 0.05;
+          cuerpo.rotation.z = 0;
         } else {
           const bote = Math.abs(Math.sin(tP * 8.5 + cr.fase)) * 0.08;
           cuerpo.scale.set(1, 1 - bote * 0.35, 1);
           cuerpo.position.y = bote;
+          cuerpo.rotation.z = cr.estadoHabilidad === 'aturdida' ? Math.sin(tP * 10) * 0.14 : 0;
         }
       }
+      if (puas) {
+        puas.scale.setScalar(cr.escalaPuas || 0.18);
+      }
+      if (haloMareo) {
+        haloMareo.visible = cr.estado === 'activa' && cr.estadoHabilidad === 'aturdida';
+        if (haloMareo.visible) haloMareo.rotation.y = tP * 9.0;
+      }
       if (pies && cr.estado === 'activa') {
-        const pS = Math.sin(tP * 11 + cr.fase) * 0.16;
+        const freqP = cr.estadoHabilidad === 'embistiendo' ? 24 : 11;
+        const pS = Math.sin(tP * freqP + cr.fase) * 0.16;
         pies[0].position.z = 0.04 + pS;
         pies[1].position.z = 0.04 - pS;
+      }
+    }
+
+    // Proyectiles rebotadores y ondas sísmicas activas
+    while (grupoAtaquesEnemigos.children.length) {
+      grupoAtaquesEnemigos.remove(grupoAtaquesEnemigos.children[0]);
+    }
+    for (const pr of colisiones.proyectilesEnemigos || []) {
+      const mP = new THREE.Mesh(geoProyectilEnemigo, pr.esFuego ? matProyFuego : matProyEspora);
+      mP.position.set(pr.x, pr.y, pr.z);
+      mP.scale.setScalar(1 + Math.sin(tP * 24) * 0.15);
+      grupoAtaquesEnemigos.add(mP);
+    }
+    for (const on of colisiones.ondasEnemigas || []) {
+      const mO = new THREE.Mesh(geoOndaEnemiga, matOndaEnemiga);
+      mO.position.set(on.x, on.y, on.z);
+      mO.scale.setScalar(on.radio);
+      grupoAtaquesEnemigos.add(mO);
+    }
+
+    for (const trp of colisiones.trampasPinchos || []) {
+      const obj = escena3d.objetos.get(trp.id);
+      const grpP = obj?.children[0]?.userData?.grupoPinchos || obj?.userData?.grupoPinchos;
+      if (grpP) {
+        grpP.scale.set(1, Math.max(0.04, trp.extension), 1);
       }
     }
 
@@ -1023,15 +1086,57 @@ async function iniciar() {
       const obj = escena3d.objetos.get(gs.id);
       if (!obj) continue;
       const ud = obj.children[0]?.userData || obj.userData;
+      const crater = ud?.grupoCraterGeiser;
       const chorro = ud?.chorroGeiser;
+      const burbujasPoza = ud?.burbujasPozaGeiser;
+      const burbujasChorro = ud?.burbujasChorroGeiser;
       const matBoca = ud?.matBocaGeiser;
+
+      if (crater) {
+        const vib = gs.estadoGeiser === 'aviso' ? Math.sin(tP * 44) * 0.035 : 0;
+        crater.position.set(vib, 0, -vib * 0.7);
+      }
+      if (burbujasPoza) {
+        const velB = gs.estadoGeiser === 'aviso' ? 4.4 : (gs.estadoGeiser === 'activo' ? 5.2 : 1.35);
+        const multTam = gs.estadoGeiser === 'aviso' ? 1.32 : 1.0;
+        for (const b of burbujasPoza) {
+          const cB = ((tP * velB + b.faseB) % 1 + 1) % 1;
+          if (cB < 0.78) {
+            b.esf.visible = true;
+            b.aro.visible = false;
+            const fSub = cB / 0.78;
+            b.esf.position.set(b.ox, 0.23 + fSub * 0.14, b.oz);
+            b.esf.scale.setScalar((0.28 + fSub * 0.95) * b.escB * multTam);
+          } else {
+            b.esf.visible = false;
+            b.aro.visible = true;
+            const fPop = (cB - 0.78) / 0.22;
+            b.aro.scale.setScalar((0.65 + fPop * 1.45) * b.escB);
+          }
+        }
+      }
       if (chorro) {
-        const sy = Math.max(0.06, gs.intensidad);
-        const sxz = gs.estadoGeiser === 'activo' ? (0.95 + Math.sin(tP * 22) * 0.12) : 0.65;
+        const sy = Math.max(0.05, gs.intensidad);
+        const sxz = gs.estadoGeiser === 'activo' ? (0.96 + Math.sin(tP * 22) * 0.12) : 0.55;
         chorro.scale.set(sxz, sy, sxz);
       }
+      if (burbujasChorro) {
+        const visibleC = gs.estadoGeiser === 'activo' && gs.intensidad > 0.25;
+        for (const bc of burbujasChorro) {
+          bc.visible = visibleC;
+          if (visibleC) {
+            const progC = ((tP * 2.8 + bc.userData.faseK) % 1 + 1) % 1;
+            bc.position.set(
+              bc.userData.rx * (0.6 + progC * 0.7),
+              progC * bc.userData.altoMax,
+              bc.userData.rz * (0.6 + progC * 0.7)
+            );
+            bc.scale.setScalar(0.7 + Math.sin(progC * Math.PI) * 0.55);
+          }
+        }
+      }
       if (matBoca) {
-        matBoca.emissiveIntensity = gs.estadoGeiser === 'activo' ? 1.5 : (gs.estadoGeiser === 'aviso' ? 1.15 : 0.45);
+        matBoca.emissiveIntensity = gs.estadoGeiser === 'activo' ? 1.55 : (gs.estadoGeiser === 'aviso' ? 1.22 : 0.65);
       }
     }
   }
@@ -1159,17 +1264,43 @@ async function iniciar() {
         particulas.ondaAerea(ev.x, ev.y - 0.3, ev.z, '#4ade80');
         camara.sacudir(0.14, 0.16);
         vibrar([14, 18, 22]);
-      } else if (ev === 'golpe_obstaculo' || ev === 'golpe_criatura' || ev === 'golpe_roca' || ev === 'golpe_pendulo' || ev === 'golpe_geiser') {
-        sonido.golpe();
-        particulas.destello(estado.x, estado.y + 0.6, estado.z, '#f87171', 14);
-        camara.sacudir(0.32, 0.28);
-        vibrar([35, 25, 45]);
-        const msgGolpe = ev === 'golpe_criatura' ? '👾 ¡Salta encima para aplastarlo!'
-          : ev === 'golpe_roca' ? '🪨 ¡Cuidado con la roca rodante!'
-          : ev === 'golpe_pendulo' ? '🪓 ¡Esquiva el péndulo!'
-          : ev === 'golpe_geiser' ? '🌋 ¡Géiser en erupción!'
-          : '💫 ¡Cuidado con las aspas!';
-        mostrarAviso(msgGolpe, 1300);
+      } else if (ev && ev.tipo === 'roca_sale_cueva') {
+        particulas.polvo(ev.x, ev.y, ev.z, 6, colorPolvo('roca', mundoActual.bioma));
+      } else if (ev && ev.tipo === 'enemigo_embiste') {
+        sonido.embestida();
+        particulas.polvo(ev.x, ev.y, ev.z, 7, colorPolvo(estado.superficie, mundoActual.bioma));
+      } else if (ev && ev.tipo === 'enemigo_onda') {
+        particulas.anilloPolvo(ev.x, ev.y + 0.08, ev.z, '#7dd3fc', 14);
+        camara.sacudir(0.12, 0.15);
+      } else if (ev && ev.tipo === 'enemigo_dispara') {
+        particulas.destello(ev.x, ev.y, ev.z, '#fb923c', 10);
+      } else if (ev && ev.tipo === 'derrota_dramatica') {
+        if (ev.modo === 'pinchazo') {
+          sonido.pinchazo();
+          particulas.destello(estado.x, estado.y + 0.5, estado.z, '#fb7185', 22);
+          camara.sacudir(0.26, 0.25);
+          vibrar([28, 20, 42]);
+          const msgP = ev.causa === 'golpe_puas_criatura'
+            ? '🦔 ¡Ay, tenía las púas fuera! Espera a que las esconda'
+            : '🗡 ¡Ay, qué pinchazo! Vuelta al control';
+          mostrarAviso(msgP, 1650);
+        } else {
+          sonido.lanzado();
+          particulas.destello(estado.x, estado.y + 0.7, estado.z, '#fb923c', 22);
+          camara.sacudir(0.32, 0.28);
+          vibrar([38, 25, 48]);
+          const msgL = ev.causa === 'golpe_criatura' ? '🐗 ¡Menuda embestida! Salta encima cuando se maree'
+            : ev.causa === 'golpe_proyectil' ? '🔥 ¡Bola ardiente! Sáltala por encima'
+            : ev.causa === 'golpe_onda' ? '❄ ¡Onda sísmica! Salta el anillo de hielo'
+            : ev.causa === 'golpe_roca' ? '🪨 ¡Arrollado por la roca de la cueva!'
+            : ev.causa === 'golpe_pendulo' ? '🪓 ¡Lanzado por el péndulo!'
+            : ev.causa === 'golpe_geiser' ? '🌋 ¡Por los aires con el géiser!'
+            : '💫 ¡Por los aires con las aspas!';
+          mostrarAviso(msgL, 1650);
+        }
+      } else if (ev === 'reaparicion_derrota') {
+        camara.reiniciarA(estado);
+        particulas.destello(estado.x, estado.y + 0.5, estado.z, '#38bdf8', 14);
       } else if (ev && ev.tipo === 'aro_tiempo') {
         const obj = escena3d.objetos.get(ev.id);
         if (obj) obj.visible = false;
@@ -1418,15 +1549,19 @@ async function iniciar() {
       const ent = controles.leer();
       const mundoDir = camara.entradaAMundo(ent.derecha, ent.adelante);
       const bloqueado = estado.metaAlcanzada || estado.tiempoAgotado;
+      // Cámara lenta expresiva durante el primer instante del impacto cómico (pinchazo o lanzamiento)
+      const factorTiempo = estado.derrota ? (estado.derrota.t < 0.22 ? 0.36 : 0.82) : 1.0;
+      const dtSim = dt * factorTiempo;
       const eventos = actualizarJugador(
         estado,
         {
           moverX: bloqueado ? 0 : mundoDir.moverX,
           moverZ: bloqueado ? 0 : mundoDir.moverZ,
           saltar: bloqueado ? false : ent.saltar,
-          impulso: bloqueado ? false : ent.impulso
+          impulso: bloqueado ? false : ent.impulso,
+          dtReal: dt
         },
-        dt,
+        dtSim,
         esc,
         colisiones,
         E

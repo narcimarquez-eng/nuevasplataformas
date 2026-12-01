@@ -102,31 +102,45 @@ export class CamaraTercera {
       this.objetivo.y += (alturaObjetivo - this.objetivo.y) * kY;
     }
 
-    // En el aire sube un poco el pitch efectivo para ver mejor el punto de aterrizaje
-    const pitchEf = THREE.MathUtils.clamp(this.pitch + (estado.enSuelo ? 0 : 0.11), 0.14, 1.12);
+    // En K.O. cómico (pinchazo o lanzamiento) hacer acercamiento dramático (zoom corto) hacia la acción
+    const enDerrota = !!estado.derrota;
+    if (enDerrota && estado.derrota.focoX != null) {
+      const yawImpacto = Math.atan2(estado.x - estado.derrota.focoX, estado.z - estado.derrota.focoZ) + 0.55;
+      let dY = yawImpacto - this.yaw;
+      while (dY > Math.PI) dY -= Math.PI * 2;
+      while (dY < -Math.PI) dY += Math.PI * 2;
+      this.yaw += dY * Math.min(1, dt * 4.5);
+    }
+
+    const pitchEf = THREE.MathUtils.clamp(
+      this.pitch + (enDerrota ? 0.06 : (estado.enSuelo ? 0 : 0.11)),
+      0.14,
+      1.12
+    );
     const cosP = Math.cos(pitchEf);
     const sinP = Math.sin(pitchEf);
     const dirAtrasX = -Math.sin(this.yaw) * cosP;
     const dirAtrasY = sinP;
     const dirAtrasZ = -Math.cos(this.yaw) * cosP;
 
+    const distDeseada = enDerrota ? 4.15 : this.distBase;
     // Anticolisión: caminar por el rayo desde el objetivo hacia la cámara contra el terreno
-    let distSegura = this.distBase;
+    let distSegura = distDeseada;
     const pasos = 14;
     for (let i = 1; i <= pasos; i++) {
-      const d = (this.distBase * i) / pasos;
+      const d = (distDeseada * i) / pasos;
       const px = this.objetivo.x + dirAtrasX * d;
       const py = this.objetivo.y + dirAtrasY * d;
       const pz = this.objetivo.z + dirAtrasZ * d;
       const hSuelo = Escenario.alturaEn(esc, px, pz) + 0.75;
       if (py < hSuelo) {
-        distSegura = Math.max(2.2, (this.distBase * (i - 0.5)) / pasos);
+        distSegura = Math.max(2.2, (distDeseada * (i - 0.5)) / pasos);
         break;
       }
     }
 
     if (distSegura < this.distActual) {
-      this.distActual += (distSegura - this.distActual) * Math.min(1, dt * 20);
+      this.distActual += (distSegura - this.distActual) * Math.min(1, dt * (enDerrota ? 16 : 20));
     } else {
       this.distActual += (distSegura - this.distActual) * Math.min(1, dt * 7);
     }
@@ -150,11 +164,11 @@ export class CamaraTercera {
     this.camera.position.set(posX + offX, posY + offY, posZ + offZ);
     this.camera.lookAt(this.objetivo.x + offX * 0.35, this.objetivo.y + 0.15 + offY * 0.45, this.objetivo.z + offZ * 0.35);
 
-    // Sensación de velocidad progresiva con el FOV en tobogán, turbo o impulso
+    // Zoom de lente en K.O. cómico (FOV 46°) o sensación de velocidad progresiva en tobogán/turbo
     const extraVel = Math.max(0, Math.min(1, (velH - 8.6) / 6.5));
     const rapido = !!(estado.enTobogan || estado.tTurboPad > 0 || estado.tImpulsoDash > 0 || (estado.poderes && estado.poderes.turbo > 0));
-    const fovObj = rapido ? (66 + extraVel * 3.5) : (60 + extraVel * 2.0);
-    const nuevoFov = this.camera.fov + (fovObj - this.camera.fov) * Math.min(1, dt * 6.5);
+    const fovObj = enDerrota ? 46 : (rapido ? (66 + extraVel * 3.5) : (60 + extraVel * 2.0));
+    const nuevoFov = this.camera.fov + (fovObj - this.camera.fov) * Math.min(1, dt * (enDerrota ? 14 : 6.5));
     if (Math.abs(nuevoFov - this.camera.fov) > 0.05) {
       this.camera.fov = nuevoFov;
       this.camera.updateProjectionMatrix();

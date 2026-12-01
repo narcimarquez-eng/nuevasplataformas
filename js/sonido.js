@@ -466,4 +466,23 @@ export class SistemaSonido {
     const notas = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     notas.forEach((f, i) => this._tono(f, f * 1.02, 0.2, 'triangle', 0.13, i * 0.075));
   }
+
+  pinchazo() {
+    // Chasquido metálico + "boing-ay" cómico ascendente de dibujo animado
+    this._ruido(0.06, 2800, 0.11, 2.2);
+    this._tono(290, 980, 0.16, 'triangle', 0.16, 0.02);
+    this._tono(740, 1320, 0.22, 'sine', 0.14, 0.12);
+  }
+
+  lanzado() {
+    // Golpe cómico + silbido descendente de vuelo parabólico
+    this._tono(210, 75, 0.14, 'sawtooth', 0.15, 0);
+    this._tono(880, 260, 0.42, 'sine', 0.13, 0.06);
+    this._tono(660, 210, 0.36, 'triangle', 0.09, 0.12);
+  }
+
+  embestida() {
+    this._tono(130, 260, 0.16, 'sawtooth', 0.10, 0);
+    this._ruido(0.10, 900, 0.07, 1.1);
+  }
 }
