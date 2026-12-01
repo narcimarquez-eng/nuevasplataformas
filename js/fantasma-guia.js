@@ -150,3 +150,123 @@ export class VisualizadorFantasma {
     }
   }
 }
+
+/**
+ * Fantasma dorado del propio récord en Contrarreloj:
+ * reproduce la mejor carrera guardada sincronizada en tiempo real con el reloj del nivel.
+ */
+export class VisualizadorFantasmaRecord {
+  constructor(escena) {
+    this.escena = escena;
+    this.personaje = construirMallaFantasma({
+      colorHolo: '#f59e0b',
+      colorBrillo: '#fef08a',
+      opacityHolo: 0.56,
+      opacityBrillo: 0.88
+    });
+    this.personaje.grupo.name = 'fantasma_record';
+
+    // Corona luminosa flotante sobre la cabeza para distinguirlo del fantasma cian de ayuda
+    const corona = new THREE.Mesh(
+      new THREE.TorusGeometry(0.24, 0.036, 8, 18).rotateX(Math.PI / 2),
+      this.personaje.matBrillo
+    );
+    corona.position.set(0, 1.68, 0);
+    this.corona = corona;
+    this.personaje.grupo.add(corona);
+
+    this.personaje.grupo.visible = false;
+    this.escena.add(this.personaje.grupo);
+
+    this.muestras = [];
+    this.tiempoRecord = 0;
+    this.activo = false;
+  }
+
+  iniciar(registro) {
+    if (!registro || !Array.isArray(registro.muestras) || registro.muestras.length < 2) {
+      return false;
+    }
+    this.muestras = registro.muestras;
+    const ult = this.muestras[this.muestras.length - 1];
+    this.tiempoRecord = Number.isFinite(registro.tiempo) ? registro.tiempo : (ult[0] || 0);
+    this.activo = true;
+    this.personaje.grupo.visible = true;
+    this.actualizar(0);
+    return true;
+  }
+
+  detener() {
+    this.activo = false;
+    this.personaje.grupo.visible = false;
+  }
+
+  actualizar(tiempoNivel = 0) {
+    if (!this.activo || this.muestras.length < 2) return;
+    const ms = this.muestras;
+    const tClamp = Math.max(0, Math.min(tiempoNivel, ms[ms.length - 1][0]));
+
+    // Búsqueda binaria de los dos instantes adyacentes
+    let lo = 0;
+    let hi = ms.length - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (ms[mid][0] <= tClamp) lo = mid;
+      else hi = mid;
+    }
+    const a = ms[lo];
+    const b = ms[hi];
+    const dtM = Math.max(0.0001, b[0] - a[0]);
+    const frac = Math.max(0, Math.min(1, (tClamp - a[0]) / dtM));
+
+    const x = a[1] + (b[1] - a[1]) * frac;
+    const y = a[2] + (b[2] - a[2]) * frac;
+    const z = a[3] + (b[3] - a[3]) * frac;
+
+    let dYaw = b[4] - a[4];
+    while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+    while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+    const yaw = a[4] + dYaw * frac;
+
+    const g = this.personaje;
+    g.grupo.position.set(x, y, z);
+    g.grupo.rotation.y = yaw;
+    g.aroPie.scale.setScalar(1 + Math.sin(tiempoNivel * 8) * 0.12);
+    this.corona.position.y = 1.66 + Math.sin(tiempoNivel * 4.5) * 0.04;
+    this.corona.rotation.y = tiempoNivel * 1.6;
+    this.corona.rotation.x = Math.sin(tiempoNivel * 3.0) * 0.12;
+
+    const terminado = tiempoNivel > this.tiempoRecord;
+    g.matHolo.opacity = (terminado ? 0.30 : 0.54) + Math.sin(tiempoNivel * 6) * 0.08;
+    g.matBrillo.opacity = terminado ? 0.45 : 0.88;
+
+    const vx = (b[1] - a[1]) / dtM;
+    const vy = (b[2] - a[2]) / dtM;
+    const vz = (b[3] - a[3]) / dtM;
+    const velH = Math.hypot(vx, vz);
+
+    if (terminado) {
+      g.piernaIzq.rotation.x = 0;
+      g.piernaDer.rotation.x = 0;
+      g.brazoIzq.rotation.x = -0.35;
+      g.brazoDer.rotation.x = -0.35;
+    } else if (Math.abs(vy) > 1.6) {
+      const subiendo = vy > 0;
+      g.brazoIzq.rotation.x = subiendo ? -2.0 : -1.15;
+      g.brazoDer.rotation.x = subiendo ? -2.0 : -1.15;
+      g.piernaIzq.rotation.x = subiendo ? -0.5 : 0.25;
+      g.piernaDer.rotation.x = subiendo ? 0.4 : -0.25;
+    } else if (velH > 0.5) {
+      const s = Math.sin(tiempoNivel * 14);
+      g.piernaIzq.rotation.x = s * 0.7;
+      g.piernaDer.rotation.x = -s * 0.7;
+      g.brazoIzq.rotation.x = -s * 0.65;
+      g.brazoDer.rotation.x = s * 0.65;
+    } else {
+      g.piernaIzq.rotation.x = 0;
+      g.piernaDer.rotation.x = 0;
+      g.brazoIzq.rotation.x = 0;
+      g.brazoDer.rotation.x = 0;
+    }
+  }
+}

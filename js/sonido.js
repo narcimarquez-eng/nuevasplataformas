@@ -95,9 +95,14 @@ export class SistemaSonido {
     this.ctx = null;
     this.busMusica = null;
     this.filtroMusica = null;
+    this.busAmbiente = null;
+    this.filtroAmbiente = null;
+    this.fuenteAmbiente = null;
     this.temaActual = 'menu';
     this.factorTempo = 1.0;
     this.atenuado = false;
+    this.enCueva = false;
+    this.intensidadAgua = 0;
     this.pasoSeq = 0;
     this.proxTiempoNota = 0;
     this.timerMusica = null;
@@ -120,6 +125,32 @@ export class SistemaSonido {
       this.busMusica.gain.value = this.musicaActiva ? 0.85 : 0.0001;
       this.filtroMusica.connect(this.busMusica);
       this.busMusica.connect(this.ctx.destination);
+
+      // Bus ambiental continuo (rumor de cascadas/fosos y eco apagado en cuevas)
+      const nAmb = Math.max(1, Math.floor(this.ctx.sampleRate * 2.0));
+      const bufAmb = this.ctx.createBuffer(1, nAmb, this.ctx.sampleRate);
+      const dataAmb = bufAmb.getChannelData(0);
+      let ult = 0;
+      for (let i = 0; i < nAmb; i++) {
+        ult = (ult * 0.86) + ((Math.random() * 2 - 1) * 0.14);
+        dataAmb[i] = ult * 2.6;
+      }
+      this.fuenteAmbiente = this.ctx.createBufferSource();
+      this.fuenteAmbiente.buffer = bufAmb;
+      this.fuenteAmbiente.loop = true;
+
+      this.filtroAmbiente = this.ctx.createBiquadFilter();
+      this.filtroAmbiente.type = 'bandpass';
+      this.filtroAmbiente.frequency.value = 560;
+      this.filtroAmbiente.Q.value = 0.7;
+
+      this.busAmbiente = this.ctx.createGain();
+      this.busAmbiente.gain.value = 0.0001;
+
+      this.fuenteAmbiente.connect(this.filtroAmbiente);
+      this.filtroAmbiente.connect(this.busAmbiente);
+      this.busAmbiente.connect(this.ctx.destination);
+      this.fuenteAmbiente.start();
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -137,8 +168,9 @@ export class SistemaSonido {
     if (this.activo) {
       this._asegurarContexto();
       this._actualizarVolumenMusica();
-    } else if (this.busMusica && this.ctx) {
-      this.busMusica.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.06);
+    } else if (this.ctx) {
+      if (this.busMusica) this.busMusica.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.06);
+      if (this.busAmbiente) this.busAmbiente.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
     }
   }
 
@@ -177,9 +209,28 @@ export class SistemaSonido {
     const t = this.ctx.currentTime;
     const activoReal = this.activo && this.musicaActiva;
     const gainObj = !activoReal ? 0.0001 : (this.atenuado ? 0.28 : 0.85);
-    const freqObj = this.atenuado ? 820 : 2300;
+    const freqObj = this.atenuado ? 820 : (this.enCueva ? 1350 : 2300);
     this.busMusica.gain.setTargetAtTime(gainObj, t, 0.08);
     this.filtroMusica.frequency.setTargetAtTime(freqObj, t, 0.1);
+  }
+
+  actualizarAmbiente({ intensidadAgua = 0, enCueva = false, pausado = false, enMenu = false } = {}) {
+    const cueva = !!enCueva;
+    const agua = Math.max(0, Math.min(1, Number(intensidadAgua) || 0));
+    const cambioCueva = cueva !== this.enCueva;
+    this.enCueva = cueva;
+    this.intensidadAgua = agua;
+    if (cambioCueva) this._actualizarVolumenMusica();
+    if (!this.ctx || !this.busAmbiente || !this.filtroAmbiente) return;
+    const t = this.ctx.currentTime;
+    if (!this.activo || pausado || enMenu) {
+      this.busAmbiente.gain.setTargetAtTime(0.0001, t, 0.12);
+      return;
+    }
+    const gainObj = Math.max(0.0001, agua * 0.055 + (cueva ? 0.012 : 0));
+    const freqObj = cueva && agua < 0.25 ? 340 : (540 + agua * 340);
+    this.busAmbiente.gain.setTargetAtTime(gainObj, t, 0.14);
+    this.filtroAmbiente.frequency.setTargetAtTime(freqObj, t, 0.16);
   }
 
   _iniciarRelojMusica() {
@@ -484,5 +535,54 @@ export class SistemaSonido {
   embestida() {
     this._tono(130, 260, 0.16, 'sawtooth', 0.10, 0);
     this._ruido(0.10, 900, 0.07, 1.1);
+  }
+
+  saltoPared() {
+    this._tono(310, 620, 0.11, 'triangle', 0.13, 0);
+    this._tono(460, 840, 0.09, 'sine', 0.08, 0.03);
+  }
+
+  agarreCornisa() {
+    this._ruido(0.05, 760, 0.07, 1.4);
+    this._tono(210, 320, 0.08, 'triangle', 0.11, 0);
+  }
+
+  picadoInicio() {
+    this._tono(560, 220, 0.16, 'triangle', 0.12, 0);
+  }
+
+  picadoImpacto() {
+    this._tono(135, 42, 0.24, 'sawtooth', 0.18, 0);
+    this._ruido(0.16, 480, 0.14, 0.9);
+  }
+
+  mecanismo() {
+    this._tono(260, 390, 0.10, 'triangle', 0.14, 0);
+    this._tono(523.25, 783.99, 0.16, 'sine', 0.13, 0.07);
+  }
+
+  jefeRuge() {
+    this._tono(140, 65, 0.34, 'sawtooth', 0.16, 0);
+    this._ruido(0.24, 340, 0.11, 0.8);
+  }
+
+  jefeGolpe() {
+    this._tono(210, 90, 0.18, 'square', 0.15, 0);
+    this._tono(440, 880, 0.14, 'triangle', 0.13, 0.05);
+  }
+
+  jefeDerrotado() {
+    const notas = [392, 523.25, 659.25, 783.99, 1046.5];
+    notas.forEach((f, i) => this._tono(f, f * 1.03, 0.24, 'triangle', 0.15, i * 0.08));
+  }
+
+  gemaSecreta() {
+    const notas = [659.25, 880, 1174.66, 1567.98];
+    notas.forEach((f, i) => this._tono(f, f * 1.02, 0.18, 'sine', 0.13, i * 0.055));
+  }
+
+  chirridoRastrillo() {
+    this._ruido(0.22, 2400, 0.08, 2.8);
+    this._tono(195, 115, 0.22, 'sawtooth', 0.06, 0.02);
   }
 }

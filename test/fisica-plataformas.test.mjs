@@ -8,6 +8,8 @@ import {
   actualizarJugador,
   infoSombraBajoJugador,
   calcularRumboGuia,
+  calcularDistanciaSeguraCamara,
+  calcularHitosBarraAvance,
   calcularRutaFantasma
 } from '../js/fisica-jugador.js';
 import { MUNDOS, todasLasFases, obtenerFase } from '../js/catalogo-mundos.js';
@@ -40,6 +42,7 @@ function obtenerEscenarioFase(mundo, fase) {
       final: fase.final,
       trazado: fase.trazado,
       entorno: fase.entorno,
+      esDesafio: !!fase.esDesafio,
       hora: mundo.hora,
       niebla: mundo.niebla
     }));
@@ -220,10 +223,10 @@ test('Las 25 fases oficiales (5 mundos × 5 fases, incluidos desafíos finales) 
     }
   }
 
-  for (const requerido of ['aldea', 'tobogan', 'lago_salto', 'molinos', 'cueva', 'cascada', 'cornisa']) {
+  for (const requerido of ['aldea', 'tobogan', 'lago_salto', 'molinos', 'cueva', 'cascada', 'cornisa', 'muralla', 'castillo']) {
     assert.ok(tiposUsados.has(requerido), `Falta el tipo de tramo '${requerido}' en el catálogo`);
   }
-  assert.ok(tiposUsados.size >= 15, `Se esperaban al menos 15 tipos de tramo distintos, obtenidos: ${[...tiposUsados].join(', ')}`);
+  assert.ok(tiposUsados.size >= 17, `Se esperaban al menos 17 tipos de tramo distintos, obtenidos: ${[...tiposUsados].join(', ')}`);
   assert.equal(modosAldeaUsados.size, 3, `Deben usarse los 3 diseños urbanos de pueblo ('canal', 'alcazaba', 'muralla_tejados'), obtenidos: ${[...modosAldeaUsados].join(', ')}`);
   assert.ok(firmas.size >= 15, `Se esperaban secuencias distintas por fase, únicas=${firmas.size}`);
 });
@@ -679,7 +682,7 @@ test('Simulación física real supera todos los obstáculos en 10 fases (2 por m
         assert.ok(rFin.ok, `Fase ${fase.id}: falló salida de cascada: ${rFin.motivo}`);
       }
 
-      if ((tr.tipo === 'abismo' || tr.tipo === 'pasarela' || tr.tipo === 'fragiles' || tr.tipo === 'bifurcacion' || tr.tipo === 'cornisa') && tr.pl) {
+      if ((tr.tipo === 'abismo' || tr.tipo === 'pasarela' || tr.tipo === 'fragiles' || tr.tipo === 'bifurcacion' || tr.tipo === 'cornisa' || tr.tipo === 'muralla') && tr.pl) {
         const est = crearEstadoJugador(col);
         const latEntrada = tr.tipo === 'bifurcacion' ? -2.4 : 0;
         const p0 = aMundo(eje, tr.s0 - 2.0, latEntrada);
@@ -796,6 +799,35 @@ test('Simulación física real supera todos los obstáculos en 10 fases (2 por m
           saltarEnBorde: true, tolerancia: 1.4, exigirSuelo: true, maxPasos: 200
         });
         assert.ok(rFin.ok, `Fase ${fase.id}: falló salida de poza: ${rFin.motivo}`);
+      }
+
+      if (tr.tipo === 'castillo' && tr.pl) {
+        const est = crearEstadoJugador(col);
+        const p0 = aMundo(eje, tr.s0 - 1.5, 0);
+        est.x = p0.x; est.z = p0.z; est.y = Escenario.alturaEn(esc, p0.x, p0.z); est.ultimoSueloY = est.y;
+        for (const pl of tr.pl) {
+          const obj = aMundo(eje, tr.s0 + pl.s, pl.lat);
+          const tol = Math.min(pl.ancho || pl.tam, pl.largoS || pl.tam) * 0.44;
+          const r = simularTramoHacia(est, esc, col, { x: obj.x, z: obj.z, yMin: tr.h0 + pl.y - 0.35 }, {
+            saltarEnBorde: true, tolerancia: tol, exigirSuelo: true, maxPasos: 220
+          });
+          assert.ok(r.ok, `Fase ${fase.id}: falló puente de castillo: ${r.motivo}`);
+        }
+        const pPatio = aMundo(eje, tr.s0 + 26.5, -4.2);
+        const rPat = simularTramoHacia(est, esc, col, { x: pPatio.x, z: pPatio.z, yMin: tr.h0 - 0.4 }, {
+          saltarEnBorde: false, tolerancia: 1.6, exigirSuelo: true, maxPasos: 260
+        });
+        assert.ok(rPat.ok, `Fase ${fase.id}: falló patio de castillo: ${rPat.motivo}`);
+        const pEsc1 = aMundo(eje, tr.s0 + 39.0, 0);
+        const rEsc = simularTramoHacia(est, esc, col, { x: pEsc1.x, z: pEsc1.z, yMin: tr.h0 + 0.9 }, {
+          saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 240
+        });
+        assert.ok(rEsc.ok, `Fase ${fase.id}: falló escalinata de castillo: ${rEsc.motivo}`);
+        const pFin = aMundo(eje, tr.s1 + 2.0, 0);
+        const rFin = simularTramoHacia(est, esc, col, { x: pFin.x, z: pFin.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 220
+        });
+        assert.ok(rFin.ok, `Fase ${fase.id}: falló salida de castillo: ${rFin.motivo}`);
       }
 
       if (tr.tipo === 'muro' && tr.repisas) {
@@ -1214,10 +1246,10 @@ test('7. Bloque C: desafíos finales de mundo, recompensas por estrellas/monedas
   const rutaLago = calcularRutaFantasma(esc1, estCaidas, col1, Escenario);
   assert.ok(rutaLago.ok && rutaLago.frames.length >= 15, 'El fantasma guía debe resolver el tramo donde cayó el jugador');
 
-  const esc14 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[3]);
-  const col14 = prepararColisionesNivel(esc14, Escenario);
-  const trMuro = esc14.juego.tramos.find(t => t.tipo === 'muro');
-  const rutaMuro = calcularRutaFantasma(esc14, crearEstadoJugador(col14), col14, Escenario, { tramoForzado: trMuro });
+  const esc15 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[4]);
+  const col15 = prepararColisionesNivel(esc15, Escenario);
+  const trMuro = esc15.juego.tramos.find(t => t.tipo === 'muro');
+  const rutaMuro = calcularRutaFantasma(esc15, crearEstadoJugador(col15), col15, Escenario, { tramoForzado: trMuro });
   assert.ok(rutaMuro.ok && rutaMuro.tramoTipo === 'muro' && rutaMuro.frames.some(f => f.salto),
     'El fantasma guía debe escalar limpiamente un tramo de muro vertical');
 });
@@ -1424,4 +1456,321 @@ test('Cuevas transitables, cascadas, cornisas con balancines y dificultad reforz
   const faseExp = generarFaseAleatoria({ tipoId: 'expedicion', dificultadId: 'dificil', longitudId: 'larga', mundoId: 'otono', semilla: 7711 });
   const escExp = obtenerEscenarioFase(faseExp.mundo, faseExp.fase);
   assert.equal(escExp.juego.jugable, true, 'La fase aleatoria Expedición debe ser 100 % jugable');
+});
+
+test('10. Murallas almenadas, castillos con foso y rastrillo levadizo', () => {
+  // 1) Paso por muralla en 1-4: torreones, adarves, puente levadizo, rastrillo y travesía real
+  const escMur = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[3]); // 1-4
+  const colMur = prepararColisionesNivel(escMur, Escenario);
+  const trMur = escMur.juego.tramos.find(t => t.tipo === 'muralla');
+  assert.ok(trMur, 'Fase 1-4 debe incluir tramo muralla');
+  assert.ok(escMur.elementos.some(e => e.tipo === 'torre_castillo'), 'Muralla debe incluir torreones 3D');
+  assert.ok(colMur.plataformas.some(p => p.estilo === 'muralla_adarve'), 'Muralla debe incluir adarves almenados');
+  assert.ok(colMur.plataformas.some(p => p.estilo === 'puente_levadizo'), 'Muralla debe incluir puente levadizo');
+  assert.ok(colMur.rastrillos.length >= 1, 'Muralla debe incluir rastrillo móvil');
+
+  const estM = crearEstadoJugador(colMur);
+  const pIniM = aMundo(escMur.juego.eje, trMur.s0 - 2.0, 0);
+  estM.x = pIniM.x; estM.z = pIniM.z; estM.y = Escenario.alturaEn(escMur, pIniM.x, pIniM.z); estM.ultimoSueloY = estM.y;
+  for (const pl of trMur.pl) {
+    const obj = aMundo(escMur.juego.eje, trMur.s0 + pl.s, pl.lat);
+    const r = simularTramoHacia(estM, escMur, colMur, { x: obj.x, z: obj.z, yMin: trMur.h0 + pl.y - 0.35 }, {
+      saltarEnBorde: true, tolerancia: Math.min(pl.ancho, pl.largoS) * 0.44, exigirSuelo: true, maxPasos: 240
+    });
+    assert.ok(r.ok, `Travesía de muralla 1-4 falló: ${r.motivo}`);
+  }
+  const pFinM = aMundo(escMur.juego.eje, trMur.s1 + 2.2, 0);
+  const rFinM = simularTramoHacia(estM, escMur, colMur, { x: pFinM.x, z: pFinM.z, yMin: trMur.h1 - 0.5 }, {
+    saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 240
+  });
+  assert.ok(rFinM.ok, `Salida de muralla 1-4 falló: ${rFinM.motivo}`);
+
+  // 2) Castillo completo en 2-2: foso con puentes levadizos, rastrillo del portón, ciclo y colisión K.O., travesía y fantasma
+  const escCast = obtenerEscenarioFase(MUNDOS[1], MUNDOS[1].fases[1]); // 2-2
+  const colCast = prepararColisionesNivel(escCast, Escenario);
+  const trCast = escCast.juego.tramos.find(t => t.tipo === 'castillo');
+  assert.ok(trCast, 'Fase 2-2 debe incluir tramo castillo');
+  assert.ok(escCast.elementos.filter(e => e.tipo === 'torre_castillo').length >= 6, 'El castillo debe tener al menos 6 torreones');
+  assert.ok(colCast.rastrillos.length >= 1, 'El castillo debe tener rastrillo levadizo en el portón');
+
+  // Verificar ciclo de rastrillo (abierto -> aviso -> cerrado) y colisión sobre jugador
+  const rast = colCast.rastrillos[0];
+  colCast.tiempoPlataformas = rast.periodo * 0.25 - rast.fase + rast.periodo * 3;
+  actualizarJugador(crearEstadoJugador(colCast), { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escCast, colCast, Escenario);
+  assert.equal(rast.estadoRastrillo, 'abierto');
+
+  colCast.tiempoPlataformas = rast.periodo * 0.78 - rast.fase + rast.periodo * 3;
+  const estRast = crearEstadoJugador(colCast);
+  estRast.x = rast.x; estRast.z = rast.z; estRast.y = rast.yBase + 0.05; estRast.enSuelo = true;
+  let golpeoRastrillo = false;
+  for (let i = 0; i < 6 && !golpeoRastrillo; i++) {
+    estRast.x = rast.x; estRast.z = rast.z;
+    const ev = actualizarJugador(estRast, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escCast, colCast, Escenario);
+    if (ev.includes('golpe_rastrillo')) golpeoRastrillo = true;
+  }
+  assert.ok(golpeoRastrillo && rast.estadoRastrillo === 'cerrado' && estRast.derrota?.tipo === 'pinchazo',
+    'Al cerrarse el rastrillo sobre el jugador debe disparar golpe_rastrillo y derrota');
+
+  // Travesía real por el castillo + fantasma guía en muralla y castillo
+  const colCastTrav = prepararColisionesNivel(escCast, Escenario);
+  const estC = crearEstadoJugador(colCastTrav);
+  const pIniC = aMundo(escCast.juego.eje, trCast.s0 - 1.5, 0);
+  estC.x = pIniC.x; estC.z = pIniC.z; estC.y = Escenario.alturaEn(escCast, pIniC.x, pIniC.z); estC.ultimoSueloY = estC.y;
+  for (const pl of trCast.pl) {
+    const obj = aMundo(escCast.juego.eje, trCast.s0 + pl.s, pl.lat);
+    const r = simularTramoHacia(estC, escCast, colCastTrav, { x: obj.x, z: obj.z, yMin: trCast.h0 + pl.y - 0.35 }, {
+      saltarEnBorde: true, tolerancia: Math.min(pl.ancho, pl.largoS) * 0.44, exigirSuelo: true, maxPasos: 220
+    });
+    assert.ok(r.ok, `Puente de castillo 2-2 falló: ${r.motivo}`);
+  }
+  const pPatio = aMundo(escCast.juego.eje, trCast.s0 + 26.5, -4.2);
+  assert.equal(simularTramoHacia(estC, escCast, colCastTrav, { x: pPatio.x, z: pPatio.z, yMin: trCast.h0 - 0.4 }, {
+    saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 260
+  }).ok, true);
+  const pEsc1 = aMundo(escCast.juego.eje, trCast.s0 + 39.0, 0);
+  assert.equal(simularTramoHacia(estC, escCast, colCastTrav, { x: pEsc1.x, z: pEsc1.z, yMin: trCast.h0 + 0.9 }, {
+    saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 240
+  }).ok, true);
+  const pFinC = aMundo(escCast.juego.eje, trCast.s1 + 2.0, 0);
+  assert.equal(simularTramoHacia(estC, escCast, colCastTrav, { x: pFinC.x, z: pFinC.z, yMin: trCast.h1 - 0.5 }, {
+    saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 220
+  }).ok, true);
+
+  const estFantM = crearEstadoJugador(colMur);
+  estFantM.x = pIniM.x; estFantM.z = pIniM.z; estFantM.y = Escenario.alturaEn(escMur, pIniM.x, pIniM.z);
+  const rutaFantM = calcularRutaFantasma(escMur, estFantM, colMur, Escenario);
+  assert.ok(rutaFantM.ok && rutaFantM.tramoTipo === 'muralla', 'Fantasma guía debe resolver tramo muralla');
+
+  const estFantC = crearEstadoJugador(colCast);
+  estFantC.x = pIniC.x; estFantC.z = pIniC.z; estFantC.y = Escenario.alturaEn(escCast, pIniC.x, pIniC.z);
+  const rutaFantC = calcularRutaFantasma(escCast, estFantC, colCast, Escenario);
+  assert.ok(rutaFantC.ok && rutaFantC.tramoTipo === 'castillo', 'Fantasma guía debe resolver tramo castillo');
+
+  // 3) Cerezos y almendros en flor con corteza PBR y proporciones diferenciadas en campañas templadas y de otoño
+  assert.ok(Escenario.ARBOLES_GLB?.cerezo_flor?.cortezaPh === 'corteza_cerezo' && Escenario.ARBOLES_GLB?.cerezo_flor?.copaPh === 'cerezo_copa');
+  assert.ok(Escenario.ARBOLES_GLB?.almendro_flor?.cortezaPh === 'corteza_cerezo' && Escenario.ARBOLES_GLB?.almendro_flor?.copaPh === 'almendro_copa');
+  assert.ok(Escenario.ARBOLES_GLB.almendro_flor.escalaXZ > Escenario.ARBOLES_GLB.cerezo_flor.escalaXZ
+    && Escenario.ARBOLES_GLB.almendro_flor.escalaY < Escenario.ARBOLES_GLB.cerezo_flor.escalaY,
+    'El almendro debe tener copa más ancha y baja que el cerezo');
+  const esc11 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[0]);
+  const esp11 = new Set(esc11.elementos.filter(e => e.tipo === 'arbol').map(e => e.props.especie));
+  assert.ok(esp11.has('cerezo_flor') && esp11.has('almendro_flor'), 'Fase 1-1 debe incluir cerezo_flor y almendro_flor');
+  const esp22 = new Set(escCast.elementos.filter(e => e.tipo === 'arbol').map(e => e.props.especie));
+  assert.ok(esp22.has('cerezo_flor'), 'Fase 2-2 (otoño) debe incluir algún cerezo_flor de contraste');
+});
+
+test('11. Bloque 1: salto en pared, agarre a cornisas, picado, mecanismos y jefes de bioma X-5', () => {
+  // 1) Mecanismo en castillo 2-2: palanca abre el rastrillo incluso en fase cerrada y placa desactiva pinchos
+  const escCast = obtenerEscenarioFase(MUNDOS[1], MUNDOS[1].fases[1]); // 2-2
+  const colCast = prepararColisionesNivel(escCast, Escenario);
+  assert.ok(colCast.mecanismos.length >= 2, 'El castillo 2-2 debe incluir al menos palanca y placa interactivas');
+  const mecRast = colCast.mecanismos.find(m => m.efecto === 'abrir_rastrillo');
+  const ras = colCast.rastrillos[0];
+  assert.ok(mecRast && ras, 'Debe existir mecanismo de rastrillo y rastrillo en 2-2');
+
+  colCast.tiempoPlataformas = ras.periodo * 0.78 - ras.fase + ras.periodo * 3;
+  const estMec = crearEstadoJugador(colCast);
+  estMec.x = mecRast.x; estMec.z = mecRast.z; estMec.y = mecRast.y + 0.04; estMec.enSuelo = true;
+  const evMec = actualizarJugador(estMec, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escCast, colCast, Escenario);
+  assert.ok(evMec.some(e => e && e.tipo === 'mecanismo_activado' && e.efecto === 'abrir_rastrillo'),
+    'Pisar/tocar la palanca debe emitir mecanismo_activado');
+  assert.equal(ras.estadoRastrillo, 'abierto', 'La palanca activa debe mantener abierto el rastrillo');
+
+  // 2) Golpe en picado aéreo aplasta criatura incluso con púas activas
+  const escPic = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[0]);
+  const colPic = prepararColisionesNivel(escPic, Escenario);
+  const cri = colPic.criaturas[0];
+  assert.ok(cri, 'Debe haber criaturas en 1-1');
+  cri.estado = 'activa';
+  cri.puasActivas = true;
+  const estPic = crearEstadoJugador(colPic);
+  estPic.x = cri.x; estPic.z = cri.z; estPic.y = cri.y + 4.8;
+  estPic.enSuelo = false; estPic.vy = -1;
+  const evIniPic = actualizarJugador(estPic, { moverX: 0, moverZ: 0, saltar: false, picado: true }, 1 / 60, escPic, colPic, Escenario);
+  assert.ok(evIniPic.includes('inicio_picado') && estPic.enPicado, 'Pulsar picado en el aire debe iniciar el picado');
+  let evImpPic = [];
+  for (let i = 0; i < 60 && estPic.enPicado; i++) {
+    evImpPic.push(...actualizarJugador(estPic, { moverX: 0, moverZ: 0, saltar: false, picado: false }, 1 / 60, escPic, colPic, Escenario));
+  }
+  assert.ok(evImpPic.some(e => e && e.tipo === 'impacto_picado'), 'Al aterrizar debe emitir impacto_picado');
+  assert.equal(cri.estado, 'aplastada', 'El impacto en picado debe aplastar enemigos aunque tengan púas activas');
+
+  // 3) Agarre a cornisa de plataforma + subida limpia y salto en pared (wall-jump)
+  const platAlta = {
+    id: 'plat_test_cornisa', x: 0, z: 0, cos: 1, sin: 0,
+    semiancho: 2.0, semifondo: 2.0, grosor: 4.0,
+    yBase: 20, yTop: 24, yBot: 20, baseYTop: 24, baseYBot: 20,
+    rebote: 0, fragil: false, movil: null, balancin: null
+  };
+  const colManual = {
+    plataformas: [platAlta], aguas: [], lagos: [], monedas: [], potenciadores: [], obstaculos: [],
+    criaturas: [], rocasRodantes: [], trampasPinchos: [], proyectilesEnemigos: [], ondasEnemigas: [],
+    pendulos: [], geiseres: [], rastrillos: [], mecanismos: [], jefe: null,
+    arosTiempo: [], estrellasAldea: [], toboganesPuntos: [], cuevas: [], checkpoints: [],
+    inicio: { x: 0, y: 20, z: -6, rotY: 0 }, meta: null, tiempoPlataformas: 0, eje: null, tramos: null
+  };
+  const escPlano = { terreno: { tam: 640, res: 32, bioma: 'templado', alturas: new Float32Array(1024), materiales: new Uint8Array(1024), agua: { activa: false } } };
+  const EscPlano = Object.assign({}, Escenario, { alturaEn: () => 0, materialEn: () => 1 });
+  const estCorn = crearEstadoJugador(colManual);
+  estCorn.x = 0; estCorn.z = -2.26; estCorn.y = 22.95; estCorn.enSuelo = false; estCorn.vy = -1.2; estCorn.tCoyote = 0;
+  const evCorn = actualizarJugador(estCorn, { moverX: 0, moverZ: 1, saltar: false }, 1 / 60, escPlano, colManual, EscPlano);
+  assert.ok(evCorn.includes('agarre_cornisa') && estCorn.enAgarre, 'Rozar el borde superior de una plataforma debe enganchar cornisa');
+  const evSubir = actualizarJugador(estCorn, { moverX: 0, moverZ: 0, saltar: true }, 1 / 60, escPlano, colManual, EscPlano);
+  assert.ok(evSubir.includes('subir_cornisa') && estCorn.y >= 24.0 && estCorn.enSuelo, 'Pulsar salto desde la cornisa debe subir encima');
+
+  // Salto en pared más abajo en la misma cara lateral
+  const estPared = crearEstadoJugador(colManual);
+  estPared.x = 0; estPared.z = -2.26; estPared.y = 21.4; estPared.enSuelo = false; estPared.vy = -2.0; estPared.tCoyote = 0;
+  actualizarJugador(estPared, { moverX: 0, moverZ: 1, saltar: false }, 1 / 60, escPlano, colManual, EscPlano);
+  assert.ok(estPared.tPared > 0, 'Contacto lateral en aire debe habilitar contacto de pared');
+  const evWallJump = actualizarJugador(estPared, { moverX: 0, moverZ: 0, saltar: true }, 1 / 60, escPlano, colManual, EscPlano);
+  assert.ok(evWallJump.includes('salto_pared') && estPared.vy > 10 && estPared.vz < -5, 'Saltar desde pared debe impulsar arriba y alejar de la pared');
+
+  // 4) Jefes finales de bioma en las 5 fases X-5: spawn, bloqueo de meta y derrota en 3 golpes
+  const especiesJefe = new Set();
+  for (const m of MUNDOS) {
+    const fDes = m.fases.find(f => f.esDesafio);
+    const escD = obtenerEscenarioFase(m, fDes);
+    assert.equal(escD.juego.jugable, true, `Desafío ${fDes.id} debe ser jugable`);
+    const colD = prepararColisionesNivel(escD, Escenario);
+    assert.ok(colD.jefe, `Desafío ${fDes.id} debe incluir jefe de bioma`);
+    especiesJefe.add(colD.jefe.especie);
+  }
+  assert.equal(especiesJefe.size, 5, 'Cada mundo debe tener su propio guardián en X-5');
+
+  const esc15 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[4]);
+  const col15 = prepararColisionesNivel(esc15, Escenario);
+  const estJefe = crearEstadoJugador(col15);
+  // Meta bloqueada mientras el jefe vive
+  estJefe.x = col15.meta.x; estJefe.z = col15.meta.z; estJefe.y = col15.meta.y + 0.05;
+  const evBloq = actualizarJugador(estJefe, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc15, col15, Escenario);
+  assert.ok(evBloq.includes('meta_bloqueada_jefe') && !estJefe.metaAlcanzada, 'La meta debe bloquearse hasta derrotar al guardián');
+
+  // Despertar y derrotar al jefe en 3 golpes (pisotones mientras aturdido)
+  col15.jefe.estado = 'aturdido';
+  col15.jefe.despierto = true;
+  col15.jefe.tEstado = 5.0;
+  for (let g = 0; g < 3; g++) {
+    col15.jefe.invuln = 0;
+    col15.jefe.estado = 'aturdido';
+    estJefe.x = col15.jefe.x; estJefe.z = col15.jefe.z;
+    estJefe.y = col15.jefe.y + col15.jefe.alto * 0.72;
+    estJefe.vy = -4;
+    actualizarJugador(estJefe, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc15, col15, Escenario);
+  }
+  assert.equal(col15.jefe.estado, 'derrotado', 'El jefe debe caer derrotado tras 3 golpes');
+  estJefe.x = col15.meta.x; estJefe.z = col15.meta.z; estJefe.y = col15.meta.y + 0.05;
+  const evMetaLibre = actualizarJugador(estJefe, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc15, col15, Escenario);
+  assert.ok(evMetaLibre.includes('meta') && estJefe.metaAlcanzada, 'Tras derrotar al jefe se debe poder cruzar la meta');
+});
+
+test('12. Bloque 3: gemas secretas de ruta alta, fantasma de récord y jugabilidad completa', () => {
+  // 1) Todas las fases oficiales siguen siendo jugables y las rutas altas (2-2 castillo, 1-4 aldea+muralla, 1-1 aldea) tienen gema_secreta
+  const escCast = obtenerEscenarioFase(MUNDOS[1], MUNDOS[1].fases[1]); // 2-2 castillo
+  const escMur = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[3]); // 1-4 aldea + muralla
+  const escAld = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[0]); // 1-1 aldea
+  assert.ok((escCast.juego.gemasSecretas || []).length >= 1, 'El castillo 2-2 debe tener gema secreta sobre el adarve alto');
+  assert.ok((escMur.juego.gemasSecretas || []).length >= 2, 'La fase 1-4 (aldea + muralla) debe tener al menos 2 gemas secretas');
+  assert.ok((escAld.juego.gemasSecretas || []).length >= 1, 'La aldea 1-1 debe tener gema secreta sobre el campanario');
+
+  for (const m of MUNDOS) {
+    for (const f of m.fases) {
+      const escF = obtenerEscenarioFase(m, f);
+      assert.equal(escF.juego.jugable, true, `Fase ${f.id} debe mantenerse 100 % jugable tras Bloque 3`);
+    }
+  }
+
+  // 2) Recoger una gema secreta otorga +5 monedas, turbo >= 6s, +4s en Contrarreloj y emite 'gema_secreta'
+  const colCast = prepararColisionesNivel(escCast, Escenario);
+  assert.ok(colCast.gemasSecretas.length >= 1, 'colisiones.gemasSecretas debe poblarse en 2-2');
+  const gema = colCast.gemasSecretas[0];
+  const est = crearEstadoJugador(colCast, { contrarreloj: true, tiempoLimite: 60 });
+  est.x = gema.x; est.z = gema.z; est.y = gema.y - 0.9; est.enSuelo = true;
+  const ev = actualizarJugador(est, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escCast, colCast, Escenario);
+  assert.ok(ev.some(e => e && e.tipo === 'gema_secreta' && e.id === gema.id), 'Debe emitir evento gema_secreta');
+  assert.equal(est.gemasSecretas, 1);
+  assert.equal(est.monedasRecogidas, 5);
+  assert.ok(est.poderes.turbo >= 6);
+  assert.ok(est.tiempoRestante > 63.5, 'En Contrarreloj debe sumar +4 s');
+
+  // 3) GestorProgreso: fantasma de récord (guarda mejor tiempo e ignora peores) y gemas secretas únicas
+  const prog = new GestorProgreso();
+  const muestras1 = [[0, 1.123, 2.456, 3.789, 0.5], [10.5, 12.25, 4.5, 30.2, 1.1]];
+  assert.equal(prog.guardarFantasmaRecord('test-fase', 45.2, muestras1), true);
+  assert.equal(prog.guardarFantasmaRecord('test-fase', 48.0, muestras1), false, 'No debe sobrescribir un mejor tiempo con otro peor');
+  assert.equal(prog.guardarFantasmaRecord('test-fase', 41.35, [[0, 0, 0, 0, 0], [41.35, 10, 5, 40, 0.8]]), true, 'Debe actualizar con un tiempo más rápido');
+  const rec = prog.obtenerFantasmaRecord('test-fase');
+  assert.equal(rec.tiempo, 41.35);
+  assert.equal(rec.muestras.length, 2);
+
+  assert.equal(prog.registrarGemaSecreta('test-fase', 'g1'), true);
+  assert.equal(prog.registrarGemaSecreta('test-fase', 'g1'), false, 'No debe duplicar la misma gema');
+  assert.equal(prog.registrarGemaSecreta('test-fase', 'g2'), true);
+  assert.ok(prog.totalGemasSecretas() >= 2);
+});
+
+test('13. Bloque 4: anticolisión de cámara contra torres/muros y cálculo de hitos en barra HUD', () => {
+  // 1) En castillo 2-2, solidosCamara incluye los torreones y acorta la cámara si hay una torre detrás del jugador
+  const escCast = obtenerEscenarioFase(MUNDOS[1], MUNDOS[1].fases[1]); // 2-2
+  const colCast = prepararColisionesNivel(escCast, Escenario);
+  assert.ok((colCast.solidosCamara || []).length >= 6, 'El castillo 2-2 debe registrar sus torreones en solidosCamara');
+  const torre = colCast.solidosCamara[0];
+  const EscPlano = Object.assign({}, Escenario, { alturaEn: () => -50 });
+  // Cámara orientada en +X (+1, 0, 0) partiendo 4.2 m a la izquierda de la torre (-X): debe chocar antes de distDeseada=9.5
+  const distBloq = calcularDistanciaSeguraCamara(
+    torre.x - 4.2,
+    torre.yBot + 2.5,
+    torre.z,
+    1,
+    0,
+    0,
+    9.5,
+    escCast,
+    colCast,
+    EscPlano
+  );
+  assert.ok(distBloq < 4.5, `La cámara debe acortarse al chocar con la torre (obtenido=${distBloq.toFixed(2)})`);
+
+  // En sentido opuesto (espacio abierto) conserva la distancia deseada
+  const distLibre = calcularDistanciaSeguraCamara(
+    torre.x - 4.2,
+    torre.yBot + 2.5,
+    torre.z,
+    -1,
+    0,
+    0,
+    9.5,
+    { terreno: { tam: 640, res: 32, alturas: new Float32Array(1024) } },
+    { plataformas: [], solidosCamara: [torre] },
+    EscPlano
+  );
+  assert.equal(distLibre, 9.5, 'Sin obstáculo detrás debe mantener distDeseada');
+
+  // También detecta muros/plataformas gruesas (grosor >= 1.35) e ignora losas finas (< 1.35)
+  const colMuro = {
+    plataformas: [
+      { id: 'fino', x: 0, z: 2.5, cos: 1, sin: 0, semiancho: 4, semifondo: 0.4, grosor: 0.5, yBot: 10, yTop: 10.5 },
+      { id: 'grueso', x: 0, z: 4.5, cos: 1, sin: 0, semiancho: 4, semifondo: 0.8, grosor: 4.0, yBot: 8, yTop: 12 }
+    ],
+    solidosCamara: []
+  };
+  const dMuro = calcularDistanciaSeguraCamara(0, 10.2, 0, 0, 0, 1, 8.5, escCast, colMuro, EscPlano);
+  assert.ok(dMuro < 4.5 && dMuro >= 2.0, `Debe ignorar la losa fina y detenerse en el muro grueso (d=${dMuro.toFixed(2)})`);
+
+  // 2) Hitos de barra de avance en 2-2 (castillo+gema+checkpoints), 1-4 (aldea+muralla+gema) y 1-5 (jefe)
+  const h22 = calcularHitosBarraAvance(colCast);
+  assert.ok(h22.some(h => h.tipo === 'checkpoint'), '2-2 debe emitir hitos de checkpoint');
+  assert.ok(h22.some(h => h.tipo === 'tramo' && h.subtipo === 'castillo'), '2-2 debe emitir hito de castillo');
+  assert.ok(h22.some(h => h.tipo === 'gema'), '2-2 debe emitir hito de gema secreta');
+  assert.ok(h22.every(h => h.pct > 0 && h.pct < 1), 'Todos los porcentajes de hitos deben estar en (0, 1)');
+
+  const esc14 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[3]);
+  const col14 = prepararColisionesNivel(esc14, Escenario);
+  const h14 = calcularHitosBarraAvance(col14);
+  assert.ok(h14.some(h => h.subtipo === 'aldea') && h14.some(h => h.subtipo === 'muralla'), '1-4 debe marcar aldea y muralla');
+
+  const esc15 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[4]);
+  const col15 = prepararColisionesNivel(esc15, Escenario);
+  const h15 = calcularHitosBarraAvance(col15);
+  assert.ok(h15.some(h => h.tipo === 'jefe'), '1-5 debe incluir el marcador del jefe final');
 });

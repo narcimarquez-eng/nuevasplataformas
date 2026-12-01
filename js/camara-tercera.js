@@ -1,6 +1,7 @@
 // Cámara en tercera persona inteligente: seguimiento suave, control orbital (ratón/táctil/mando),
-// inclinación ligera al saltar para ver los bordes y anticolisión con el terreno y las plataformas.
+// inclinación ligera al saltar para ver los bordes y anticolisión con terreno, muros, torres y rocas.
 import * as THREE from 'three';
+import { calcularDistanciaSeguraCamara } from './fisica-jugador.js';
 
 export class CamaraTercera {
   constructor(camera, opts = {}) {
@@ -12,6 +13,7 @@ export class CamaraTercera {
     this.objetivo = new THREE.Vector3();
     this.posicionActual = new THREE.Vector3();
     this.iniciada = false;
+    this.bloqueadaPorSolido = false;
     this.sacudidaInt = 0;
     this.sacudidaTiempo = 0;
     this.sacudidaDur = 0.2;
@@ -125,20 +127,20 @@ export class CamaraTercera {
     const dirAtrasZ = -Math.cos(this.yaw) * cosP;
 
     const distDeseada = enDerrota ? 4.15 : (estado.enCueva ? Math.min(this.distBase, 5.8) : this.distBase);
-    // Anticolisión: caminar por el rayo desde el objetivo hacia la cámara contra el terreno
-    let distSegura = distDeseada;
-    const pasos = 14;
-    for (let i = 1; i <= pasos; i++) {
-      const d = (distDeseada * i) / pasos;
-      const px = this.objetivo.x + dirAtrasX * d;
-      const py = this.objetivo.y + dirAtrasY * d;
-      const pz = this.objetivo.z + dirAtrasZ * d;
-      const hSuelo = Escenario.alturaEn(esc, px, pz) + 0.75;
-      if (py < hSuelo) {
-        distSegura = Math.max(2.2, (distDeseada * (i - 0.5)) / pasos);
-        break;
-      }
-    }
+    // Anticolisión: caminar por el rayo desde el objetivo hacia la cámara contra terreno, muros, torres y rocas
+    const distSegura = calcularDistanciaSeguraCamara(
+      this.objetivo.x,
+      this.objetivo.y,
+      this.objetivo.z,
+      dirAtrasX,
+      dirAtrasY,
+      dirAtrasZ,
+      distDeseada,
+      esc,
+      colisiones,
+      Escenario
+    );
+    this.bloqueadaPorSolido = distSegura < distDeseada - 0.15;
 
     if (distSegura < this.distActual) {
       this.distActual += (distSegura - this.distActual) * Math.min(1, dt * (enDerrota ? 16 : 20));

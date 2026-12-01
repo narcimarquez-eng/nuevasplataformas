@@ -1008,20 +1008,26 @@ function construirAutomata(trajeId = 'clasico') {
 }
 
 /**
- * Construye una silueta holográfica translúcida para el fantasma guía «Ver cómo cruzar».
+ * Construye una silueta holográfica translúcida para el fantasma guía «Ver cómo cruzar» o fantasma de récord.
  */
-export function construirMallaFantasma() {
+export function construirMallaFantasma(opts = {}) {
+  const {
+    colorHolo = '#38bdf8',
+    colorBrillo = '#fde047',
+    opacityHolo = 0.48,
+    opacityBrillo = 0.72
+  } = opts || {};
   const grupo = new THREE.Group();
   const matHolo = new THREE.MeshBasicMaterial({
-    color: '#38bdf8',
+    color: colorHolo,
     transparent: true,
-    opacity: 0.48,
+    opacity: opacityHolo,
     depthWrite: false
   });
   const matBrillo = new THREE.MeshBasicMaterial({
-    color: '#fde047',
+    color: colorBrillo,
     transparent: true,
-    opacity: 0.72,
+    opacity: opacityBrillo,
     depthWrite: false
   });
 
@@ -1422,19 +1428,21 @@ export class GestorPersonaje {
       this.haloMareo.rotation.z = Math.sin(this.reloj * 12) * 0.16;
     }
     const hayAura = (pod.turbo > 0) || (pod.supersalto > 0) || (pod.iman > 0)
-      || (estado.tTurboPad > 0) || (estado.tImpulsoDash > 0) || !!estado.enPlaneo;
+      || (estado.tTurboPad > 0) || (estado.tImpulsoDash > 0) || !!estado.enPlaneo || !!estado.enPicado;
     this.aroPoder.visible = hayAura;
     if (hayAura) {
-      const colAura = (pod.turbo > 0 || estado.tTurboPad > 0 || estado.tImpulsoDash > 0)
-        ? '#06b6d4'
-        : pod.supersalto > 0
-          ? '#22c55e'
-          : estado.enPlaneo
-            ? '#7dd3fc'
-            : '#c084fc';
+      const colAura = estado.enPicado
+        ? '#e879f9'
+        : (pod.turbo > 0 || estado.tTurboPad > 0 || estado.tImpulsoDash > 0)
+          ? '#06b6d4'
+          : pod.supersalto > 0
+            ? '#22c55e'
+            : estado.enPlaneo
+              ? '#7dd3fc'
+              : '#c084fc';
       this.aroPoder.material.color.set(colAura);
-      this.aroPoder.position.y = estado.enPlaneo ? 0.92 : 0.06;
-      this.aroPoder.scale.setScalar((estado.enPlaneo ? 1.25 : 1) + Math.sin(this.reloj * 9) * 0.1);
+      this.aroPoder.position.y = estado.enPicado ? 0.65 : (estado.enPlaneo ? 0.92 : 0.06);
+      this.aroPoder.scale.setScalar((estado.enPicado ? 1.35 : (estado.enPlaneo ? 1.25 : 1)) + Math.sin(this.reloj * 9) * 0.1);
     }
 
     if (!this.activo) return;
@@ -1511,6 +1519,44 @@ export class GestorPersonaje {
         m.piernaDer.rotation.x = -0.15 * Math.sin(this.reloj * 10);
         baseBufandaX = 0.28;
         ampOndaBufanda = 0.24;
+        velOndaBufanda = 12;
+      } else if (estado.enAgarre) {
+        m.cuerpoPivote.position.y = 0.02;
+        m.cuerpoPivote.rotation.x = 0.12;
+        m.cabeza.rotation.x = -0.35;
+        m.cabeza.rotation.y = Math.sin(this.reloj * 4) * 0.12;
+        m.brazoIzq.rotation.x = -2.85;
+        m.brazoDer.rotation.x = -2.85;
+        m.piernaIzq.rotation.x = 0.25 + Math.sin(this.reloj * 6) * 0.12;
+        m.piernaDer.rotation.x = 0.25 - Math.sin(this.reloj * 6) * 0.12;
+        baseBufandaX = 0.15;
+        ampOndaBufanda = 0.1;
+        velOndaBufanda = 6;
+      } else if (estado.enPicado) {
+        m.cuerpoPivote.position.y = 0.18;
+        m.cuerpoPivote.rotation.x = estado.fasePicado === 'giro'
+          ? (estado.tPicado / 0.16) * Math.PI * 2
+          : Math.PI;
+        m.cabeza.rotation.x = 0.2;
+        m.brazoIzq.rotation.x = -0.6;
+        m.brazoDer.rotation.x = -0.6;
+        m.piernaIzq.rotation.x = -0.8;
+        m.piernaDer.rotation.x = -0.8;
+        baseBufandaX = 0.72;
+        ampOndaBufanda = 0.35;
+        velOndaBufanda = 22;
+      } else if (estado.enPared) {
+        m.cuerpoPivote.position.y = 0;
+        m.cuerpoPivote.rotation.x = -0.14;
+        m.cuerpoPivote.rotation.z = 0.24;
+        m.cabeza.rotation.x = -0.15;
+        m.cabeza.rotation.y = 0.35;
+        m.brazoIzq.rotation.x = -2.25;
+        m.brazoDer.rotation.x = -0.85;
+        m.piernaIzq.rotation.x = -0.4;
+        m.piernaDer.rotation.x = 0.35;
+        baseBufandaX = 0.25;
+        ampOndaBufanda = 0.16;
         velOndaBufanda = 12;
       } else if (estado.tImpulsoDash > 0) {
         m.cuerpoPivote.position.y = 0.04;
@@ -1623,7 +1669,10 @@ export class GestorPersonaje {
     }
     a.pivote.rotation.x = 0;
     a.pivote.rotation.z += (inclinacionGiro * 0.65 - a.pivote.rotation.z) * Math.min(1, dt * 10);
-    if (estado.tGiroDobleSalto > 0) {
+    if (estado.enPicado) {
+      a.pivote.rotation.x = estado.fasePicado === 'giro' ? (estado.tPicado / 0.16) * Math.PI * 2 : Math.PI;
+      a.pivote.rotation.y = 0;
+    } else if (estado.tGiroDobleSalto > 0) {
       a.pivote.rotation.y = (1 - estado.tGiroDobleSalto / 0.38) * Math.PI * 2;
     } else {
       a.pivote.rotation.y = 0;

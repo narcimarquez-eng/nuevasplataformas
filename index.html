@@ -187,7 +187,10 @@
       </div>
       <div class="pill pill-avance" title="Progreso y brújula hacia la cumbre">
         <span id="hud-brujula" class="icono-brujula" aria-hidden="true">➤</span>
-        <div class="barra-avance"><div id="hud-avance-relleno" class="barra-avance-relleno"></div></div>
+        <div class="barra-avance-env">
+          <div class="barra-avance"><div id="hud-avance-relleno" class="barra-avance-relleno"></div></div>
+          <div id="hud-avance-hitos" class="barra-avance-hitos" aria-hidden="true"></div>
+        </div>
         <span id="hud-avance-txt">0%</span>
       </div>
       <div id="hud-poderes" class="hud-poderes"></div>
@@ -207,6 +210,17 @@
   <!-- Aviso flotante -->
   <div id="aviso" class="aviso" hidden></div>
 
+  <!-- Barra de jefe de bioma en desafíos finales -->
+  <div id="hud-jefe" class="hud-jefe" hidden>
+    <div class="hud-jefe-cab">
+      <strong id="hud-jefe-nombre">Guardián</strong>
+      <span id="hud-jefe-estado">En guardia</span>
+    </div>
+    <div class="hud-jefe-pista">
+      <div id="hud-jefe-barra" class="hud-jefe-barra"></div>
+    </div>
+  </div>
+
   <!-- Oferta contextual de fantasma guía tras varias caídas en el mismo tramo -->
   <div id="banner-ayuda-tramo" class="banner-ayuda" hidden>
     <span class="banner-ayuda-txt">¿Se resiste este paso?</span>
@@ -219,7 +233,9 @@
   <div id="ayuda-pc" class="ayuda-pc" hidden>
     <span>WASD / Flechas: mover</span>
     <span>Espacio (×2): doble salto</span>
+    <span>Pared + Espacio: salto pared</span>
     <span>Shift: impulso</span>
+    <span>C: picado</span>
     <span>Ratón o Q/E: cámara</span>
     <span>1–6: cambiar personaje</span>
     <span>R: control</span>
@@ -230,6 +246,7 @@
     <div id="joystick" class="joystick" aria-label="Palanca de movimiento">
       <div id="palanca" class="palanca"></div>
     </div>
+    <button id="btn-picado-movil" class="btn-picado-movil" type="button">⬇ PICADO</button>
     <button id="btn-impulso-movil" class="btn-impulso-movil" type="button">⚡ IMPULSO</button>
     <button id="btn-salto-movil" class="btn-salto-movil" type="button">SALTAR</button>
   </div>

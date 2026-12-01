@@ -11,10 +11,11 @@ import {
   infoSombraBajoJugador,
   calcularRumboGuia,
   calcularProgresoRuta,
+  calcularHitosBarraAvance,
   calcularRutaFantasma
 } from './fisica-jugador.js';
 import { GestorPersonaje, CATALOGO_PERSONAJES, CATALOGO_TRAJES } from './personaje-visual.js';
-import { VisualizadorFantasma } from './fantasma-guia.js';
+import { VisualizadorFantasma, VisualizadorFantasmaRecord } from './fantasma-guia.js';
 import { CamaraTercera } from './camara-tercera.js';
 import { GestorControles } from './controles.js';
 import { calidadPorDefecto, aplicarCalidad } from './calidad.js';
@@ -121,9 +122,114 @@ async function iniciar() {
 
   const particulas = new SistemaParticulas(scene);
   const visualizadorFantasma = new VisualizadorFantasma(scene);
+  const visualizadorFantasmaRecord = new VisualizadorFantasmaRecord(scene);
+  let grabacionCarrera = [];
+  let relojMuestraGrabacion = 0;
+  let cascadasNivel = [];
+  const estadosRastrilloPrev = new Map();
   const grupoAtaquesEnemigos = new THREE.Group();
   grupoAtaquesEnemigos.name = 'ataques_enemigos';
   scene.add(grupoAtaquesEnemigos);
+  // Clima ambiental ligero por bioma (pétalos, hojas de otoño, nieve, motas de arena o brasas volcánicas)
+  const MAX_CLIMA = 52;
+  function crearTexturaParticulaClima() {
+    const c = document.createElement('canvas');
+    c.width = 32; c.height = 32;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(16, 17, 2, 16, 16, 14);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.75, 'rgba(255,245,250,0.96)');
+    grad.addColorStop(1, 'rgba(255,235,244,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.moveTo(16, 29);
+    g.bezierCurveTo(5, 25, 3, 12, 11, 5);
+    g.quadraticCurveTo(16, 8, 21, 5);
+    g.bezierCurveTo(29, 12, 27, 25, 16, 29);
+    g.fill();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  const PERFILES_CLIMA = {
+    templado:  { colores: ['#fff1f2', '#fbcfe8', '#f9a8d4'], vx: 0.55, vz: 0.28, vy: -0.58, escala: 1.0, opacidad: 0.90 },
+    otono:     { colores: ['#f59e0b', '#ea580c', '#f9a8d4'], vx: 0.72, vz: 0.34, vy: -0.70, escala: 1.08, opacidad: 0.88 },
+    nevado:    { colores: ['#ffffff', '#e0f2fe', '#f8fafc'], vx: 0.30, vz: 0.16, vy: -0.95, escala: 0.84, opacidad: 0.92 },
+    desierto:  { colores: ['#fde68a', '#fcd34d', '#fed7aa'], vx: 2.35, vz: 0.85, vy: -0.18, escala: 0.62, opacidad: 0.68 },
+    volcanico: { colores: ['#ff6a00', '#fbbf24', '#ef4444'], vx: 0.35, vz: 0.22, vy: 1.15,  escala: 0.72, opacidad: 0.94 }
+  };
+  const geoClima = new THREE.PlaneGeometry(0.18, 0.16);
+  const matClima = new THREE.MeshBasicMaterial({
+    map: crearTexturaParticulaClima(),
+    color: '#ffffff',
+    side: THREE.DoubleSide,
+    transparent: true,
+    alphaTest: 0.15,
+    depthWrite: false
+  });
+  const instClima = new THREE.InstancedMesh(geoClima, matClima, MAX_CLIMA);
+  instClima.name = 'clima_ambiental';
+  instClima.frustumCulled = false;
+  instClima.visible = false;
+  scene.add(instClima);
+  const datosClima = Array.from({ length: MAX_CLIMA }, (_, idx) => ({
+    x: 0, y: 0, z: 0,
+    factorV: 0.82 + (idx % 5) * 0.12,
+    fase: idx * 0.73,
+    esc: 0.78 + (idx % 4) * 0.18
+  }));
+  const _mPet = new THREE.Matrix4(), _qPet = new THREE.Quaternion(), _ePet = new THREE.Euler(), _pPet = new THREE.Vector3(), _sPet = new THREE.Vector3();
+  let tiempoClima = 0;
+  let climaTipoActual = 'templado';
+
+  function reiniciarClimaAmbiental(bioma, activar, cx, cy, cz) {
+    climaTipoActual = bioma || 'templado';
+    instClima.visible = !!activar;
+    if (!activar) return;
+    const perf = PERFILES_CLIMA[climaTipoActual] || PERFILES_CLIMA.templado;
+    matClima.opacity = perf.opacidad;
+    const colTmp = new THREE.Color();
+    for (let i = 0; i < MAX_CLIMA; i++) {
+      colTmp.set(perf.colores[i % perf.colores.length]);
+      instClima.setColorAt(i, colTmp);
+      const p = datosClima[i];
+      const ang = (i * 2.39996) % (Math.PI * 2);
+      const rad = 2.0 + ((i * 7) % 19);
+      p.x = cx + Math.cos(ang) * rad;
+      p.z = cz + Math.sin(ang) * rad;
+      p.y = cy + (perf.vy > 0 ? -1.2 + ((i * 1.1) % 7.5) : 1.2 + ((i * 1.37) % 9.5));
+    }
+    if (instClima.instanceColor) instClima.instanceColor.needsUpdate = true;
+  }
+
+  function actualizarClimaAmbiental(dt, cx, cy, cz) {
+    if (!instClima.visible) return;
+    tiempoClima += dt;
+    const perf = PERFILES_CLIMA[climaTipoActual] || PERFILES_CLIMA.templado;
+    const sube = perf.vy > 0;
+    for (let i = 0; i < MAX_CLIMA; i++) {
+      const p = datosClima[i];
+      const f = tiempoClima * 1.8 + p.fase;
+      p.x += (perf.vx + Math.sin(f) * 0.65) * dt;
+      p.z += (perf.vz + Math.cos(f * 0.85) * 0.55) * dt;
+      p.y += perf.vy * p.factorV * dt;
+      const fueraY = sube ? (p.y > cy + 9.5) : (p.y < cy - 2.2);
+      if (fueraY || Math.hypot(p.x - cx, p.z - cz) > 22) {
+        const ang = (tiempoClima * 1.3 + i * 2.39996) % (Math.PI * 2);
+        const rad = 2.0 + ((i * 5 + Math.floor(tiempoClima * 3)) % 18);
+        p.x = cx + Math.cos(ang) * rad - perf.vx * 1.8;
+        p.z = cz + Math.sin(ang) * rad;
+        p.y = sube ? (cy - 1.5 - (i % 4) * 0.7) : (cy + 6.5 + (i % 5) * 1.1);
+      }
+      _pPet.set(p.x, p.y, p.z);
+      _ePet.set(Math.sin(f * 1.7) * 0.9, f * 0.9, Math.cos(f * 1.4) * 0.8);
+      _qPet.setFromEuler(_ePet);
+      _sPet.setScalar(p.esc * perf.escala);
+      _mPet.compose(_pPet, _qPet, _sPet);
+      instClima.setMatrixAt(i, _mPet);
+    }
+    instClima.instanceMatrix.needsUpdate = true;
+  }
   const geoProyectilEnemigo = new THREE.SphereGeometry(0.32, 12, 10);
   const geoOndaEnemiga = new THREE.RingGeometry(0.84, 1.0, 28).rotateX(-Math.PI / 2);
   const matProyFuego = new THREE.MeshBasicMaterial({ color: '#ff6a00' });
@@ -203,9 +309,30 @@ async function iniciar() {
   const elControl = document.getElementById('hud-control');
   const elBrujula = document.getElementById('hud-brujula');
   const elAvanceRelleno = document.getElementById('hud-avance-relleno');
+  const elAvanceHitos = document.getElementById('hud-avance-hitos');
   const elAvanceTxt = document.getElementById('hud-avance-txt');
+  let hitosHudDom = [];
+
+  function construirHitosAvance() {
+    hitosHudDom = [];
+    if (!elAvanceHitos || !colisiones) return;
+    elAvanceHitos.innerHTML = '';
+    const hitos = calcularHitosBarraAvance(colisiones);
+    for (const h of hitos) {
+      const sp = document.createElement('span');
+      sp.className = `hito-barra hito-${h.tipo} sub-${h.subtipo}${h.completado ? ' completado' : ''}`;
+      sp.style.left = `${(h.pct * 100).toFixed(1)}%`;
+      sp.title = h.etiqueta;
+      elAvanceHitos.appendChild(sp);
+      hitosHudDom.push({ el: sp, h });
+    }
+  }
   const elPoderes = document.getElementById('hud-poderes');
   const elFase = document.getElementById('hud-fase');
+  const hudJefe = document.getElementById('hud-jefe');
+  const hudJefeNombre = document.getElementById('hud-jefe-nombre');
+  const hudJefeEstado = document.getElementById('hud-jefe-estado');
+  const hudJefeBarra = document.getElementById('hud-jefe-barra');
   const selCalidadInicio = document.getElementById('sel-calidad-inicio');
   const selCalidadPausa = document.getElementById('sel-calidad-pausa');
   const chkModoLibre = document.getElementById('chk-modo-libre');
@@ -751,6 +878,7 @@ async function iniciar() {
         final: fase.final,
         trazado: fase.trazado,
         entorno: fase.entorno,
+        esDesafio: !!fase.esDesafio,
         inicioCorto: fase.inicioCorto,
         variarBloques: fase.variarBloques,
         hora: fase.hora != null ? fase.hora : mundo.hora,
@@ -768,6 +896,7 @@ async function iniciar() {
     esc = escCreado;
     escena3d.construir(esc);
     colisiones = prepararColisionesNivel(esc, E);
+    construirHitosAvance();
     const tiempoLimite = fase.tiempoContra || Math.round((fase.metaTiempo || 100) * 0.85);
     estado = crearEstadoJugador(colisiones, {
       contrarreloj: modoContrarreloj,
@@ -775,6 +904,17 @@ async function iniciar() {
       modoAyuda: progreso.datos.modoAyuda
     });
     visualizadorFantasma.detener();
+    visualizadorFantasmaRecord.detener();
+    grabacionCarrera = [[0, estado.x, estado.y, estado.z, estado.yaw]];
+    relojMuestraGrabacion = 0;
+    estadosRastrilloPrev.clear();
+    cascadasNivel = (esc.elementos || [])
+      .filter(el => el.tipo === 'cortina_cascada')
+      .map(el => ({ x: el.x, z: el.z }));
+    if (modoContrarreloj && !fase.aleatoria) {
+      const regFant = progreso.obtenerFantasmaRecord(fase.id);
+      if (regFant) visualizadorFantasmaRecord.iniciar(regFant);
+    }
     while (grupoAtaquesEnemigos.children.length) {
       grupoAtaquesEnemigos.remove(grupoAtaquesEnemigos.children[0]);
     }
@@ -784,11 +924,13 @@ async function iniciar() {
       const obj = escena3d.objetos.get(aro.id);
       if (obj) obj.visible = modoContrarreloj;
     }
+    reiniciarClimaAmbiental(mundo.bioma || 'templado', true, estado.x, estado.y, estado.z);
     animTrampolines.clear();
     firmaPoderesHud = '';
     if (elPoderes) elPoderes.innerHTML = '';
     if (elCombo) elCombo.hidden = true;
     if (pillTiempo) pillTiempo.classList.remove('alerta-tiempo');
+    if (hudJefe) hudJefe.hidden = true;
     camara.reiniciarA(estado);
     const prefijoContra = modoContrarreloj ? '⏱ ' : '';
     elFase.textContent = fase.aleatoria
@@ -897,6 +1039,7 @@ async function iniciar() {
     elPalanca: document.getElementById('palanca'),
     elBotonSalto: document.getElementById('btn-salto-movil'),
     elBotonImpulso: document.getElementById('btn-impulso-movil'),
+    elBotonPicado: document.getElementById('btn-picado-movil'),
     alPausar: () => alternarPausa(),
     alReiniciar: () => {
       if (modoActual !== 'jugando') return;
@@ -1147,6 +1290,68 @@ async function iniciar() {
         matBoca.emissiveIntensity = gs.estadoGeiser === 'activo' ? 1.55 : (gs.estadoGeiser === 'aviso' ? 1.22 : 0.65);
       }
     }
+
+    for (const r of colisiones.rastrillos || []) {
+      const obj = escena3d.objetos.get(r.id);
+      const reja = obj?.children[0]?.userData?.rejaRastrillo || obj?.userData?.rejaRastrillo;
+      if (reja) {
+        reja.position.y = r.alturaLibre;
+        reja.position.x = r.estadoRastrillo === 'aviso' ? Math.sin(tP * 48) * 0.045 : 0;
+      }
+    }
+
+    for (const m of colisiones.mecanismos || []) {
+      const obj = escena3d.objetos.get(m.id);
+      if (!obj) continue;
+      const ud = obj.children[0]?.userData || obj.userData;
+      const activo = m.tActivo > 0;
+      if (ud?.placaMovil) ud.placaMovil.position.y = activo ? 0.14 : 0.24;
+      if (ud?.brazoPalanca) ud.brazoPalanca.rotation.z = activo ? 0.48 : -0.45;
+      if (ud?.matLuzMecanismo) {
+        ud.matLuzMecanismo.color.set(activo ? '#22c55e' : '#f59e0b');
+        ud.matLuzMecanismo.emissive.set(activo ? '#22c55e' : '#f59e0b');
+        ud.matLuzMecanismo.emissiveIntensity = activo ? 1.8 : 1.1;
+      }
+    }
+
+    if (colisiones.jefe) {
+      const jf = colisiones.jefe;
+      const objJ = escena3d.objetos.get(jf.id);
+      if (objJ) {
+        objJ.visible = jf.estado !== 'derrotado';
+        if (objJ.visible) {
+          objJ.position.set(jf.x, jf.y + (jf.saltoY || 0), jf.z);
+          objJ.rotation.y = jf.yawVista;
+          const ud = objJ.children[0]?.userData || objJ.userData;
+          if (ud?.haloMareoJefe) {
+            ud.haloMareoJefe.visible = jf.estado === 'aturdido';
+            if (ud.haloMareoJefe.visible) ud.haloMareoJefe.rotation.y = tP * 7.5;
+          }
+          if (ud?.matNucleoJefe) {
+            const colN = jf.estado === 'aturdido'
+              ? '#fde047'
+              : (jf.estado === 'aviso' || jf.estado.startsWith('ataque_'))
+                ? '#ef4444'
+                : ud.colorNucleoBase;
+            ud.matNucleoJefe.color.set(colN);
+            ud.matNucleoJefe.emissive.set(colN);
+          }
+          if (ud?.cuerpoJefe) {
+            const latido = jf.estado === 'aturdido' ? Math.sin(tP * 20) * 0.08 : 0;
+            ud.cuerpoJefe.rotation.z = latido;
+            ud.cuerpoJefe.scale.y = jf.invuln > 0 ? 0.72 : 1.0;
+          }
+        }
+      }
+      if (colisiones.meta) {
+        const objMeta = escena3d.objetos.get(colisiones.meta.id);
+        const barrera = objMeta?.children[0]?.userData?.barreraJefe || objMeta?.userData?.barreraJefe;
+        if (barrera) {
+          barrera.visible = jf.estado !== 'derrotado';
+          if (barrera.visible) barrera.material.opacity = 0.24 + Math.sin(tP * 6) * 0.09;
+        }
+      }
+    }
   }
 
   const ETIQUETAS_PODER = {
@@ -1185,6 +1390,20 @@ async function iniciar() {
       elAvanceRelleno.style.width = `${pct}%`;
       elAvanceTxt.textContent = `${pct}%`;
     }
+    for (const item of hitosHudDom) {
+      const h = item.h;
+      let comp = false;
+      if (h.tipo === 'checkpoint') {
+        const cp = (colisiones.checkpoints || []).find(c => c.id === h.id);
+        comp = !!(cp && cp.activado);
+      } else if (h.tipo === 'gema') {
+        const gm = (colisiones.gemasSecretas || []).find(g => g.id === h.id);
+        comp = !!(gm && gm.recogida);
+      } else if (h.tipo === 'jefe') {
+        comp = !!(colisiones.jefe && colisiones.jefe.estado === 'derrotado');
+      }
+      item.el.classList.toggle('completado', comp);
+    }
     if (elCombo) {
       if (estado.comboMonedas >= 2) {
         elCombo.hidden = false;
@@ -1208,6 +1427,24 @@ async function iniciar() {
           .join('');
       }
     }
+    if (hudJefe) {
+      const jf = colisiones.jefe;
+      const mostrarJefe = !!(jf && jf.despierto && jf.estado !== 'derrotado' && modoActual === 'jugando');
+      hudJefe.hidden = !mostrarJefe;
+      if (mostrarJefe) {
+        if (hudJefeNombre) hudJefeNombre.textContent = jf.nombre;
+        if (hudJefeEstado) {
+          hudJefeEstado.textContent = jf.estado === 'aturdido'
+            ? '💫 ¡Vulnerable! Salta encima o haz picado'
+            : jf.estado === 'aviso' || jf.estado.startsWith('ataque_')
+              ? '⚠ ¡Atacando!'
+              : `Vida ${jf.vida}/${jf.vidaMax}`;
+        }
+        if (hudJefeBarra) {
+          hudJefeBarra.style.width = `${Math.max(0, Math.round((jf.vida / Math.max(1, jf.vidaMax)) * 100))}%`;
+        }
+      }
+    }
   }
 
   function procesarEventos(eventos) {
@@ -1221,6 +1458,57 @@ async function iniciar() {
         sonido.dobleSalto();
         particulas.ondaAerea(estado.x, estado.y + 0.08, estado.z, '#7dd3fc');
         vibrar([10, 18, 12]);
+      } else if (ev === 'salto_pared') {
+        sonido.saltoPared();
+        particulas.ondaAerea(estado.x, estado.y + 0.5, estado.z, '#bae6fd');
+        vibrar(14);
+      } else if (ev === 'agarre_cornisa') {
+        sonido.agarreCornisa();
+        particulas.polvo(estado.x, estado.y + 0.9, estado.z, 4, colorPolvo('roca', mundoActual.bioma));
+        vibrar(8);
+      } else if (ev === 'subir_cornisa') {
+        sonido.salto();
+        vibrar(10);
+      } else if (ev === 'inicio_picado') {
+        sonido.picadoInicio();
+        particulas.destello(estado.x, estado.y + 0.7, estado.z, '#e879f9', 10);
+      } else if (ev && ev.tipo === 'impacto_picado') {
+        sonido.picadoImpacto();
+        particulas.anilloPolvo(ev.x, ev.y + 0.08, ev.z, '#f0abfc', 18);
+        camara.sacudir(0.24, 0.22);
+        vibrar([20, 14, 24]);
+      } else if (ev && ev.tipo === 'mecanismo_activado') {
+        sonido.mecanismo();
+        particulas.destello(ev.x, ev.y + 0.5, ev.z, '#4ade80', 18);
+        vibrar([16, 16, 20]);
+        mostrarAviso(
+          ev.efecto === 'abrir_rastrillo'
+            ? `⚙ ¡Rastrillo abierto durante ${Math.round(ev.duracion)} s!`
+            : `⚙ ¡Trampas de pinchos desactivadas (${Math.round(ev.duracion)} s)!`,
+          1900
+        );
+      } else if (ev && ev.tipo === 'jefe_despierta') {
+        sonido.jefeRuge();
+        camara.sacudir(0.22, 0.28);
+        mostrarAviso(`👑 ¡${ev.nombre} defiende la cumbre!`, 2300);
+      } else if (ev && ev.tipo === 'jefe_ataque') {
+        sonido.jefeRuge();
+      } else if (ev && ev.tipo === 'jefe_golpeado') {
+        sonido.jefeGolpe();
+        particulas.destello(ev.x, ev.y, ev.z, '#fde047', 22);
+        camara.sacudir(0.26, 0.24);
+        vibrar([24, 20, 28]);
+        mostrarAviso(`💥 ¡Golpe al guardián! (${ev.vida}/${ev.vidaMax})`, 1600);
+      } else if (ev && ev.tipo === 'jefe_derrotado') {
+        sonido.jefeDerrotado();
+        particulas.destello(ev.x, ev.y, ev.z, '#fde047', 34);
+        particulas.anilloPolvo(ev.x, ev.y - 0.6, ev.z, '#4ade80', 22);
+        camara.sacudir(0.32, 0.34);
+        vibrar([30, 20, 40, 20, 50]);
+        mostrarAviso(`🏆 ¡${ev.nombre} derrotado! ¡Camino a la meta libre!`, 2400);
+      } else if (ev === 'meta_bloqueada_jefe') {
+        sonido.golpe();
+        mostrarAviso('🔒 ¡Derrota al guardián de la cumbre para cruzar la meta!', 2000);
       } else if (ev === 'impulso_dash') {
         sonido.impulso();
         particulas.destello(estado.x, estado.y + 0.55, estado.z, '#22d3ee', 12);
@@ -1245,6 +1533,21 @@ async function iniciar() {
         particulas.destello(estado.x, estado.y + 0.8, estado.z, col, 18);
         vibrar(20);
         mostrarAviso(txt, 1700);
+      } else if (ev && ev.tipo === 'gema_secreta') {
+        const obj = escena3d.objetos.get(ev.id);
+        if (obj) obj.visible = false;
+        sonido.gemaSecreta();
+        particulas.destello(ev.x, ev.y, ev.z, '#10b981', 16);
+        vibrar([16, 20, 24]);
+        if (faseActual && !faseActual.aleatoria) {
+          progreso.registrarGemaSecreta(faseActual.id, ev.id);
+        }
+        mostrarAviso(
+          estado.modoContrarreloj
+            ? '💎 ¡Gema secreta! +5 monedas, +4 s y Turbo'
+            : '💎 ¡Gema secreta! +5 monedas y Turbo',
+          2200
+        );
       } else if (ev && ev.tipo === 'estrella_aldea') {
         const obj = escena3d.objetos.get(ev.id);
         if (obj) obj.visible = false;
@@ -1290,7 +1593,9 @@ async function iniciar() {
           vibrar([28, 20, 42]);
           const msgP = ev.causa === 'golpe_puas_criatura'
             ? '🦔 ¡Ay, tenía las púas fuera! Espera a que las esconda'
-            : '🗡 ¡Ay, qué pinchazo! Vuelta al control';
+            : ev.causa === 'golpe_rastrillo'
+              ? '⛓ ¡Atrapado por el rastrillo del castillo!'
+              : '🗡 ¡Ay, qué pinchazo! Vuelta al control';
           mostrarAviso(msgP, 1650);
         } else {
           sonido.lanzado();
@@ -1303,6 +1608,7 @@ async function iniciar() {
             : ev.causa === 'golpe_roca' ? '🪨 ¡Arrollado por la roca de la cueva!'
             : ev.causa === 'golpe_pendulo' ? '🪓 ¡Lanzado por el péndulo!'
             : ev.causa === 'golpe_geiser' ? '🌋 ¡Por los aires con el géiser!'
+            : ev.causa === 'golpe_jefe' ? '👑 ¡Golpeado por el guardián! Esquiva y salta encima cuando se maree'
             : '💫 ¡Por los aires con las aspas!';
           mostrarAviso(msgL, 1650);
         }
@@ -1404,13 +1710,19 @@ async function iniciar() {
         let bloqueContra = '';
         if (estado.modoContrarreloj) {
           let medalla;
+          let fantasmaGuardado = false;
           if (esAleatoria) {
             const limite = faseActual.tiempoContra || Math.round(faseActual.metaTiempo * 0.68);
             medalla = estado.tiempoRestante >= limite * 0.25 ? 'oro' : (estado.tiempoRestante >= limite * 0.1 ? 'plata' : 'bronce');
           } else {
             medalla = progreso.registrarVictoriaContrarreloj(faseActual, estado.tiempoNivel, estado.tiempoRestante).medalla;
+            if (grabacionCarrera.length >= 2) {
+              grabacionCarrera.push([estado.tiempoNivel, estado.x, estado.y, estado.z, estado.yaw]);
+              fantasmaGuardado = progreso.guardarFantasmaRecord(faseActual.id, estado.tiempoNivel, grabacionCarrera);
+            }
           }
-          bloqueContra = `<div class="criterio-ok">⏱ Contrarreloj superado · Medalla ${medalla} (+${formatearTiempo(estado.tiempoRestante)} sobrantes)</div>`;
+          const avisoFant = fantasmaGuardado ? '<div class="criterio-ok">👻 ¡Nuevo fantasma de récord guardado!</div>' : '';
+          bloqueContra = `<div class="criterio-ok">⏱ Contrarreloj superado · Medalla ${medalla} (+${formatearTiempo(estado.tiempoRestante)} sobrantes)</div>${avisoFant}`;
         }
         document.getElementById('meta-estrellas-fila').innerHTML = textoEstrellas(res.estrellas);
         document.getElementById('meta-titulo').textContent = estado.modoContrarreloj
@@ -1501,6 +1813,7 @@ async function iniciar() {
     progreso,
     sonido,
     fantasma: visualizadorFantasma,
+    fantasmaRecord: visualizadorFantasmaRecord,
     get esc() { return esc; },
     escena3d,
     camara,
@@ -1509,6 +1822,7 @@ async function iniciar() {
     get faseActual() { return faseActual; },
     get estado() { return estado; },
     get colisiones() { return colisiones; },
+    get climaTipo() { return instClima.visible ? climaTipoActual : null; },
     get personaje() { return gestorPersonaje; },
     cargarFasePorId: (id, opts) => {
       const { mundo, fase } = obtenerFase(id);
@@ -1541,6 +1855,7 @@ async function iniciar() {
 
     if (modoActual === 'menu') {
       relojFondo += dt;
+      sonido.actualizarAmbiente({ intensidadAgua: 0, enCueva: false, pausado: true, enMenu: true });
       // Cámara panorámica girando suavemente sobre el escenario en los menús
       const rad = 115;
       const cx = Math.cos(relojFondo * 0.14) * rad;
@@ -1567,6 +1882,7 @@ async function iniciar() {
           moverZ: bloqueado ? 0 : mundoDir.moverZ,
           saltar: bloqueado ? false : ent.saltar,
           impulso: bloqueado ? false : ent.impulso,
+          picado: bloqueado ? false : ent.picado,
           dtReal: dt
         },
         dtSim,
@@ -1599,10 +1915,55 @@ async function iniciar() {
       ultimoInfoGuia = calcularRumboGuia(estado, colisiones, dt);
       gestorPersonaje.actualizar(estado, dt, infoSombra, ultimoInfoGuia);
       visualizadorFantasma.actualizar(dt);
+
+      // Muestreo de carrera (10 Hz) y reproducción en paralelo del fantasma de récord en Contrarreloj
+      if (!bloqueado && grabacionCarrera.length < 1400) {
+        relojMuestraGrabacion += dtSim;
+        if (relojMuestraGrabacion >= 0.10) {
+          relojMuestraGrabacion -= 0.10;
+          grabacionCarrera.push([estado.tiempoNivel, estado.x, estado.y, estado.z, estado.yaw]);
+        }
+      }
+      if (visualizadorFantasmaRecord.activo) {
+        visualizadorFantasmaRecord.actualizar(estado.tiempoNivel);
+      }
+
+      // Chirrido metálico al cerrarse un rastrillo cercano y rumor ambiental de cascadas/fosos/cuevas
+      for (const r of colisiones.rastrillos || []) {
+        const prevR = estadosRastrilloPrev.get(r.id);
+        estadosRastrilloPrev.set(r.id, r.estadoRastrillo);
+        if (prevR && prevR !== 'aviso' && r.estadoRastrillo === 'aviso') {
+          if (Math.hypot(estado.x - r.x, estado.z - r.z) < 26) {
+            sonido.chirridoRastrillo();
+          }
+        }
+      }
+      let intensidadAgua = 0;
+      for (const c of cascadasNivel) {
+        const d = Math.hypot(estado.x - c.x, estado.z - c.z);
+        if (d < 26) intensidadAgua = Math.max(intensidadAgua, 1 - d / 26);
+      }
+      for (const a of colisiones.aguas || []) {
+        const d = Math.hypot(estado.x - a.x, estado.z - a.z);
+        if (d < 18) intensidadAgua = Math.max(intensidadAgua, (1 - d / 18) * 0.68);
+      }
+      for (const l of colisiones.lagos || []) {
+        const d = Math.hypot(estado.x - l.x, estado.z - l.z) - (l.radio || 18);
+        if (d < 14) intensidadAgua = Math.max(intensidadAgua, Math.max(0, 1 - Math.max(0, d) / 14) * 0.55);
+      }
+      const finEnCurso = !modalMeta.hidden || !!(modalTiempoAgotado && !modalTiempoAgotado.hidden);
+      sonido.actualizarAmbiente({
+        intensidadAgua,
+        enCueva: !!estado.enCueva,
+        pausado: finEnCurso,
+        enMenu: false
+      });
+
       particulas.actualizar(dt);
+      actualizarClimaAmbiental(dt, estado.x, estado.y, estado.z);
       sonido.actualizarEstadoJuego({
         enMenu: false,
-        pausado: !modalMeta.hidden || !!(modalTiempoAgotado && !modalTiempoAgotado.hidden),
+        pausado: finEnCurso,
         contrarreloj: estado.modoContrarreloj,
         tiempoRestante: estado.tiempoRestante,
         turbo: estado.poderes.turbo > 0 || estado.enTobogan || estado.tTurboPad > 0
@@ -1611,6 +1972,7 @@ async function iniciar() {
       escena3d.actualizarSombrasJugador(estado.x, estado.y, estado.z);
       escena3d.actualizar(dt, camera);
     } else {
+      sonido.actualizarAmbiente({ intensidadAgua: 0, enCueva: false, pausado: true, enMenu: false });
       sonido.actualizarEstadoJuego({
         enMenu: false,
         pausado: true,

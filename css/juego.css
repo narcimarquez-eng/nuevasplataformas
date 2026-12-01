@@ -641,6 +641,85 @@ html, body {
   background: rgba(14, 165, 233, 0.72);
 }
 
+.btn-picado-movil {
+  position: fixed;
+  right: max(156px, calc(env(safe-area-inset-right) + 154px));
+  bottom: max(122px, calc(env(safe-area-inset-bottom) + 122px));
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  border: 2px solid rgba(232, 121, 249, 0.58);
+  background: rgba(147, 51, 234, 0.42);
+  backdrop-filter: blur(6px);
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72);
+  font-weight: 900;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.btn-picado-movil.pulsado,
+.btn-picado-movil:active {
+  transform: scale(0.93);
+  background: rgba(147, 51, 234, 0.72);
+}
+
+/* Barra de jefe de bioma */
+.hud-jefe {
+  position: fixed;
+  top: max(92px, calc(env(safe-area-inset-top) + 92px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, 84vw);
+  padding: 7px 14px 9px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(10px) saturate(1.2);
+  border: 1px solid rgba(251, 146, 60, 0.52);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+  z-index: 22;
+  pointer-events: none;
+}
+
+.hud-jefe-cab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+  font-size: 12.5px;
+}
+
+.hud-jefe-cab strong {
+  color: #fed7aa;
+  letter-spacing: 0.02em;
+}
+
+.hud-jefe-cab span {
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hud-jefe-pista {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.hud-jefe-barra {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ef4444, #f97316, #facc15);
+  transition: width 0.2s ease;
+}
+
 /* Modales */
 .modal,
 .overlay-orientacion {
@@ -1030,12 +1109,96 @@ html, body {
   gap: 8px;
 }
 
+.barra-avance-env {
+  position: relative;
+  width: 92px;
+  height: 10px;
+  display: flex;
+  align-items: center;
+}
+
 .barra-avance {
-  width: 68px;
+  width: 100%;
   height: 8px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
+}
+
+.barra-avance-hitos {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hito-barra {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 2px;
+  box-shadow: 0 0 4px rgba(15, 23, 42, 0.85);
+}
+
+.hito-checkpoint {
+  width: 4px;
+  height: 11px;
+  background: #e2e8f0;
+  border: 1px solid rgba(15, 23, 42, 0.7);
+}
+
+.hito-checkpoint.completado {
+  background: #4ade80;
+  box-shadow: 0 0 6px #4ade80;
+}
+
+.hito-tramo {
+  width: 3px;
+  height: 8px;
+  background: #94a3b8;
+  opacity: 0.9;
+}
+
+.hito-tramo.sub-castillo {
+  background: #f59e0b;
+}
+
+.hito-tramo.sub-aldea {
+  background: #fde047;
+}
+
+.hito-tramo.sub-muralla {
+  background: #cbd5e1;
+}
+
+.hito-tramo.sub-cueva {
+  background: #38bdf8;
+}
+
+.hito-gema {
+  width: 7px;
+  height: 7px;
+  background: #10b981;
+  border: 1px solid #d1fae5;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.hito-gema.completado {
+  background: #fef08a;
+  border-color: #10b981;
+  box-shadow: 0 0 6px #6ee7b7;
+}
+
+.hito-jefe {
+  width: 8px;
+  height: 8px;
+  background: #ef4444;
+  border: 1px solid #fde047;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.hito-jefe.completado {
+  background: #facc15;
+  border-color: #ffffff;
 }
 
 .barra-avance-relleno {
@@ -1199,6 +1362,9 @@ html, body {
   .pill {
     padding: 5px 9px;
     font-size: 12px;
+  }
+  .barra-avance-env {
+    width: 64px;
   }
   .btn-hud {
     padding: 6px 10px;

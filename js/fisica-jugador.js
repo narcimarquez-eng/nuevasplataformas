@@ -77,9 +77,14 @@ export function prepararColisionesNivel(esc, Escenario) {
   const ondasEnemigas = [];
   const pendulos = [];
   const geiseres = [];
+  const rastrillos = [];
+  const mecanismos = [];
+  let jefe = null;
   const arosTiempo = [];
   const estrellasAldea = [];
+  const gemasSecretas = [];
   const checkpoints = [];
+  const solidosCamara = [];
   let inicio = { x: 0, z: 0, y: Escenario.alturaEn(esc, 0, 0), rotY: 0 };
   let meta = null;
 
@@ -497,6 +502,60 @@ export function prepararColisionesNivel(esc, Escenario) {
         estadoGeiser: 'calma',
         intensidad: 0.08
       });
+    } else if (el.tipo === 'rastrillo_castillo') {
+      rastrillos.push({
+        id: el.id,
+        x: el.x,
+        yBase,
+        z: el.z,
+        cos,
+        sin,
+        semiancho: (p.ancho || 6.2) * 0.5,
+        alto: p.alto || 5.8,
+        periodo: p.periodo || 4.0,
+        fase: p.fase || 0,
+        alturaLibre: 3.35,
+        estadoRastrillo: 'abierto'
+      });
+    } else if (el.tipo === 'mecanismo') {
+      mecanismos.push({
+        id: el.id,
+        variante: p.variante || 'placa',
+        efecto: p.efecto || 'abrir_rastrillo',
+        x: el.x,
+        y: yBase,
+        z: el.z,
+        radio: p.radio || 1.45,
+        duracion: p.duracion || 9.0,
+        radioEfecto: p.radioEfecto || 28,
+        tActivo: 0
+      });
+    } else if (el.tipo === 'jefe_bioma') {
+      jefe = {
+        id: el.id,
+        especie: p.especie || 'golem',
+        nombre: el.nombre || p.nombre || 'Guardián de Bioma',
+        baseX: el.x,
+        baseY: yBase,
+        baseZ: el.z,
+        x: el.x,
+        y: yBase,
+        z: el.z,
+        saltoY: 0,
+        radio: 1.45,
+        alto: 2.75,
+        radioArena: p.radioArena || 8.5,
+        vidaMax: p.vidaMax || 3,
+        vida: p.vidaMax || 3,
+        estado: 'dormido',
+        tEstado: 0,
+        despierto: false,
+        ataqueIdx: 0,
+        yawVista: rad,
+        dirX: sin,
+        dirZ: cos,
+        invuln: 0
+      };
     } else if (el.tipo === 'aro_tiempo') {
       arosTiempo.push({
         id: el.id,
@@ -507,6 +566,36 @@ export function prepararColisionesNivel(esc, Escenario) {
         segundos: p.segundos || 5,
         usado: false
       });
+    } else if (el.tipo === 'gema_secreta') {
+      gemasSecretas.push({
+        id: el.id,
+        x: el.x,
+        y: yBase + 1.15,
+        z: el.z,
+        radio: 1.45 * (p.tam || 1),
+        recogida: false
+      });
+    } else if (el.tipo === 'torre_castillo') {
+      solidosCamara.push({
+        tipo: 'cilindro',
+        x: el.x,
+        z: el.z,
+        yBot: yBase - 0.5,
+        yTop: yBase + (p.alto || 8.5) + (p.conTejado !== false ? 3.4 : 0.6),
+        radio: (p.radio || 2.3) + 0.55
+      });
+    } else if (el.tipo === 'roca' || el.tipo === 'piedra') {
+      const radR = p.radio || p.tam || (p.escala ? p.escala * 1.2 : 0);
+      if (radR >= 1.0) {
+        solidosCamara.push({
+          tipo: 'cilindro',
+          x: el.x,
+          z: el.z,
+          yBot: yBase - 0.4,
+          yTop: yBase + (p.alto || radR * 1.5),
+          radio: radR + 0.45
+        });
+      }
     } else if (el.tipo === 'checkpoint') {
       checkpoints.push({
         id: el.id,
@@ -577,11 +666,16 @@ export function prepararColisionesNivel(esc, Escenario) {
     ondasEnemigas,
     pendulos,
     geiseres,
+    rastrillos,
+    mecanismos,
+    jefe,
     arosTiempo,
     estrellasAldea,
+    gemasSecretas,
     toboganesPuntos,
     cuevas,
     checkpoints,
+    solidosCamara,
     inicio,
     meta,
     tiempoPlataformas: 0,
@@ -609,6 +703,30 @@ export function crearEstadoJugador(colisiones, opts = {}) {
     enPlataforma: null,
     enImpulso: false,
     enPlaneo: false,
+    enPared: false,
+    tPared: 0,
+    tCooldownPared: 0,
+    paredNormalX: 0,
+    paredNormalZ: 1,
+    enAgarre: false,
+    agarrePlat: null,
+    agarrePlatPrevX: 0,
+    agarrePlatPrevY: 0,
+    agarrePlatPrevZ: 0,
+    agarreX: 0,
+    agarreTopY: 0,
+    agarreZ: 0,
+    agarreDentroX: 0,
+    agarreDentroZ: 0,
+    agarreNormalX: 0,
+    agarreNormalZ: 1,
+    tAgarre: 0,
+    tCooldownAgarre: 0,
+    enPicado: false,
+    fasePicado: '',
+    tPicado: 0,
+    tPostPicado: 0,
+    picadoPrevio: false,
     modoAyuda,
     dobleSaltoDisp: false,
     saltosAereosRestantes: 0,
@@ -650,6 +768,7 @@ export function crearEstadoJugador(colisiones, opts = {}) {
     comboMonedas: 0,
     tCombo: 0,
     monedasRecogidas: 0,
+    gemasSecretas: 0,
     criaturasAplastadas: 0,
     estrellasAldeaPorId: {},
     aldeasCompletadas: 0,
@@ -690,8 +809,8 @@ function pendienteEn(esc, Escenario, x, z) {
 function detectarSuperficie(esc, Escenario, estado) {
   if (estado.enPlataforma) {
     const est = estado.enPlataforma.estilo;
-    if (est === 'madera' || est === 'trampolin' || est === 'cornisa') return 'madera';
-    if (est === 'piedra' || est === 'turbo_suelo') return 'piedra';
+    if (est === 'madera' || est === 'trampolin' || est === 'cornisa' || est === 'puente_levadizo') return 'madera';
+    if (est === 'piedra' || est === 'turbo_suelo' || est === 'muralla_adarve') return 'piedra';
     if (est === 'balsa') {
       const b = esc.terreno.bioma;
       if (b === 'nevado') return 'nieve';
@@ -810,6 +929,17 @@ export function reaparecerJugador(estado, colisiones = null) {
   estado.enPlataforma = null;
   estado.enImpulso = false;
   estado.enPlaneo = false;
+  estado.enPared = false;
+  estado.tPared = 0;
+  estado.tCooldownPared = 0;
+  estado.enAgarre = false;
+  estado.agarrePlat = null;
+  estado.tAgarre = 0;
+  estado.tCooldownAgarre = 0;
+  estado.enPicado = false;
+  estado.fasePicado = '';
+  estado.tPicado = 0;
+  estado.tPostPicado = 0;
   estado.dobleSaltoDisp = false;
   estado.saltosAereosRestantes = 0;
   estado.tGiroDobleSalto = 0;
@@ -847,6 +977,20 @@ export function reaparecerJugador(estado, colisiones = null) {
         cr.estadoHabilidad = 'patrulla';
         cr.tEnfriaHab = 1.2;
       }
+    }
+    for (const m of colisiones.mecanismos || []) {
+      m.tActivo = 0;
+    }
+    if (colisiones.jefe && colisiones.jefe.estado !== 'derrotado') {
+      const jf = colisiones.jefe;
+      jf.x = jf.baseX;
+      jf.z = jf.baseZ;
+      jf.y = jf.baseY;
+      jf.saltoY = 0;
+      jf.invuln = 0;
+      jf.vida = jf.vidaMax;
+      jf.estado = jf.despierto ? 'patrulla' : 'dormido';
+      jf.tEstado = 0;
     }
   }
 }
@@ -905,6 +1049,9 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
   estado.tImpulsoDash = Math.max(0, (estado.tImpulsoDash || 0) - clampedDt);
   estado.tRecargaImpulso = Math.max(0, (estado.tRecargaImpulso || 0) - clampedDt);
   estado.tGiroDobleSalto = Math.max(0, (estado.tGiroDobleSalto || 0) - clampedDt);
+  estado.tPostPicado = Math.max(0, (estado.tPostPicado || 0) - clampedDt);
+  estado.tCooldownPared = Math.max(0, (estado.tCooldownPared || 0) - clampedDt);
+  estado.tCooldownAgarre = Math.max(0, (estado.tCooldownAgarre || 0) - clampedDt);
   if (estado.tCombo > 0) {
     estado.tCombo = Math.max(0, estado.tCombo - clampedDt);
     if (estado.tCombo === 0) estado.comboMonedas = 0;
@@ -912,6 +1059,8 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
 
   const pulsoSalto = !!entrada.saltar && !estado.saltoPrevio;
   estado.saltoPrevio = !!entrada.saltar;
+  const pulsoPicado = !!entrada.picado && !estado.picadoPrevio;
+  estado.picadoPrevio = !!entrada.picado;
   const bufferMax = estado.modoAyuda ? 0.24 : PARAMETROS_FISICA.jumpBuffer;
   if (pulsoSalto) estado.tBufferSalto = bufferMax;
   else estado.tBufferSalto = Math.max(0, estado.tBufferSalto - clampedDt);
@@ -921,11 +1070,28 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
   const dirZ = magEntrada > 0.01 ? (entrada.moverZ || 0) / Math.max(1, magEntrada) : 0;
   const intensidad = Math.min(1, magEntrada);
 
+  // Golpe en picado aéreo (C / botón PICADO)
+  if (pulsoPicado && !estado.enSuelo && !estado.enAgarre && !estado.enPicado && !estado.derrota
+    && !estado.metaAlcanzada && !estado.tiempoAgotado && !estado.esSimulacionBot) {
+    estado.enPicado = true;
+    estado.fasePicado = 'giro';
+    estado.tPicado = 0;
+    estado.enPared = false;
+    estado.tPared = 0;
+    estado.enPlaneo = false;
+    estado.enImpulso = false;
+    estado.tImpulsoDash = 0;
+    estado.vx *= 0.28;
+    estado.vz *= 0.28;
+    estado.vy = Math.max(estado.vy, 2.8);
+    eventos.push('inicio_picado');
+  }
+
   // Impulso / Dash (1 aéreo máximo hasta volver a pisar suelo)
   const pulsoImpulso = !!entrada.impulso && !estado.impulsoPrevio;
   estado.impulsoPrevio = !!entrada.impulso;
   if (pulsoImpulso && estado.tRecargaImpulso <= 0 && !estado.metaAlcanzada && !estado.tiempoAgotado
-    && (estado.enSuelo || !estado.impulsoAereoUsado)) {
+    && !estado.enAgarre && !estado.enPicado && (estado.enSuelo || !estado.impulsoAereoUsado)) {
     const dxDash = magEntrada > 0.1 ? dirX : Math.sin(estado.yaw);
     const dzDash = magEntrada > 0.1 ? dirZ : Math.cos(estado.yaw);
     const nDash = Math.hypot(dxDash, dzDash) || 1;
@@ -1108,12 +1274,14 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       estado.yaw += diff * Math.min(1, hDt * 14);
     }
 
-    // 2. Coyote time (ampliado en Modo ayuda), buffer de salto y doble salto nativo (triple con supersalto)
+    // 2. Coyote time (ampliado en Modo ayuda), buffer de salto, salto en pared y doble salto nativo
     const maxSaltosAire = (estado.poderes?.supersalto || 0) > 0 ? 2 : 1;
     const coyoteMax = estado.modoAyuda ? 0.28 : P.coyoteTime;
     if (estado.enSuelo) {
       estado.tCoyote = coyoteMax;
       estado.enPlaneo = false;
+      estado.enPared = false;
+      estado.tPared = 0;
       estado.saltosAereosRestantes = maxSaltosAire;
       estado.dobleSaltoDisp = true;
       estado.impulsoAereoUsado = false;
@@ -1121,9 +1289,68 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       estado.inerciaPlatZ = 0;
     } else {
       estado.tCoyote = Math.max(0, estado.tCoyote - hDt);
+      estado.tPared = Math.max(0, (estado.tPared || 0) - hDt);
+      estado.enPared = estado.tPared > 0.01 && estado.vy <= 1.2 && !estado.enAgarre && !estado.enPicado;
     }
 
     const vSaltoEf = (estado.poderes?.supersalto || 0) > 0 ? 14.2 : P.vSalto;
+    if (estado.enAgarre) {
+      estado.tAgarre += hDt;
+      if (estado.agarrePlat) {
+        if (estado.agarrePlat.estadoFragil === 'caida') {
+          estado.enAgarre = false;
+          estado.agarrePlat = null;
+          estado.tCooldownAgarre = 0.35;
+        } else {
+          const dpx = estado.agarrePlat.x - estado.agarrePlatPrevX;
+          const dpy = estado.agarrePlat.yTop - estado.agarrePlatPrevY;
+          const dpz = estado.agarrePlat.z - estado.agarrePlatPrevZ;
+          estado.x += dpx; estado.y += dpy; estado.z += dpz;
+          estado.agarreX += dpx; estado.agarreTopY += dpy; estado.agarreZ += dpz;
+          estado.agarreDentroX += dpx; estado.agarreDentroZ += dpz;
+          estado.agarrePlatPrevX = estado.agarrePlat.x;
+          estado.agarrePlatPrevY = estado.agarrePlat.yTop;
+          estado.agarrePlatPrevZ = estado.agarrePlat.z;
+        }
+      }
+      let saltoConsumidoAgarre = false;
+      if (estado.enAgarre) {
+        const dotIn = dirX * (-estado.agarreNormalX) + dirZ * (-estado.agarreNormalZ);
+        if (estado.tBufferSalto > 0 || (dotIn > 0.35 && estado.tAgarre > 0.14)) {
+          estado.x = estado.agarreDentroX;
+          estado.z = estado.agarreDentroZ;
+          estado.y = estado.agarreTopY + 0.04;
+          estado.vx = (-estado.agarreNormalX) * 2.2;
+          estado.vz = (-estado.agarreNormalZ) * 2.2;
+          estado.vy = 0;
+          estado.enAgarre = false;
+          estado.enPlataforma = estado.agarrePlat || null;
+          estado.agarrePlat = null;
+          estado.enSuelo = true;
+          estado.saltando = false;
+          estado.tCoyote = coyoteMax;
+          estado.tBufferSalto = 0;
+          estado.tCooldownAgarre = 0.28;
+          estado.saltosAereosRestantes = maxSaltosAire;
+          estado.dobleSaltoDisp = true;
+          saltoConsumidoAgarre = true;
+          eventos.push('subir_cornisa');
+        } else if (pulsoPicado || (dotIn < -0.45 && estado.tAgarre > 0.18) || estado.tAgarre > 2.4) {
+          estado.enAgarre = false;
+          estado.agarrePlat = null;
+          estado.tCooldownAgarre = 0.42;
+          estado.vy = -1.5;
+        } else {
+          estado.vx = 0;
+          estado.vy = 0;
+          estado.vz = 0;
+          estado.yaw = Math.atan2(-estado.agarreNormalX, -estado.agarreNormalZ);
+          continue;
+        }
+      }
+      if (saltoConsumidoAgarre) continue;
+    }
+
     if (estado.tBufferSalto > 0 && estado.tCoyote > 0) {
       const pm = estado.enPlataforma;
       let impAscensor = 0;
@@ -1146,7 +1373,25 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       estado.saltosAereosRestantes = maxSaltosAire;
       estado.dobleSaltoDisp = true;
       eventos.push('salto');
-    } else if (pulsoSalto && p === 0 && estado.tCoyote <= 0 && (estado.saltosAereosRestantes || 0) > 0) {
+    } else if (estado.tBufferSalto > 0 && !estado.enSuelo && estado.tPared > 0 && estado.tCooldownPared <= 0 && !estado.enPicado) {
+      const nxp = estado.paredNormalX || 0;
+      const nzp = estado.paredNormalZ || 1;
+      estado.vx = nxp * 8.6;
+      estado.vz = nzp * 8.6;
+      estado.vy = Math.max(12.2, vSaltoEf * 0.98);
+      estado.yaw = Math.atan2(nxp, nzp);
+      estado.enSuelo = false;
+      estado.enPlataforma = null;
+      estado.enPared = false;
+      estado.tPared = 0;
+      estado.tCooldownPared = 0.18;
+      estado.tBufferSalto = 0;
+      estado.tGiroDobleSalto = 0.24;
+      estado.saltando = true;
+      estado.saltosAereosRestantes = maxSaltosAire;
+      estado.dobleSaltoDisp = true;
+      eventos.push('salto_pared');
+    } else if (pulsoSalto && p === 0 && estado.tCoyote <= 0 && !estado.enPicado && (estado.saltosAereosRestantes || 0) > 0) {
       estado.vy = (estado.poderes?.supersalto || 0) > 0 ? 12.6 : 10.9;
       estado.saltosAereosRestantes--;
       estado.dobleSaltoDisp = estado.saltosAereosRestantes > 0;
@@ -1162,10 +1407,21 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       eventos.push('doble_salto');
     }
 
-    // 3. Gravedad (con salto variable al soltar y planeo suave en Modo ayuda al mantener salto cayendo)
-    const planeando = !!(estado.modoAyuda && !estado.enSuelo && estado.vy <= 0 && entrada.saltar && !estado.metaAlcanzada);
+    // 3. Gravedad (picado rápido, planeo suave en Modo ayuda o salto variable)
+    const planeando = !!(estado.modoAyuda && !estado.enSuelo && !estado.enPicado && estado.vy <= 0 && entrada.saltar && !estado.metaAlcanzada);
     estado.enPlaneo = planeando;
-    if (planeando) {
+    if (estado.enPicado) {
+      estado.tPicado += hDt;
+      estado.vx *= Math.max(0, 1 - 10 * hDt);
+      estado.vz *= Math.max(0, 1 - 10 * hDt);
+      if (estado.tPicado < 0.16) {
+        estado.fasePicado = 'giro';
+        estado.vy = Math.max(-1.0, estado.vy - 18 * hDt);
+      } else {
+        estado.fasePicado = 'caida';
+        estado.vy = -24.5;
+      }
+    } else if (planeando) {
       estado.enImpulso = false;
       const gPlan = P.gCaida * 0.38;
       estado.vy = Math.max(-4.5, estado.vy - gPlan * hDt);
@@ -1177,6 +1433,9 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
         estado.enImpulso = false;
       }
       estado.vy = Math.max(-P.velCaidaMax, estado.vy - grav * hDt);
+      if (estado.enPared && estado.vy < -3.4) {
+        estado.vy = -3.4;
+      }
     }
 
     // 4. Desplazamiento horizontal + bloqueo en paredes escarpadas del terreno
@@ -1192,10 +1451,37 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
     const pendientePaso = distPaso > 0.005 ? subidaPaso / distPaso : 0;
 
     if (subidaPaso > 0.04 && (pendientePaso > P.pendienteMax || (subidaPaso > 0.25 && pend.mag > P.pendienteMax))) {
-      // Bloquear avance contra pared/cortado y permitir deslizar por la tangente
+      // Contacto con pared escarpada del terreno: permitir wall-jump o agarre de cornisa
       const nLen = pend.mag || 1;
       const nrmX = pend.gx / nLen;
       const nrmZ = pend.gz / nLen;
+      if (!estado.enSuelo && !estado.enAgarre && !estado.enPicado && !estado.esSimulacionBot && subidaPaso > 0.55) {
+        const axDentro = Math.max(-halfMap, Math.min(halfMap, nx + nrmX * 0.65));
+        const azDentro = Math.max(-halfMap, Math.min(halfMap, nz + nrmZ * 0.65));
+        const hArriba = Escenario.alturaEn(esc, axDentro, azDentro);
+        const pendArriba = pendienteEn(esc, Escenario, axDentro, azDentro);
+        const diffCornisa = hArriba - estado.y;
+        if (estado.tCooldownAgarre <= 0 && estado.vy <= 2.4 && diffCornisa >= 0.65 && diffCornisa <= 1.55 && pendArriba.mag <= P.pendienteMax) {
+          estado.enAgarre = true;
+          estado.agarrePlat = null;
+          estado.agarreX = prevX;
+          estado.agarreTopY = hArriba;
+          estado.agarreZ = prevZ;
+          estado.agarreDentroX = axDentro;
+          estado.agarreDentroZ = azDentro;
+          estado.agarreNormalX = -nrmX;
+          estado.agarreNormalZ = -nrmZ;
+          estado.tAgarre = 0;
+          estado.vx = 0; estado.vy = 0; estado.vz = 0;
+          estado.impulsoAereoUsado = false;
+          eventos.push('agarre_cornisa');
+        } else if (estado.tCooldownPared <= 0) {
+          estado.tPared = 0.18;
+          estado.paredNormalX = -nrmX;
+          estado.paredNormalZ = -nrmZ;
+        }
+      }
+      // Bloquear avance contra pared/cortado y permitir deslizar por la tangente
       const dot = estado.vx * nrmX + estado.vz * nrmZ;
       if (dot > 0) {
         estado.vx -= nrmX * dot;
@@ -1241,16 +1527,51 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
           } else {
             const penX = limX - ax;
             const penZ = limZ - az;
+            let normOutX = 0, normOutZ = 1, wDentro = null;
             if (penX < penZ) {
-              const nlx = lx >= 0 ? limX : -limX;
+              const sgL = lx >= 0 ? 1 : -1;
+              const nlx = sgL * limX;
               const w = aMundoObb(nlx, lz, pl);
               estado.x = w.x;
               estado.z = w.z;
+              normOutX = sgL * pl.cos;
+              normOutZ = -sgL * pl.sin;
+              wDentro = aMundoObb(sgL * Math.max(0, pl.semiancho - 0.42), lz, pl);
             } else {
-              const nlz = lz >= 0 ? limZ : -limZ;
+              const sgL = lz >= 0 ? 1 : -1;
+              const nlz = sgL * limZ;
               const w = aMundoObb(lx, nlz, pl);
               estado.x = w.x;
               estado.z = w.z;
+              normOutX = sgL * pl.sin;
+              normOutZ = sgL * pl.cos;
+              wDentro = aMundoObb(lx, sgL * Math.max(0, pl.semifondo - 0.42), pl);
+            }
+            const diffTope = pl.yTop - ny;
+            if (!estado.enSuelo && !estado.enAgarre && !estado.enPicado && !estado.esSimulacionBot) {
+              if (estado.tCooldownAgarre <= 0 && estado.vy <= 2.6 && pl.rebote <= 0
+                && diffTope >= 0.55 && diffTope <= 1.48 && wDentro) {
+                estado.enAgarre = true;
+                estado.agarrePlat = pl;
+                estado.agarrePlatPrevX = pl.x;
+                estado.agarrePlatPrevY = pl.yTop;
+                estado.agarrePlatPrevZ = pl.z;
+                estado.agarreX = estado.x;
+                estado.agarreTopY = pl.yTop;
+                estado.agarreZ = estado.z;
+                estado.agarreDentroX = wDentro.x;
+                estado.agarreDentroZ = wDentro.z;
+                estado.agarreNormalX = normOutX;
+                estado.agarreNormalZ = normOutZ;
+                estado.tAgarre = 0;
+                estado.vx = 0; estado.vy = 0; estado.vz = 0;
+                estado.impulsoAereoUsado = false;
+                eventos.push('agarre_cornisa');
+              } else if (diffTope > 0.65 && estado.tCooldownPared <= 0) {
+                estado.tPared = 0.18;
+                estado.paredNormalX = normOutX;
+                estado.paredNormalZ = normOutZ;
+              }
             }
           }
         }
@@ -1294,9 +1615,48 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
     }
 
     if (sueloY > -Infinity) {
+      const impactoConPicado = !!estado.enPicado && !(apoyaTerreno && estado.vy > 1.5);
+      if (impactoConPicado) {
+        estado.enPicado = false;
+        estado.fasePicado = '';
+        estado.tPostPicado = 0.16;
+        eventos.push({ tipo: 'impacto_picado', x: estado.x, y: sueloY, z: estado.z });
+        for (const cr of colisiones.criaturas || []) {
+          if (cr.estado !== 'activa') continue;
+          if (Math.hypot(estado.x - cr.x, estado.z - cr.z) <= 3.4 && Math.abs(sueloY - cr.y) <= 1.8) {
+            cr.estado = 'aplastada';
+            cr.tEstado = 0;
+            estado.criaturasAplastadas = (estado.criaturasAplastadas || 0) + 1;
+            eventos.push({ tipo: 'pisoton_criatura', id: cr.id, especie: cr.especie, x: cr.x, y: cr.y + 0.5, z: cr.z, porPicado: true });
+          }
+        }
+        for (const mec of colisiones.mecanismos || []) {
+          if (Math.hypot(estado.x - mec.x, estado.z - mec.z) <= mec.radio + 2.2 && Math.abs(sueloY - mec.y) <= 2.0) {
+            mec.tActivo = Math.max(mec.tActivo, mec.duracion + 3.0);
+            eventos.push({ tipo: 'mecanismo_activado', id: mec.id, efecto: mec.efecto, duracion: mec.tActivo, x: mec.x, y: mec.y, z: mec.z });
+          }
+        }
+        if (colisiones.jefe && colisiones.jefe.estado !== 'derrotado' && colisiones.jefe.invuln <= 0) {
+          const jf = colisiones.jefe;
+          if ((jf.estado === 'aturdido' || jf.estado === 'patrulla') && Math.hypot(estado.x - jf.x, estado.z - jf.z) <= 3.8 && Math.abs(sueloY - jf.y) <= 2.2) {
+            jf.vida = Math.max(0, jf.vida - 1);
+            jf.invuln = 1.1;
+            jf.saltoY = 0;
+            if (jf.vida <= 0) {
+              jf.estado = 'derrotado';
+              eventos.push({ tipo: 'jefe_derrotado', id: jf.id, nombre: jf.nombre, x: jf.x, y: jf.y + 1.4, z: jf.z });
+            } else {
+              jf.estado = 'patrulla';
+              jf.tEstado = 0.8;
+              eventos.push({ tipo: 'jefe_golpeado', id: jf.id, vida: jf.vida, vidaMax: jf.vidaMax, x: jf.x, y: jf.y + jf.alto, z: jf.z });
+            }
+          }
+        }
+      }
+
       if (platApoyo && platApoyo.rebote > 0) {
         ny = platApoyo.yTop + 0.05;
-        estado.vy = platApoyo.rebote;
+        estado.vy = platApoyo.rebote * (impactoConPicado ? 1.18 : 1.0);
         estado.enImpulso = true;
         estado.enSuelo = false;
         estado.enPlataforma = null;
@@ -1328,7 +1688,7 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
 
         if (platApoyo && platApoyo.fragil && platApoyo.estadoFragil === 'firme') {
           platApoyo.estadoFragil = 'temblando';
-          platApoyo.tFragil = 0;
+          platApoyo.tFragil = impactoConPicado ? Math.max(0, platApoyo.duracionTemblor - 0.05) : 0;
           eventos.push({ tipo: 'fragil_cruje', id: platApoyo.id });
         }
 
@@ -1423,6 +1783,20 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
           if (estado.modoContrarreloj) estado.tiempoRestante += 6;
         }
         eventos.push({ tipo: 'estrella_aldea', id: est.id, aldeaId: idA, cuenta, total: 3, completada });
+      }
+    }
+
+    // 7c-bis. Gemas secretas de ruta alta (+5 monedas, +4 s en Contrarreloj y Turbo 6 s)
+    for (const gema of colisiones.gemasSecretas || []) {
+      if (gema.recogida) continue;
+      const d = Math.hypot(estado.x - gema.x, (estado.y + 0.9) - gema.y, estado.z - gema.z);
+      if (d <= gema.radio) {
+        gema.recogida = true;
+        estado.gemasSecretas = (estado.gemasSecretas || 0) + 1;
+        estado.monedasRecogidas += 5;
+        estado.poderes.turbo = Math.max(estado.poderes.turbo || 0, 6.0);
+        if (estado.modoContrarreloj) estado.tiempoRestante += 4;
+        eventos.push({ tipo: 'gema_secreta', id: gema.id, x: gema.x, y: gema.y, z: gema.z });
       }
     }
 
@@ -1722,8 +2096,29 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       }
     }
 
-    // Trampas de pinchos retráctiles (reposo -> aviso asomando puntas -> activo letal)
+    // Mecanismos interactivos (placas de presión y palancas)
+    for (const m of colisiones.mecanismos || []) {
+      m.tActivo = Math.max(0, (m.tActivo || 0) - hDt);
+      if (!estado.esSimulacionBot && !estado.derrota) {
+        const distM = Math.hypot(estado.x - m.x, estado.z - m.z);
+        if (distM <= m.radio + P.radio && Math.abs(estado.y - m.y) <= 1.65 && m.tActivo <= 0.35) {
+          m.tActivo = m.duracion;
+          eventos.push({ tipo: 'mecanismo_activado', id: m.id, efecto: m.efecto, duracion: m.duracion, x: m.x, y: m.y, z: m.z });
+        }
+      }
+    }
+
+    // Trampas de pinchos retráctiles (pueden desactivarse temporalmente con una placa cercana)
     for (const trp of colisiones.trampasPinchos || []) {
+      const bloqueado = (colisiones.mecanismos || []).some(m =>
+        m.tActivo > 0 && m.efecto === 'desactivar_pinchos'
+        && Math.hypot(m.x - trp.x, m.z - trp.z) <= m.radioEfecto
+      );
+      if (bloqueado) {
+        trp.estadoPinchos = 'reposo';
+        trp.extension = 0.03;
+        continue;
+      }
       const u = ((((tPlat + trp.fase) % trp.periodo) + trp.periodo) % trp.periodo) / trp.periodo;
       if (u < 0.50) {
         trp.estadoPinchos = 'reposo';
@@ -1759,6 +2154,186 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
         gs.estadoGeiser = 'activo';
         const fE = (u - 0.72) / 0.28;
         gs.intensidad = Math.min(1, Math.sin(fE * Math.PI) * 1.35);
+      }
+    }
+
+    for (const r of colisiones.rastrillos || []) {
+      const mantenidoAbierto = (colisiones.mecanismos || []).some(m =>
+        m.tActivo > 0 && m.efecto === 'abrir_rastrillo'
+        && Math.hypot(m.x - r.x, m.z - r.z) <= m.radioEfecto
+      );
+      if (mantenidoAbierto) {
+        r.estadoRastrillo = 'abierto';
+        r.alturaLibre = 3.45;
+        continue;
+      }
+      const c = ((((tPlat + r.fase) % r.periodo) + r.periodo) % r.periodo) / r.periodo;
+      if (c < 0.48) {
+        r.estadoRastrillo = 'abierto';
+        r.alturaLibre = 3.35;
+      } else if (c < 0.62) {
+        r.estadoRastrillo = 'aviso';
+        r.alturaLibre = 3.15;
+      } else if (c < 0.72) {
+        r.estadoRastrillo = 'cerrado';
+        const f = (c - 0.62) / 0.10;
+        r.alturaLibre = 3.15 + (0.08 - 3.15) * f;
+      } else if (c < 0.88) {
+        r.estadoRastrillo = 'cerrado';
+        r.alturaLibre = 0.08;
+      } else {
+        r.estadoRastrillo = 'abierto';
+        const f = (c - 0.88) / 0.12;
+        r.alturaLibre = 0.08 + (3.35 - 0.08) * f;
+      }
+    }
+
+    // Guardián final de bioma en desafíos (X-5): 3 fases con embestida, salto sísmico y disparos
+    if (colisiones.jefe && colisiones.jefe.estado !== 'derrotado') {
+      const jf = colisiones.jefe;
+      jf.invuln = Math.max(0, (jf.invuln || 0) - hDt);
+      const dxJ = estado.x - jf.x;
+      const dzJ = estado.z - jf.z;
+      const distJ = Math.hypot(dxJ, dzJ);
+      const dyJ = Math.abs(estado.y - jf.baseY);
+
+      if (jf.estado === 'dormido') {
+        if (!estado.esSimulacionBot && distJ <= 22 && dyJ <= 5.5) {
+          jf.despierto = true;
+          jf.estado = 'patrulla';
+          jf.tEstado = 1.6;
+          eventos.push({ tipo: 'jefe_despierta', id: jf.id, nombre: jf.nombre });
+        }
+      } else if (!estado.esSimulacionBot && !estado.derrota) {
+        jf.tEstado -= hDt;
+        const nivelFuria = jf.vidaMax - jf.vida; // 0, 1 o 2 según fases
+        if (jf.estado === 'patrulla') {
+          if (distJ > 0.25) {
+            jf.dirX = dxJ / distJ;
+            jf.dirZ = dzJ / distJ;
+            jf.yawVista = Math.atan2(jf.dirX, jf.dirZ);
+            const vPat = 2.1 + nivelFuria * 0.55;
+            const nxJ = jf.x + jf.dirX * vPat * hDt;
+            const nzJ = jf.z + jf.dirZ * vPat * hDt;
+            if (Math.hypot(nxJ - jf.baseX, nzJ - jf.baseZ) <= jf.radioArena) {
+              jf.x = nxJ;
+              jf.z = nzJ;
+            }
+          }
+          jf.y = Math.max(jf.baseY - 0.6, Escenario.alturaEn(esc, jf.x, jf.z));
+          jf.saltoY = 0;
+          if (jf.tEstado <= 0) {
+            jf.estado = 'aviso';
+            jf.tEstado = Math.max(0.45, 0.72 - nivelFuria * 0.12);
+            jf.ataqueIdx = (jf.ataqueIdx + 1) % 3;
+          }
+        } else if (jf.estado === 'aviso') {
+          if (distJ > 0.2) {
+            jf.dirX = dxJ / distJ;
+            jf.dirZ = dzJ / distJ;
+            jf.yawVista = Math.atan2(jf.dirX, jf.dirZ);
+          }
+          jf.saltoY = Math.abs(Math.sin(tPlat * 26)) * 0.14;
+          if (jf.tEstado <= 0) {
+            jf.saltoY = 0;
+            if (jf.ataqueIdx === 0) {
+              jf.estado = 'ataque_embestida';
+              jf.tEstado = 0.72;
+              eventos.push({ tipo: 'jefe_ataque', id: jf.id, modo: 'embestida' });
+            } else if (jf.ataqueIdx === 1) {
+              jf.estado = 'ataque_salto';
+              jf.tEstado = 0.78;
+              eventos.push({ tipo: 'jefe_ataque', id: jf.id, modo: 'salto' });
+            } else {
+              jf.estado = 'aturdido';
+              jf.tEstado = 2.3;
+              for (const offA of [-0.35, 0, 0.35]) {
+                const angP = jf.yawVista + offA;
+                colisiones.proyectilesEnemigos.push({
+                  x: jf.x + Math.sin(angP) * 1.4,
+                  y: jf.y + 1.45,
+                  z: jf.z + Math.cos(angP) * 1.4,
+                  vx: Math.sin(angP) * (7.2 + nivelFuria * 0.8),
+                  vy: 4.8,
+                  vz: Math.cos(angP) * (7.2 + nivelFuria * 0.8),
+                  radio: 0.42,
+                  esFuego: jf.especie === 'titan_magma',
+                  vida: 2.1
+                });
+              }
+              eventos.push({ tipo: 'jefe_ataque', id: jf.id, modo: 'disparo' });
+            }
+          }
+        } else if (jf.estado === 'ataque_embestida') {
+          const vEmb = 10.6 + nivelFuria * 1.4;
+          const nxJ = jf.x + jf.dirX * vEmb * hDt;
+          const nzJ = jf.z + jf.dirZ * vEmb * hDt;
+          if (Math.hypot(nxJ - jf.baseX, nzJ - jf.baseZ) <= jf.radioArena + 1.2) {
+            jf.x = nxJ;
+            jf.z = nzJ;
+            jf.y = Math.max(jf.baseY - 0.6, Escenario.alturaEn(esc, jf.x, jf.z));
+          } else {
+            jf.tEstado = 0;
+          }
+          if (jf.tEstado <= 0) {
+            jf.estado = 'aturdido';
+            jf.tEstado = 2.5;
+          }
+        } else if (jf.estado === 'ataque_salto') {
+          const prog = Math.max(0, Math.min(1, 1 - jf.tEstado / 0.78));
+          jf.saltoY = Math.sin(prog * Math.PI) * 3.1;
+          if (jf.tEstado <= 0) {
+            jf.saltoY = 0;
+            jf.estado = 'aturdido';
+            jf.tEstado = 2.5;
+            colisiones.ondasEnemigas.push({
+              x: jf.x,
+              y: jf.y + 0.14,
+              z: jf.z,
+              radio: 0.9,
+              radioMax: 6.4,
+              vel: 7.4
+            });
+            eventos.push({ tipo: 'enemigo_onda', id: jf.id, x: jf.x, y: jf.y, z: jf.z });
+          }
+        } else if (jf.estado === 'aturdido') {
+          jf.saltoY = 0;
+          if (jf.tEstado <= 0) {
+            jf.estado = 'patrulla';
+            jf.tEstado = Math.max(1.2, 2.0 - nivelFuria * 0.25);
+          }
+        }
+
+        // Colisión jugador <-> guardián de bioma
+        const yRealJ = jf.y + (jf.saltoY || 0);
+        const distRealJ = Math.hypot(estado.x - jf.x, estado.z - jf.z);
+        if (distRealJ <= P.radio + jf.radio + 0.25) {
+          const desdeArribaJ = estado.vy <= 1.5 && estado.y >= yRealJ + jf.alto * 0.54 && estado.y <= yRealJ + jf.alto + 0.85;
+          if (desdeArribaJ && jf.invuln <= 0 && (jf.estado === 'aturdido' || jf.estado === 'patrulla')) {
+            jf.vida = Math.max(0, jf.vida - 1);
+            jf.invuln = 1.1;
+            jf.saltoY = 0;
+            estado.y = yRealJ + jf.alto + 0.15;
+            estado.vy = 13.8;
+            estado.enSuelo = false;
+            estado.enPlataforma = null;
+            estado.enImpulso = true;
+            estado.tInvulnGolpe = 0.95;
+            estado.saltosAereosRestantes = (estado.poderes?.supersalto || 0) > 0 ? 2 : 1;
+            estado.dobleSaltoDisp = true;
+            if (jf.vida <= 0) {
+              jf.estado = 'derrotado';
+              eventos.push({ tipo: 'jefe_derrotado', id: jf.id, nombre: jf.nombre, x: jf.x, y: yRealJ + 1.4, z: jf.z });
+            } else {
+              jf.estado = 'patrulla';
+              jf.tEstado = 1.0;
+              eventos.push({ tipo: 'jefe_golpeado', id: jf.id, vida: jf.vida, vidaMax: jf.vidaMax, x: jf.x, y: yRealJ + jf.alto, z: jf.z });
+            }
+          } else if (estado.tInvulnGolpe <= 0 && jf.estado !== 'aturdido'
+            && estado.y < yRealJ + jf.alto * 0.62 && estado.y + P.altura > yRealJ + 0.1) {
+            aplicarEmpujePeligro(estado.x - jf.x, estado.z - jf.z, 'golpe_jefe', 9.6, 'lanzado', jf.x, jf.z);
+          }
+        }
       }
     }
 
@@ -1901,6 +2476,21 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       }
     }
 
+    if (!estado.esSimulacionBot && !estado.derrota && estado.tInvulnGolpe <= 0) {
+      for (const r of colisiones.rastrillos || []) {
+        if (r.estadoRastrillo !== 'cerrado') continue;
+        const { lx, lz } = aLocalObb(estado.x, estado.z, r);
+        if (Math.abs(lx) <= r.semiancho + 0.15
+          && Math.abs(lz) <= 0.58
+          && estado.y < r.yBase + r.alto
+          && estado.y + P.altura > r.yBase + r.alturaLibre) {
+          const dirZ = lz >= 0 ? 1 : -1;
+          aplicarEmpujePeligro(r.sin * dirZ, r.cos * dirZ, 'golpe_rastrillo', 7.8, 'pinchazo', r.x, r.z);
+          break;
+        }
+      }
+    }
+
     // 8. Checkpoints
     for (const cp of colisiones.checkpoints) {
       if (cp.activado) continue;
@@ -1915,13 +2505,23 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       }
     }
 
-    // 9. Meta
+    // 9. Meta (bloqueada mientras siga vivo el guardián de bioma en un desafío X-5)
     if (!estado.metaAlcanzada && !estado.tiempoAgotado && colisiones.meta) {
       const mt = colisiones.meta;
       const { lx, lz } = aLocalObb(estado.x, estado.z, mt);
       if (Math.abs(lx) <= mt.semiancho + 0.8 && Math.abs(lz) <= 2.2 && Math.abs(estado.y - mt.y) <= mt.alto + 1.5) {
-        estado.metaAlcanzada = true;
-        eventos.push('meta');
+        if (!estado.esSimulacionBot && colisiones.jefe && colisiones.jefe.estado !== 'derrotado') {
+          const dirFuera = lz >= 0 ? 1 : -1;
+          estado.vx = mt.sin * dirFuera * 6.5;
+          estado.vz = mt.cos * dirFuera * 6.5;
+          estado.vy = Math.max(estado.vy, 3.6);
+          estado.x += mt.sin * dirFuera * 0.4;
+          estado.z += mt.cos * dirFuera * 0.4;
+          eventos.push('meta_bloqueada_jefe');
+        } else {
+          estado.metaAlcanzada = true;
+          eventos.push('meta');
+        }
       }
     }
 
@@ -2101,25 +2701,137 @@ export function calcularRumboGuia(estado, colisiones, dt = 0) {
   return { yawObjetivo, desorientado };
 }
 
+function calcularSMeta(eje, tramos) {
+  const ultTramo = tramos && tramos[tramos.length - 1];
+  return Math.max(1, ultTramo ? (ultTramo.s0 + (ultTramo.s1 - ultTramo.s0) * 0.6) : eje[eje.length - 1].s);
+}
+
+function proyectarProgresoS(eje, sMeta, x, z) {
+  let mejorD2 = Infinity;
+  let mejorS = 0;
+  for (const q of eje) {
+    const d2 = (q.x - x) ** 2 + (q.z - z) ** 2;
+    if (d2 < mejorD2) {
+      mejorD2 = d2;
+      mejorS = q.s;
+    }
+  }
+  return Math.max(0, Math.min(1, mejorS / sMeta));
+}
+
 /**
  * Calcula el porcentaje aproximado [0..1] de avance del jugador sobre el eje hasta la meta.
  */
 export function calcularProgresoRuta(estado, colisiones) {
   const eje = colisiones && colisiones.eje;
   if (!eje || eje.length < 2) return 0;
-  const ultTramo = colisiones.tramos && colisiones.tramos[colisiones.tramos.length - 1];
-  const sMeta = Math.max(1, ultTramo ? (ultTramo.s0 + (ultTramo.s1 - ultTramo.s0) * 0.6) : eje[eje.length - 1].s);
-  let mejorD2 = Infinity;
-  let mejorS = 0;
-  for (const q of eje) {
-    const d2 = (q.x - estado.x) ** 2 + (q.z - estado.z) ** 2;
-    if (d2 < mejorD2) {
-      mejorD2 = d2;
-      mejorS = q.s;
+  if (estado.metaAlcanzada) return 1;
+  const sMeta = calcularSMeta(eje, colisiones.tramos);
+  return proyectarProgresoS(eje, sMeta, estado.x, estado.z);
+}
+
+/**
+ * Calcula la distancia segura de la cámara evitando terreno, plataformas gruesas, torres y rocas grandes.
+ */
+export function calcularDistanciaSeguraCamara(ox, oy, oz, dx, dy, dz, distDeseada, esc, colisiones, Escenario) {
+  const pasos = 20;
+  const plataformas = (colisiones && colisiones.plataformas) || [];
+  const solidos = (colisiones && colisiones.solidosCamara) || [];
+  for (let i = 1; i <= pasos; i++) {
+    const d = (distDeseada * i) / pasos;
+    const px = ox + dx * d;
+    const py = oy + dy * d;
+    const pz = oz + dz * d;
+
+    if (py < Escenario.alturaEn(esc, px, pz) + 0.75) {
+      return Math.max(2.0, (distDeseada * (i - 0.65)) / pasos);
+    }
+
+    for (const pl of plataformas) {
+      if (pl.estadoFragil === 'caida' || (pl.grosor || 0) < 1.35) continue;
+      if (py < pl.yBot - 0.32 || py > pl.yTop + 0.32) continue;
+      const { lx, lz } = aLocalObb(px, pz, pl);
+      if (Math.abs(lx) <= pl.semiancho + 0.42 && Math.abs(lz) <= pl.semifondo + 0.42) {
+        return Math.max(2.0, (distDeseada * (i - 0.65)) / pasos);
+      }
+    }
+
+    for (const s of solidos) {
+      if (py < s.yBot || py > s.yTop) continue;
+      const r2 = s.radio * s.radio;
+      if ((px - s.x) ** 2 + (pz - s.z) ** 2 <= r2) {
+        return Math.max(2.0, (distDeseada * (i - 0.65)) / pasos);
+      }
     }
   }
-  if (estado.metaAlcanzada) return 1;
-  return Math.max(0, Math.min(1, mejorS / sMeta));
+  return distDeseada;
+}
+
+/**
+ * Devuelve hitos clave del nivel (checkpoints, tramos icónicos, gemas secretas y jefe) en [0..1] para la barra HUD.
+ */
+export function calcularHitosBarraAvance(colisiones) {
+  const eje = colisiones && colisiones.eje;
+  if (!eje || eje.length < 2) return [];
+  const sMeta = calcularSMeta(eje, colisiones.tramos);
+  const clampPct = v => Math.max(0.04, Math.min(0.96, v));
+  const hitos = [];
+
+  for (const cp of colisiones.checkpoints || []) {
+    hitos.push({
+      id: cp.id,
+      tipo: 'checkpoint',
+      subtipo: 'checkpoint',
+      pct: clampPct(proyectarProgresoS(eje, sMeta, cp.x, cp.z)),
+      etiqueta: `Control ${cp.orden}`,
+      completado: !!cp.activado
+    });
+  }
+
+  const nombresTramo = {
+    castillo: 'Castillo',
+    aldea: 'Aldea',
+    muralla: 'Muralla',
+    cueva: 'Cueva'
+  };
+  (colisiones.tramos || []).forEach((tr, idx) => {
+    const etiq = nombresTramo[tr.tipo];
+    if (!etiq) return;
+    const pctRaw = ((tr.s0 + tr.s1) * 0.5) / sMeta;
+    hitos.push({
+      id: `tramo_${idx}`,
+      tipo: 'tramo',
+      subtipo: tr.tipo,
+      pct: Math.max(0.06, Math.min(0.92, pctRaw)),
+      etiqueta: etiq,
+      completado: false
+    });
+  });
+
+  for (const g of colisiones.gemasSecretas || []) {
+    hitos.push({
+      id: g.id,
+      tipo: 'gema',
+      subtipo: 'gema',
+      pct: clampPct(proyectarProgresoS(eje, sMeta, g.x, g.z)),
+      etiqueta: 'Gema secreta',
+      completado: !!g.recogida
+    });
+  }
+
+  if (colisiones.jefe) {
+    hitos.push({
+      id: colisiones.jefe.id,
+      tipo: 'jefe',
+      subtipo: 'jefe',
+      pct: 0.94,
+      etiqueta: colisiones.jefe.nombre || 'Guardián',
+      completado: colisiones.jefe.estado === 'derrotado'
+    });
+  }
+
+  hitos.sort((a, b) => a.pct - b.pct);
+  return hitos;
 }
 
 function aMundoRuta(eje, s, lat = 0) {
@@ -2339,7 +3051,7 @@ export function calcularRutaFantasma(esc, estadoJugador, colisionesLive, Escenar
           saltarEnBorde: true, tolerancia: 1.8, exigirSuelo: true, maxPasos: 280
         }, grabar);
       }
-    } else if ((tr.tipo === 'abismo' || tr.tipo === 'pasarela' || tr.tipo === 'fragiles' || tr.tipo === 'bifurcacion' || tr.tipo === 'cornisa') && tr.pl) {
+    } else if ((tr.tipo === 'abismo' || tr.tipo === 'pasarela' || tr.tipo === 'fragiles' || tr.tipo === 'bifurcacion' || tr.tipo === 'cornisa' || tr.tipo === 'muralla') && tr.pl) {
       const latE = tr.tipo === 'bifurcacion' ? -2.4 : 0;
       colocarInicio(tr.s0 - 2.0, latE);
       const lista = tr.tipo === 'bifurcacion' ? tr.pl.filter(q => q.ruta !== 'bonus') : tr.pl;
@@ -2457,6 +3169,36 @@ export function calcularRutaFantasma(esc, estadoJugador, colisionesLive, Escenar
         const pFin = aMundoRuta(eje, tr.s1 + 2.2, 0);
         ok = avanzarBotHacia(est, esc, colSim, Escenario, { x: pFin.x, z: pFin.z, yMin: tr.h1 - 0.5 }, {
           saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 240
+        }, grabar);
+      }
+    } else if (tr.tipo === 'castillo' && tr.pl) {
+      colocarInicio(tr.s0 - 1.5, 0);
+      for (const pl of tr.pl) {
+        if (!ok) break;
+        const obj = aMundoRuta(eje, tr.s0 + pl.s, pl.lat);
+        ok = avanzarBotHacia(est, esc, colSim, Escenario, { x: obj.x, z: obj.z, yMin: tr.h0 + pl.y - 0.35 }, {
+          saltarEnBorde: true,
+          tolerancia: Math.min(pl.ancho || pl.tam, pl.largoS || pl.tam) * 0.44,
+          exigirSuelo: true,
+          maxPasos: 220
+        }, grabar);
+      }
+      if (ok) {
+        const pPatio = aMundoRuta(eje, tr.s0 + 26.5, -4.2);
+        ok = avanzarBotHacia(est, esc, colSim, Escenario, { x: pPatio.x, z: pPatio.z, yMin: tr.h0 - 0.4 }, {
+          saltarEnBorde: false, tolerancia: 1.6, exigirSuelo: true, maxPasos: 260
+        }, grabar);
+      }
+      if (ok) {
+        const pEsc1 = aMundoRuta(eje, tr.s0 + 39.0, 0);
+        ok = avanzarBotHacia(est, esc, colSim, Escenario, { x: pEsc1.x, z: pEsc1.z, yMin: tr.h0 + 0.9 }, {
+          saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 240
+        }, grabar);
+      }
+      if (ok) {
+        const pFin = aMundoRuta(eje, tr.s1 + 2.0, 0);
+        ok = avanzarBotHacia(est, esc, colSim, Escenario, { x: pFin.x, z: pFin.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 220
         }, grabar);
       }
     } else if (tr.tipo === 'molinos') {

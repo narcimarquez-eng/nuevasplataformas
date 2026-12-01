@@ -121,6 +121,31 @@ export class Vegetacion {
     this.sucio = true; this.t = 0;
     this.frustum = new THREE.Frustum(); this.mProy = new THREE.Matrix4();
     this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.v = new THREE.Vector3(); this.s = new THREE.Vector3(); this.eje = new THREE.Vector3(0, 1, 0);
+    this.texLoader = new THREE.TextureLoader();
+    this._cacheTex = new Map();
+    this._cacheGltf = new Map();
+  }
+
+  _cargarTexPh(rutaRel, srgb = true, repetir = false) {
+    const basePh = globalThis.TEXTURAS_PH_BASE || 'assets/texturas-ph/';
+    const url = (/^(https?:|\/)/i.test(rutaRel) ? rutaRel : basePh + rutaRel);
+    const clave = `${url}|${srgb ? 'srgb' : 'lin'}|${repetir ? 'rep' : 'clamp'}`;
+    if (!this._cacheTex.has(clave)) {
+      this._cacheTex.set(clave, this.texLoader.loadAsync(url).then(tex => {
+        // Las texturas embebidas en .glb usan flipY = false: mantener la orientación exacta de UV
+        tex.flipY = false;
+        tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        if (repetir) {
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.repeat.set(1, 3);
+        }
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;
+        return tex;
+      }));
+    }
+    return this._cacheTex.get(clave);
   }
 
   // --- Carga de una especie: geometrías normalizadas a 1 m de alto, materiales y foto para el impostor ---
@@ -129,7 +154,11 @@ export class Vegetacion {
     const def = this.o.especies[id];
     const p = (async () => {
       if (!def) throw new Error('Especie desconocida: ' + id);
-      const gltf = await this.o.loader.loadAsync(/^(https?:|\/)/i.test(def.archivo) ? def.archivo : (globalThis.MUNDOS_ASSETS || 'vendor/mundos/') + def.archivo);
+      const urlGltf = /^(https?:|\/)/i.test(def.archivo) ? def.archivo : (globalThis.MUNDOS_ASSETS || 'vendor/mundos/') + def.archivo;
+      if (!this._cacheGltf.has(urlGltf)) {
+        this._cacheGltf.set(urlGltf, this.o.loader.loadAsync(urlGltf));
+      }
+      const gltf = await this._cacheGltf.get(urlGltf);
       gltf.scene.updateMatrixWorld(true);
       const partes = {};
       gltf.scene.traverse(o => { if (o.isMesh && /^(tronco|copa)(_medio)?$/.test(o.name)) partes[o.name] = o; });
@@ -144,18 +173,51 @@ export class Vegetacion {
       caja.union(new THREE.Box3().setFromBufferAttribute(geos.tronco.attributes.position));
       caja.union(new THREE.Box3().setFromBufferAttribute(geos.copa.attributes.position));
       const alto = caja.max.y - caja.min.y, cx = (caja.min.x + caja.max.x) / 2, cz = (caja.min.z + caja.max.z) / 2;
-      for (const g of Object.values(geos)) { g.translate(-cx, -caja.min.y, -cz); g.scale(1 / alto, 1 / alto, 1 / alto); g.computeBoundingSphere(); }
-      const ancho = Math.max(caja.max.x - caja.min.x, caja.max.z - caja.min.z) / alto;
+      const exz = def.escalaXZ || 1, ey = def.escalaY || 1;
+      for (const g of Object.values(geos)) { g.translate(-cx, -caja.min.y, -cz); g.scale(exz / alto, ey / alto, exz / alto); g.computeBoundingSphere(); }
+      const ancho = (Math.max(caja.max.x - caja.min.x, caja.max.z - caja.min.z) / alto) * exz;
       normalesDeCopa([geos.copa, geos.copa_medio].filter(Boolean), 0.8);
       const matTronco = partes.tronco.material.clone(), matCopa = partes.copa.material.clone();
       matCopa.alphaTest = Math.max(0.4, matCopa.alphaTest || 0.5); matCopa.transparent = false; matCopa.side = THREE.DoubleSide;
       matCopa.alphaToCoverage = true;
+      // Texturas PBR opcionales (corteza sakura CC0 de Poly Haven y copas en flor) antes de fotografiar el impostor
+      if (def.cortezaPh) {
+        try {
+          const [diffT, norT, roughT] = await Promise.all([
+            this._cargarTexPh(`${def.cortezaPh}/diff.webp`, true, true),
+            this._cargarTexPh(`${def.cortezaPh}/nor.webp`, false, true),
+            this._cargarTexPh(`${def.cortezaPh}/rough.webp`, false, true)
+          ]);
+          matTronco.map = diffT;
+          matTronco.normalMap = norT;
+          matTronco.roughnessMap = roughT;
+          matTronco.normalScale = new THREE.Vector2(0.85, 0.85);
+          matTronco.roughness = 0.92;
+          matTronco.color.setHex(0xffffff);
+          matTronco.needsUpdate = true;
+        } catch (err) {
+          console.warn('No se pudo cargar cortezaPh', def.cortezaPh, err);
+        }
+      }
+      if (def.copaPh) {
+        try {
+          const texCopa = await this._cargarTexPh(`${def.copaPh}/diff.webp`, true, false);
+          matCopa.map = texCopa;
+          matCopa.color.setHex(0xffffff);
+          matCopa.roughness = 0.65;
+          matCopa.needsUpdate = true;
+        } catch (err) {
+          console.warn('No se pudo cargar copaPh', def.copaPh, err);
+        }
+      }
+      const emissiveBase = def.emissiveCopa || 0.22;
+      matCopa.userData.emissiveBase = emissiveBase;
       // Translucidez barata: las hojas brillan un poco con su propio color (se ven a contraluz y desde debajo)
-      matCopa.emissiveMap = matCopa.map; matCopa.emissive = new THREE.Color(1, 1, 1); matCopa.emissiveIntensity = 0.22 * this.luz.value;
+      matCopa.emissiveMap = matCopa.map; matCopa.emissive = new THREE.Color(1, 1, 1); matCopa.emissiveIntensity = emissiveBase * this.luz.value;
       this.materialesCopa = (this.materialesCopa || []).concat(matCopa);
       conViento(matTronco, this.viento, false); conViento(matCopa, this.viento, true);
       const esp = {
-        id, alto, ancho,
+        id, alto, ancho, escY: ey,
         cerca: [[geos.tronco, matTronco], [geos.copa, matCopa]],
         medio: [[geos.tronco_medio || geos.tronco, matTronco], [geos.copa_medio || geos.copa, matCopa]]
       };
@@ -172,7 +234,7 @@ export class Vegetacion {
   // Foto del árbol desde FRAMES ángulos alrededor, en una sola textura
   _fotografiar(esp) {
     const r = this.o.renderer;
-    const W = esp.ancho * 1.04, H = 1.02;
+    const W = esp.ancho * 1.04, H = Math.max(0.75, (esp.escY || 1) * 1.02);
     const fh = this.d.frame, fw = Math.max(32, Math.round(fh * W / H));
     const rt = new THREE.WebGLRenderTarget(fw * FRAMES, fh, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     const escena = new THREE.Scene();
@@ -214,7 +276,7 @@ export class Vegetacion {
   }
   quitar(clave) { if (this.registros.delete(clave)) this.sucio = true; }
   limpiar() { this.registros.clear(); this.sucio = true; }
-  setLuz(f) { this.luz.value = f; for (const m of this.materialesCopa || []) m.emissiveIntensity = 0.22 * f; }
+  setLuz(f) { this.luz.value = f; for (const m of this.materialesCopa || []) m.emissiveIntensity = (m.userData?.emissiveBase || 0.22) * f; }
 
   // Rehace, por especie, el conjunto de matrices de todos los árboles registrados
   async _reconstruir() {

@@ -21,7 +21,8 @@ const TEXTURAS = {
   ropa_algodon: ['cotton_jersey', 'waffle_pique_cotton', 'fabric_pattern_07'],
   ropa_punto: ['knitted_fleece', 'wool_boucle', 'fabric_pattern_05'],
   ropa_cuero: ['brown_leather', 'fabric_leather_02'],
-  ropa_guante: ['leather_white', 'fabric_leather_01']
+  ropa_guante: ['leather_white', 'fabric_leather_01'],
+  corteza_cerezo: ['sakura_bark']
 };
 
 const MAPAS = [

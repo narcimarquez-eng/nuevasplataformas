@@ -8,6 +8,7 @@ export class GestorControles {
     this.elPalanca = opts.elPalanca;
     this.elBotonSalto = opts.elBotonSalto;
     this.elBotonImpulso = opts.elBotonImpulso;
+    this.elBotonPicado = opts.elBotonPicado;
     this.alPausar = opts.alPausar || (() => {});
     this.alReiniciar = opts.alReiniciar || (() => {});
     this.alMoverCamara = opts.alMoverCamara || (() => {});
@@ -20,6 +21,8 @@ export class GestorControles {
     this.saltoTouchIds = new Set();
     this.impulsoTactil = false;
     this.impulsoTouchIds = new Set();
+    this.picadoTactil = false;
+    this.picadoTouchIds = new Set();
     this.camTouch = { id: null, x: 0, y: 0 };
     this.arrastreRaton = false;
     this.deltaRatonX = 0;
@@ -51,6 +54,8 @@ export class GestorControles {
       this.saltoTouchIds.clear();
       this.impulsoTactil = false;
       this.impulsoTouchIds.clear();
+      this.picadoTactil = false;
+      this.picadoTouchIds.clear();
       this._resetJoystick();
     });
   }
@@ -151,11 +156,30 @@ export class GestorControles {
       this.elBotonImpulso.addEventListener('touchcancel', soltarImpulso);
     }
 
+    if (this.elBotonPicado) {
+      this.elBotonPicado.addEventListener('touchstart', e => {
+        e.preventDefault();
+        for (const t of e.changedTouches) this.picadoTouchIds.add(t.identifier);
+        this.picadoTactil = true;
+        this.elBotonPicado.classList.add('pulsado');
+      }, { passive: false });
+      const soltarPicado = e => {
+        for (const t of e.changedTouches) this.picadoTouchIds.delete(t.identifier);
+        if (this.picadoTouchIds.size === 0) {
+          this.picadoTactil = false;
+          this.elBotonPicado.classList.remove('pulsado');
+        }
+      };
+      this.elBotonPicado.addEventListener('touchend', soltarPicado);
+      this.elBotonPicado.addEventListener('touchcancel', soltarPicado);
+    }
+
     if (this.lienzo) {
       this.lienzo.addEventListener('touchstart', e => {
         for (const t of e.changedTouches) {
           if (this.camTouch.id === null && t.identifier !== this.joy.id
-            && !this.saltoTouchIds.has(t.identifier) && !this.impulsoTouchIds.has(t.identifier)) {
+            && !this.saltoTouchIds.has(t.identifier) && !this.impulsoTouchIds.has(t.identifier)
+            && !this.picadoTouchIds.has(t.identifier)) {
             this.camTouch.id = t.identifier;
             this.camTouch.x = t.clientX;
             this.camTouch.y = t.clientY;
@@ -207,7 +231,8 @@ export class GestorControles {
         camYaw: ax2,
         camPitch: ax3,
         saltar: !!(gp.buttons[0]?.pressed || gp.buttons[2]?.pressed),
-        impulso: !!(gp.buttons[1]?.pressed || gp.buttons[5]?.pressed)
+        impulso: !!(gp.buttons[1]?.pressed || gp.buttons[5]?.pressed),
+        picado: !!(gp.buttons[3]?.pressed || gp.buttons[4]?.pressed || gp.buttons[6]?.pressed)
       };
     }
     return null;
@@ -219,6 +244,7 @@ export class GestorControles {
     let ade = (t.has('KeyW') || t.has('ArrowUp') ? 1 : 0) - (t.has('KeyS') || t.has('ArrowDown') ? 1 : 0);
     let saltar = t.has('Space') || this.saltoTactil;
     let impulso = t.has('ShiftLeft') || t.has('ShiftRight') || t.has('ControlLeft') || t.has('KeyK') || this.impulsoTactil;
+    let picado = t.has('KeyC') || t.has('KeyX') || t.has('ControlRight') || this.picadoTactil;
     let girarYaw = (t.has('KeyE') ? 1 : 0) - (t.has('KeyQ') ? 1 : 0);
     let girarPitch = 0;
 
@@ -235,6 +261,7 @@ export class GestorControles {
       girarPitch += mando.camPitch * 0.85;
       saltar = saltar || mando.saltar;
       impulso = impulso || mando.impulso;
+      picado = picado || mando.picado;
     }
 
     // Aplicar giro de ratón acumulado
@@ -257,6 +284,7 @@ export class GestorControles {
       adelante: ade,
       saltar,
       impulso,
+      picado,
       girarYaw,
       girarPitch,
       zoom,

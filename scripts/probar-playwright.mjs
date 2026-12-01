@@ -854,6 +854,402 @@ async function main() {
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'cornisa_estrecha_peligros.png') });
     console.log('Captura: cornisa_estrecha_peligros.png');
 
+    // 4e) Paso por muralla almenada con torreones en 1-4 (comprobar PBR en torre_castillo y rastrillo_castillo)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-4', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    const infoMuralla = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const trM = j.esc.juego.tramos.find(t => t.tipo === 'muralla');
+      const platM = j.colisiones.plataformas.find(p => p.estilo === 'muralla_adarve');
+      if (platM) {
+        j.estado.x = platM.x; j.estado.z = platM.z; j.estado.y = platM.yTop + 0.05;
+        j.estado.enSuelo = true; j.estado.enPlataforma = platM;
+        j.camara.distBase = 8.4; j.camara.distActual = 8.4;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.28, 0.10);
+      }
+      const elTor = j.esc.elementos.find(e => e.tipo === 'torre_castillo');
+      const objTor = elTor && j.escena3d.objetos.get(elTor.id);
+      let torConPBR = false;
+      if (objTor) objTor.traverse(o => { if (o.isMesh && o.material?.map && o.material?.normalMap) torConPBR = true; });
+      return { tieneMuralla: !!trM, torConPBR };
+    });
+    await page.waitForTimeout(300);
+    console.log('Info Muralla 1-4:', infoMuralla);
+    if (!infoMuralla.tieneMuralla || !infoMuralla.torConPBR) {
+      throw new Error(`Fallo en muralla/torre PBR en 1-4: ${JSON.stringify(infoMuralla)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'paso_muralla_almenas.png') });
+    console.log('Captura: paso_muralla_almenas.png');
+
+    // 4f) Castillo otoñal con puente levadizo, foso y rastrillo del portón en 2-2
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('2-2', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    const infoCastillo = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const trC = j.esc.juego.tramos.find(t => t.tipo === 'castillo');
+      const puente = j.colisiones.plataformas.find(p => p.estilo === 'puente_levadizo');
+      const rast = j.colisiones.rastrillos && j.colisiones.rastrillos[0];
+      if (puente) {
+        j.estado.x = puente.x; j.estado.z = puente.z; j.estado.y = puente.yTop + 0.05;
+        j.estado.enSuelo = true; j.estado.enPlataforma = puente;
+        if (rast) {
+          j.colisiones.tiempoPlataformas = rast.periodo * 0.2 - rast.fase + rast.periodo * 3;
+          j.estado.yaw = Math.atan2(rast.x - j.estado.x, rast.z - j.estado.z);
+        }
+        j.camara.distBase = 8.4; j.camara.distActual = 8.4;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(-0.22, 0.08);
+      }
+      const elRas = j.esc.elementos.find(e => e.tipo === 'rastrillo_castillo');
+      const objRas = elRas && j.escena3d.objetos.get(elRas.id);
+      let rasConPBR = false;
+      if (objRas) objRas.traverse(o => { if (o.isMesh && o.material?.map && o.material?.normalMap) rasConPBR = true; });
+      return { tieneCastillo: !!trC, tieneRastrillo: !!rast, rasConPBR };
+    });
+    await page.waitForTimeout(300);
+    console.log('Info Castillo 2-2:', infoCastillo);
+    if (!infoCastillo.tieneCastillo || !infoCastillo.tieneRastrillo || !infoCastillo.rasConPBR) {
+      throw new Error(`Fallo en castillo/rastrillo PBR en 2-2: ${JSON.stringify(infoCastillo)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'castillo_foso_rastrillo.png') });
+    console.log('Captura: castillo_foso_rastrillo.png');
+
+    // 4g) Cerezos y almendros en flor con corteza PBR sakura_bark en Valle Verde (1-1)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-1', { contrarreloj: false }); });
+    await page.waitForTimeout(1600);
+    const infoFlor = await page.evaluate(async () => {
+      const j = window.__JUEGO__;
+      const veg = j.escena3d.vegetacion;
+      const [spCer, spAlm] = await Promise.all([veg.especie('cerezo_flor'), veg.especie('almendro_flor')]);
+      const qIni = j.esc.juego.eje[Math.min(4, j.esc.juego.eje.length - 1)] || { x: 0, z: 0, tx: 0, tz: 1 };
+      const arbolesCer = j.esc.elementos.filter(e => e.tipo === 'arbol' && e.props?.especie === 'cerezo_flor');
+      const cer = arbolesCer.sort((a, b) => Math.hypot(a.x - qIni.x, a.z - qIni.z) - Math.hypot(b.x - qIni.x, b.z - qIni.z))[0];
+      const arbolesAlm = j.esc.elementos.filter(e => e.tipo === 'arbol' && e.props?.especie === 'almendro_flor');
+      const alm = arbolesAlm.sort((a, b) => Math.hypot(a.x - qIni.x, a.z - qIni.z) - Math.hypot(b.x - qIni.x, b.z - qIni.z))[0];
+      const q3 = j.esc.juego.eje[Math.min(1, j.esc.juego.eje.length - 1)];
+      if (q3 && cer) {
+        j.estado.x = q3.x; j.estado.z = q3.z;
+        j.estado.y = Escenario.alturaEn(j.esc, q3.x, q3.z) + 0.04;
+        j.estado.enSuelo = true;
+        j.estado.yaw = Math.atan2(cer.x - q3.x, cer.z - q3.z);
+        j.camara.distBase = 8.8; j.camara.distActual = 8.8;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0, -0.06);
+      }
+      const trC = spCer.cerca[0][1], coC = spCer.cerca[1][1], coA = spAlm.cerca[1][1];
+      return {
+        tieneCerezo: !!cer,
+        tieneAlmendro: !!alm,
+        troncoPBR: !!(trC?.map && trC?.normalMap && trC?.roughnessMap && trC.map.flipY === false),
+        copaCerezoFlipOk: !!(coC?.map && coC.map.flipY === false),
+        copaAlmendroFlipOk: !!(coA?.map && coA.map.flipY === false)
+      };
+    });
+    await page.waitForTimeout(500);
+    console.log('Info Cerezos y Almendros 1-1:', infoFlor);
+    if (!infoFlor.tieneCerezo || !infoFlor.tieneAlmendro || !infoFlor.troncoPBR || !infoFlor.copaCerezoFlipOk || !infoFlor.copaAlmendroFlipOk) {
+      throw new Error(`Fallo en cerezos/almendros en flor: ${JSON.stringify(infoFlor)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'cerezos_almendros_flor.png') });
+    console.log('Captura: cerezos_almendros_flor.png');
+
+    // 4h) Mecanismo activado en 2-2 manteniendo abierto el rastrillo con brillo esmeralda
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('2-2', { contrarreloj: false }); });
+    await page.waitForTimeout(1300);
+    const infoMec = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const mec = j.colisiones.mecanismos.find(m => m.efecto === 'abrir_rastrillo') || j.colisiones.mecanismos[0];
+      const pla = j.colisiones.mecanismos.find(m => m.efecto === 'desactivar_pinchos' && Math.hypot(m.x - mec.x, m.z - mec.z) < 20);
+      const ras = j.colisiones.rastrillos && j.colisiones.rastrillos[0];
+      if (mec && ras) {
+        mec.tActivo = mec.duracion;
+        if (pla) pla.tActivo = pla.duracion;
+        j.colisiones.tiempoPlataformas = ras.periodo * 0.78 - ras.fase + ras.periodo * 3;
+        const dx = mec.x - ras.x, dz = mec.z - ras.z, n = Math.hypot(dx, dz) || 1;
+        j.estado.x = mec.x + (dx / n) * 2.2;
+        j.estado.z = mec.z + (dz / n) * 2.2;
+        j.estado.y = mec.y + 0.05;
+        j.estado.enSuelo = true;
+        j.estado.yaw = Math.atan2(ras.x - j.estado.x, ras.z - j.estado.z);
+        j.camara.distBase = 6.2; j.camara.distActual = 6.2;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(-0.18, 0.14);
+      }
+      return {
+        numMecanismos: j.colisiones.mecanismos.length,
+        activo: !!(mec && mec.tActivo > 0),
+        rasAbierto: !!(ras && ras.estadoRastrillo === 'abierto')
+      };
+    });
+    await page.waitForTimeout(280);
+    console.log('Info Mecanismo 2-2:', infoMec);
+    if (infoMec.numMecanismos < 2 || !infoMec.activo || !infoMec.rasAbierto) {
+      throw new Error(`Fallo en mecanismos de 2-2: ${JSON.stringify(infoMec)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mecanismo_castillo_activo.png') });
+    console.log('Captura: mecanismo_castillo_activo.png');
+
+    // 4i) Guardián de bioma en Desafío 1-5 con barra #hud-jefe visible
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-5', { contrarreloj: false }); });
+    await page.waitForTimeout(1300);
+    const infoJefe = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const jf = j.colisiones.jefe;
+      if (jf) {
+        jf.despierto = true;
+        jf.estado = 'aturdido';
+        jf.tEstado = 3.0;
+        j.estado.x = jf.x;
+        j.estado.z = jf.z - 5.2;
+        j.estado.y = Escenario.alturaEn(j.esc, j.estado.x, j.estado.z) + 0.05;
+        j.estado.enSuelo = true;
+        j.estado.yaw = Math.atan2(jf.x - j.estado.x, jf.z - j.estado.z);
+        j.camara.distBase = 8.4; j.camara.distActual = 8.4;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.18, 0.06);
+      }
+      const objJ = jf && j.escena3d.objetos.get(jf.id);
+      return {
+        tieneJefe: !!jf,
+        especie: jf?.especie,
+        nombre: jf?.nombre,
+        tieneMalla: !!objJ
+      };
+    });
+    await page.waitForTimeout(320);
+    const hudJefeVisible = await page.evaluate(() => !document.getElementById('hud-jefe').hidden);
+    console.log('Info Guardián 1-5:', { ...infoJefe, hudJefeVisible });
+    if (!infoJefe.tieneJefe || !infoJefe.tieneMalla || !hudJefeVisible) {
+      throw new Error(`Fallo en guardián/HUD 1-5: ${JSON.stringify({ ...infoJefe, hudJefeVisible })}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'jefe_cumbre_desafio.png') });
+    console.log('Captura: jefe_cumbre_desafio.png');
+
+    // 4j) Bloque 2: Moneda grabada PBR, alfombra de pétalos y caché GLB en 1-1 + Fortaleza nevada 4-4
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-1', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    const infoBloque2 = await page.evaluate(async () => {
+      const j = window.__JUEGO__;
+      const veg = j.escena3d.vegetacion;
+      await Promise.all([veg.especie('liquidambar'), veg.especie('cerezo_flor'), veg.especie('almendro_flor')]);
+      const mon = j.colisiones.monedas[0];
+      const objMon = mon && j.escena3d.objetos.get(mon.id);
+      let monedaPBR = false;
+      if (objMon) {
+        objMon.traverse(o => { if (o.isMesh && o.material?.map && o.material?.bumpMap) monedaPBR = true; });
+        j.estado.x = mon.x;
+        j.estado.z = mon.z - 2.3;
+        j.estado.y = Escenario.alturaEn(j.esc, j.estado.x, j.estado.z) + 0.05;
+        j.estado.enSuelo = true;
+        j.estado.yaw = 0;
+        j.camara.distBase = 3.8; j.camara.distActual = 3.8;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.18, 0.08);
+      }
+      return {
+        monedaPBR,
+        cacheGltfSize: veg._cacheGltf?.size || 0,
+        climaTipo: j.climaTipo
+      };
+    });
+    await page.waitForTimeout(260);
+    console.log('Info Bloque 2 (Moneda PBR + Clima + Caché GLB):', infoBloque2);
+    if (!infoBloque2.monedaPBR || infoBloque2.cacheGltfSize < 1 || infoBloque2.climaTipo !== 'templado') {
+      throw new Error(`Fallo en validación Bloque 2 (1-1): ${JSON.stringify(infoBloque2)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque2_moneda_y_petalos.png') });
+    console.log('Captura: bloque2_moneda_y_petalos.png');
+
+    // 4k) Castillo otoñal con poleas/cadenas en puente y antorchas vivas en 2-2 + Fortaleza nevada en 4-4
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('2-2', { contrarreloj: false }); });
+    await page.waitForTimeout(1300);
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const puente = j.colisiones.plataformas.find(p => p.estilo === 'puente_levadizo');
+      const ras = j.colisiones.rastrillos && j.colisiones.rastrillos[0];
+      if (puente && ras) {
+        j.colisiones.tiempoPlataformas = ras.periodo * 0.2 - ras.fase + ras.periodo * 3;
+        j.estado.x = puente.x; j.estado.z = puente.z;
+        j.estado.y = puente.yTop + 0.05;
+        j.estado.enSuelo = true; j.estado.enPlataforma = puente;
+        j.estado.yaw = Math.atan2(ras.x - puente.x, ras.z - puente.z);
+        j.camara.distBase = 9.0; j.camara.distActual = 9.0;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(-0.22, 0.06);
+      }
+    });
+    await page.waitForTimeout(260);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque2_castillo_antorchas.png') });
+    console.log('Captura: bloque2_castillo_antorchas.png');
+
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('4-4', { contrarreloj: false }); });
+    await page.waitForTimeout(1300);
+    const infoNieveCast = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const puente = j.colisiones.plataformas.find(p => p.estilo === 'puente_levadizo' || p.estilo === 'muralla_adarve');
+      if (puente) {
+        j.estado.x = puente.x; j.estado.z = puente.z;
+        j.estado.y = puente.yTop + 0.05;
+        j.estado.enSuelo = true; j.estado.enPlataforma = puente;
+        j.camara.distBase = 9.2; j.camara.distActual = 9.2;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.24, 0.08);
+      }
+      return { climaTipo: j.climaTipo, bioma: j.esc.terreno.bioma };
+    });
+    await page.waitForTimeout(280);
+    console.log('Info Fortaleza Nevada 4-4:', infoNieveCast);
+    if (infoNieveCast.climaTipo !== 'nevado') {
+      throw new Error(`Clima nevado no activo en 4-4: ${JSON.stringify(infoNieveCast)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque2_fortaleza_nieve.png') });
+    console.log('Captura: bloque2_fortaleza_nieve.png');
+
+    // Bloque 3a: Gema secreta sobre el adarve alto en 2-2 (castillo)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('2-2', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    const infoGema = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const gemas = j.colisiones.gemasSecretas || [];
+      const g = gemas[0];
+      const muro = j.colisiones.plataformas.find(p => p.estilo === 'muralla_adarve' && Math.hypot(p.x - (g?.x || 0), p.z - (g?.z || 0)) < 10);
+      if (g && muro) {
+        // Colocar al jugador sobre el propio adarve mirando hacia la gema, con cámara despejada desde el patio
+        j.estado.x = g.x + muro.sin * 2.8;
+        j.estado.z = g.z + muro.cos * 2.8;
+        j.estado.y = muro.yTop + 0.05;
+        j.estado.vx = 0; j.estado.vy = 0; j.estado.vz = 0;
+        j.estado.enSuelo = true;
+        j.estado.enPlataforma = muro;
+        j.estado.yaw = Math.atan2(g.x - j.estado.x, g.z - j.estado.z);
+        j.camara.distBase = 6.2; j.camara.distActual = 6.2;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.42, 0.08);
+      } else if (g) {
+        j.estado.x = g.x + 2.4;
+        j.estado.z = g.z - 2.0;
+        j.estado.y = g.y - 1.1;
+        j.estado.enSuelo = true;
+        j.estado.yaw = Math.atan2(g.x - j.estado.x, g.z - j.estado.z);
+        j.camara.distBase = 6.2; j.camara.distActual = 6.2;
+        j.camara.reiniciarA(j.estado);
+      }
+      const objG = g && j.escena3d.objetos.get(g.id);
+      return {
+        numGemas: gemas.length,
+        numJuegoGemas: (j.esc.juego.gemasSecretas || []).length,
+        mallaVisible: !!(objG && objG.visible)
+      };
+    });
+    await page.waitForTimeout(300);
+    console.log('Info Gema Secreta 2-2:', infoGema);
+    if (infoGema.numGemas < 1 || infoGema.numJuegoGemas < 1 || !infoGema.mallaVisible) {
+      throw new Error(`Fallo gema secreta en 2-2: ${JSON.stringify(infoGema)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque3_gema_secreta.png') });
+    console.log('Captura: bloque3_gema_secreta.png');
+
+    // Bloque 3b: Fantasma dorado de récord propio en Contrarreloj (1-2) y audio ambiental seguro
+    const infoFantRec = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.cargarFasePorId('1-2', { contrarreloj: false });
+      const ini = j.colisiones.inicio;
+      const eje = j.esc.juego.eje || [];
+      const p0 = eje[0] || ini;
+      const tx = p0.tx || 0.7;
+      const tz = p0.tz || 0.7;
+      const muestras = [];
+      for (let i = 0; i <= 30; i++) {
+        const t = i * 0.1;
+        const d = i * 0.42;
+        muestras.push([t, ini.x + tx * d + 1.25, ini.y, ini.z + tz * d, Math.atan2(tx, tz)]);
+      }
+      j.progreso.guardarFantasmaRecord('1-2', 39.8, muestras);
+      j.cargarFasePorId('1-2', { contrarreloj: true });
+      j.estado.tiempoNivel = 0.6;
+      j.fantasmaRecord.actualizar(0.6);
+      j.sonido.actualizarAmbiente({ intensidadAgua: 0.7, enCueva: true, pausado: false, enMenu: false });
+      j.sonido.chirridoRastrillo();
+      j.sonido.gemaSecreta();
+      j.camara.distBase = 7.6; j.camara.distActual = 7.6;
+      j.camara.reiniciarA(j.estado);
+      j.camara.ajustarAngulo(-0.32, 0.08);
+      return {
+        activo: !!j.fantasmaRecord?.activo,
+        visible: !!j.fantasmaRecord?.personaje?.grupo?.visible,
+        muestras: j.fantasmaRecord?.muestras?.length || 0
+      };
+    });
+    await page.waitForTimeout(350);
+    console.log('Info Fantasma Récord 1-2:', infoFantRec);
+    if (!infoFantRec.activo || !infoFantRec.visible || infoFantRec.muestras < 2) {
+      throw new Error(`Fantasma de récord no visible en Contrarreloj: ${JSON.stringify(infoFantRec)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque3_fantasma_record.png') });
+    console.log('Captura: bloque3_fantasma_record.png');
+
+    // Bloque 4a: Colisión de cámara contra muralla lateral del patio en 2-2 + marcadores de hitos en barra HUD
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('2-2', { contrarreloj: false }); });
+    await page.waitForTimeout(1400);
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      // Buscar el muro lateral grueso del patio (muralla_adarve, grosor >= 4) y colocar a Brincón delante sobre suelo seco
+      const muroPatio = j.colisiones.plataformas.find(p => p.estilo === 'muralla_adarve' && (p.grosor || 0) >= 4.0);
+      if (muroPatio) {
+        // Desplazar en dirección normal lateral hacia el patio interior (distinto de cero en E/O del muro)
+        const dirHaciaPatioX = muroPatio.cos;
+        const dirHaciaPatioZ = -muroPatio.sin;
+        const ejeCamX = j.colisiones.eje && j.colisiones.eje.length
+          ? (j.colisiones.eje[0].x - muroPatio.x) * dirHaciaPatioX + (j.colisiones.eje[0].z - muroPatio.z) * dirHaciaPatioZ
+          : 1;
+        const sg = ejeCamX >= 0 ? 1 : -1;
+        // Tomar un punto en el lateral interior del muro a 4.2 m desde el eje del muro
+        const px = muroPatio.x + sg * dirHaciaPatioX * 4.2;
+        const pz = muroPatio.z + sg * dirHaciaPatioZ * 4.2;
+        j.estado.x = px;
+        j.estado.z = pz;
+        j.estado.y = window.Escenario.alturaEn(j.esc, px, pz) + 0.05;
+        j.estado.vx = 0; j.estado.vy = 0; j.estado.vz = 0;
+        j.estado.enSuelo = true;
+        // Mirar hacia el patio interior para que el rayo trasero de la cámara golpee el muro grueso
+        j.estado.yaw = Math.atan2(sg * dirHaciaPatioX, sg * dirHaciaPatioZ);
+        j.camara.distBase = 9.5;
+        j.camara.distActual = 9.5;
+        j.camara.reiniciarA(j.estado);
+        j.camara.pitch = 0.24;
+      }
+    });
+    await page.waitForTimeout(450);
+    const infoBloque4 = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const hitos = [...document.querySelectorAll('#hud-avance-hitos .hito-barra')];
+      return {
+        distBase: j.camara.distBase,
+        distActual: j.camara.distActual,
+        bloqueadaPorSolido: !!j.camara.bloqueadaPorSolido,
+        totalHitos: hitos.length,
+        tieneCheckpoint: hitos.some(el => el.classList.contains('hito-checkpoint')),
+        tieneGema: hitos.some(el => el.classList.contains('hito-gema')),
+        tieneTramo: hitos.some(el => el.classList.contains('hito-tramo'))
+      };
+    });
+    console.log('Info Bloque 4 (2-2):', infoBloque4);
+    if (!infoBloque4.bloqueadaPorSolido || infoBloque4.distActual >= infoBloque4.distBase - 0.8
+      || infoBloque4.totalHitos < 3 || !infoBloque4.tieneCheckpoint || !infoBloque4.tieneGema || !infoBloque4.tieneTramo) {
+      throw new Error(`Fallo en anticolisión de cámara o hitos HUD en 2-2: ${JSON.stringify(infoBloque4)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque4_camara_y_hitos.png') });
+    console.log('Captura: bloque4_camara_y_hitos.png');
+
+    // Bloque 4b: Confirmar marcador de jefe en barra de avance al cargar desafío 1-5
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-5', { contrarreloj: false }); });
+    await page.waitForTimeout(1100);
+    const tieneHitoJefe = await page.evaluate(() => !!document.querySelector('#hud-avance-hitos .hito-jefe'));
+    if (!tieneHitoJefe) {
+      throw new Error('Falta marcador .hito-jefe en la barra de avance de 1-5');
+    }
+
     await ctxPc.close();
 
     // 2. Móvil horizontal (844x390, táctil) en Fase 1-1 Contrarreloj comprobando HUD + botón impulso + salto
@@ -877,6 +1273,7 @@ async function main() {
     const uiMovil = await pageMovil.evaluate(() => {
       const cm = document.getElementById('controles-movil');
       const joy = document.getElementById('joystick').getBoundingClientRect();
+      const pic = document.getElementById('btn-picado-movil').getBoundingClientRect();
       const imp = document.getElementById('btn-impulso-movil').getBoundingClientRect();
       const btn = document.getElementById('btn-salto-movil').getBoundingClientRect();
       const pillT = document.getElementById('pill-tiempo').getBoundingClientRect();
@@ -884,6 +1281,9 @@ async function main() {
       return {
         controlesVisibles: !cm.hidden,
         joyRight: joy.right,
+        picTop: pic.top,
+        picBottom: pic.bottom,
+        impTop: imp.top,
         impLeft: imp.left,
         impRight: imp.right,
         btnLeft: btn.x,
@@ -895,7 +1295,8 @@ async function main() {
       };
     });
     console.log('UI Móvil:', uiMovil);
-    if (!uiMovil.controlesVisibles || uiMovil.joyRight >= uiMovil.impLeft || uiMovil.impRight >= uiMovil.btnLeft || uiMovil.poderesBottom >= uiMovil.joyTop) {
+    if (!uiMovil.controlesVisibles || uiMovil.joyRight >= uiMovil.impLeft || uiMovil.impRight >= uiMovil.btnLeft
+      || uiMovil.poderesBottom >= uiMovil.joyTop || uiMovil.poderesBottom >= uiMovil.picTop || uiMovil.picBottom >= uiMovil.impTop) {
       throw new Error(`Controles móviles o HUD mal dispuestos: ${JSON.stringify(uiMovil)}`);
     }
 

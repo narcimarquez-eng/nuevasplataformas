@@ -85,6 +85,18 @@ function geoArbol(especie) {
       partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.3, 0.3, 1.8, 7), -1.0, 4.2, 0), '#4f8a43', 0.12));
       partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 7).rotateZ(Math.PI / 2), -0.5, 3.4, 0), '#4f8a43', 0.12));
       break;
+    case 'cerezo':
+      partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.30, 0.48, 4.4, 6), 0, 2.2, 0), '#52352c', 0.1));
+      partes.push(pintarGeo(mover(new THREE.IcosahedronGeometry(2.9, 1), 0, 6.4, 0), '#f6a5c0', 0.16, 11));
+      partes.push(pintarGeo(mover(new THREE.IcosahedronGeometry(2.0, 1), 1.6, 5.6, 0.7), '#f9c6d8', 0.16, 12));
+      partes.push(pintarGeo(mover(new THREE.IcosahedronGeometry(1.9, 1), -1.5, 5.8, -0.6), '#e882a6', 0.16, 13));
+      break;
+    case 'almendro':
+      partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.28, 0.45, 4.2, 6), 0, 2.1, 0), '#5d4034', 0.1));
+      partes.push(pintarGeo(mover(new THREE.IcosahedronGeometry(2.7, 1), 0, 6.2, 0), '#fff4f6', 0.14, 14));
+      partes.push(pintarGeo(mover(new THREE.IcosahedronGeometry(1.9, 1), 1.5, 5.4, 0.7), '#fde2ea', 0.14, 15));
+      partes.push(pintarGeo(mover(new THREE.IcosahedronGeometry(1.8, 1), -1.4, 5.6, -0.5), '#f8cfd9', 0.14, 16));
+      break;
     default: // roble
       partes.push(pintarGeo(mover(new THREE.CylinderGeometry(0.35, 0.55, 4.5, 6), 0, 2.25, 0), T, 0.1));
       partes.push(pintarGeo(mover(new THREE.IcosahedronGeometry(3.0, 1), 0, 6.6, 0), '#4c7d32', 0.22, 6));
@@ -374,6 +386,120 @@ function plataformaNatural(el, ctx) {
       g.userData.pivoteBalancin = pivote;
     }
 
+    g.add(pivote);
+    if (p.movil) agregarGuiasMovil(g, p, top);
+    return g;
+  }
+
+  if (p.estilo === 'muralla_adarve') {
+    const pal = bioma === 'volcanico'
+      ? { clave: 'islote_volcanico', muro: '#57534e', remate: '#78716c', tela: '#dc2626' }
+      : bioma === 'desierto'
+        ? { clave: 'islote_desierto', muro: '#dfc198', remate: '#e7cfa8', tela: '#0284c7' }
+        : bioma === 'nevado'
+          ? { clave: 'piedra', muro: '#cbd5e1', remate: '#f1f5f9', tela: '#0284c7' }
+          : bioma === 'otono'
+            ? { clave: 'piedra', muro: '#d6c7b2', remate: '#a8a29e', tela: '#d97706' }
+            : { clave: 'piedra', muro: '#e7e5e4', remate: '#cbd5e1', tela: '#b91c1c' };
+    const matMuro = matPolyHaven(pal.clave, pal.muro);
+    const matRemate = matPolyHaven('piedra', pal.remate);
+    const matEstandarte = matPolyHaven('ropa_algodon', pal.tela, { side: THREE.DoubleSide, roughness: 0.78 });
+    const matMadera = matPolyHaven('madera', '#7c5333');
+    const hMuro = Math.max(top, 7.6);
+
+    const cuerpo = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho, hMuro, p.fondo), 2.2), matMuro);
+    cuerpo.position.y = top - hMuro * 0.5;
+    g.add(cuerpo);
+
+    const cornisaM = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho + 0.36, 0.28, p.fondo + 0.16), 1.8), matRemate);
+    cornisaM.position.y = top - 0.16;
+    g.add(cornisaM);
+
+    const esNieve = bioma === 'nevado';
+    const esVolcan = bioma === 'volcanico';
+    const esDesierto = bioma === 'desierto';
+    const matNieve = esNieve ? matPolyHaven('islote_nevado', '#f8fafc', { roughness: 0.72 }) : null;
+    const matBrasa = esVolcan ? mat('#ff6a00', { emissive: '#ff4500', emissiveIntensity: 1.5, roughness: 0.3 }) : null;
+
+    // Almenas laterales con paso central despejado para correr y esquivar
+    const nAlm = Math.max(3, Math.floor(p.fondo / 1.45));
+    for (const sx of [-1, 1]) {
+      const xPre = sx * (p.ancho * 0.5 - 0.22);
+      const zocaloPre = malla(uvEnMetros(new THREE.BoxGeometry(0.42, 0.36, p.fondo), 1.6), matRemate);
+      zocaloPre.position.set(xPre, top + 0.18, 0);
+      g.add(zocaloPre);
+      for (let k = 0; k < nAlm; k++) {
+        const zA = -p.fondo * 0.42 + (k / Math.max(1, nAlm - 1)) * (p.fondo * 0.84);
+        const merlon = malla(uvEnMetros(new THREE.BoxGeometry(0.44, esDesierto ? 0.54 : 0.62, 0.68), 1.4), matMuro);
+        merlon.position.set(xPre, top + 0.67, zA);
+        g.add(merlon);
+        if (esNieve) {
+          const copete = malla(uvEnMetros(new THREE.BoxGeometry(0.48, 0.14, 0.72), 1.2), matNieve);
+          copete.position.set(xPre, top + 1.03, zA);
+          g.add(copete);
+        } else if (esDesierto) {
+          const remDes = malla(uvEnMetros(new THREE.BoxGeometry(0.38, 0.22, 0.42), 1.2), matRemate);
+          remDes.position.set(xPre, top + 1.04, zA);
+          g.add(remDes);
+        } else if (esVolcan && k % 2 === 0) {
+          const brasa = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), matBrasa);
+          brasa.position.set(xPre, top + 1.04, zA);
+          g.add(brasa);
+        }
+      }
+      // Estandarte heráldico colgante exterior + travesaño
+      const barraEst = malla(new THREE.CylinderGeometry(0.05, 0.05, 1.35, 6).rotateX(Math.PI / 2), matMadera);
+      barraEst.position.set(sx * (p.ancho * 0.5 + 0.22), top - 0.55, 0);
+      const telaEst = malla(uvEnMetros(new THREE.PlaneGeometry(1.1, 2.25), 1.2), matEstandarte);
+      telaEst.rotation.y = sx * Math.PI * 0.5;
+      telaEst.position.set(sx * (p.ancho * 0.5 + 0.24), top - 1.72, 0);
+      g.add(barraEst, telaEst);
+    }
+    if (p.movil) agregarGuiasMovil(g, p, top);
+    return g;
+  }
+
+  if (p.estilo === 'puente_levadizo') {
+    const matTabla = matPolyHaven('madera', '#8b5e3c');
+    const matViga = matPolyHaven('madera', '#5c3b22');
+    const matHierro = mat('#1e293b', { roughness: 0.34, metalness: 0.85 });
+    const matOroPolea = mat('#b45309', { roughness: 0.32, metalness: 0.78 });
+    const pivote = new THREE.Group();
+    pivote.position.y = top - 0.16;
+
+    const nTab = Math.max(5, Math.round(p.fondo / 0.55));
+    for (let k = 0; k < nTab; k++) {
+      const tb = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho, 0.22, p.fondo / nTab - 0.04), 1.4), matTabla);
+      tb.position.set(0, 0.05, -p.fondo * 0.5 + (k + 0.5) * (p.fondo / nTab));
+      pivote.add(tb);
+    }
+    for (const sx of [-1, 1]) {
+      const larguero = malla(uvEnMetros(new THREE.BoxGeometry(0.22, 0.24, p.fondo + 0.08), 1.4), matViga);
+      larguero.position.set(sx * (p.ancho * 0.44), -0.14, 0);
+      // Poste y cabezal de polea conectado mediante cadena tensada al tablero
+      const xPos = sx * (p.ancho * 0.46);
+      const zPoste = -p.fondo * 0.44;
+      const posteP = malla(uvEnMetros(new THREE.BoxGeometry(0.2, 2.25, 0.2), 1.2), matViga);
+      posteP.position.set(xPos, 1.0, zPoste);
+      const ruedaPolea = malla(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 12).rotateZ(Math.PI / 2), matOroPolea);
+      ruedaPolea.position.set(xPos, 2.02, zPoste);
+      const argolla = malla(new THREE.TorusGeometry(0.11, 0.035, 6, 12), matHierro);
+      argolla.position.set(xPos, 0.2, p.fondo * 0.34);
+
+      const pIni = new THREE.Vector3(xPos, 0.2, p.fondo * 0.34);
+      const pFin = new THREE.Vector3(xPos, 2.02, zPoste);
+      const seg = pFin.clone().sub(pIni);
+      const cadena = malla(new THREE.CylinderGeometry(0.045, 0.045, seg.length(), 6), matHierro);
+      cadena.position.copy(pIni).addScaledVector(seg, 0.5);
+      cadena.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), seg.clone().normalize());
+      pivote.add(larguero, posteP, ruedaPolea, argolla, cadena);
+    }
+    for (const sz of [-0.36, 0, 0.36]) {
+      const fleje = malla(new THREE.BoxGeometry(p.ancho + 0.04, 0.05, 0.14), matHierro);
+      fleje.position.set(0, 0.17, sz * p.fondo);
+      pivote.add(fleje);
+    }
+    if (p.balancin) g.userData.pivoteBalancin = pivote;
     g.add(pivote);
     if (p.movil) agregarGuiasMovil(g, p, top);
     return g;
@@ -735,6 +861,37 @@ registrarDibujo('rampa', (el) => { const p = el.props; return malla(geoForma(geo
 registrarDibujo('cilindro', (el) => { const p = el.props; const m = malla(geoForma(new THREE.CylinderGeometry(p.radio, p.radio, p.alto, 24), p), matForma(p)); m.position.y = p.alto / 2; return m; });
 registrarDibujo('esfera', (el) => { const p = el.props; const m = malla(new THREE.SphereGeometry(p.radio, 24, 16), mat(p.color)); m.position.y = p.radio; return m; });
 registrarDibujo('muro', (el) => { const p = el.props; const m = malla(geoForma(new THREE.BoxGeometry(p.largo, p.alto, p.grosor), p), matForma(p)); m.position.y = p.alto / 2 - 0.3; return m; });
+const CACHE_ALFOMBRA_PETALOS = {};
+function texturaAlfombraPetalos(esAlmendro) {
+  const k = esAlmendro ? 'almendro' : 'cerezo';
+  if (CACHE_ALFOMBRA_PETALOS[k]) return CACHE_ALFOMBRA_PETALOS[k];
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  const rng = E.crearAzar(esAlmendro ? 907 : 503);
+  const cols = esAlmendro
+    ? ['rgba(255,244,246,0.85)', 'rgba(252,226,235,0.8)', 'rgba(249,205,220,0.75)']
+    : ['rgba(252,202,222,0.86)', 'rgba(244,148,186,0.8)', 'rgba(255,232,242,0.82)'];
+  for (let i = 0; i < 160; i++) {
+    const rad = Math.sqrt(rng.next()) * 116;
+    const ang = rng.next() * Math.PI * 2;
+    const px = 128 + Math.cos(ang) * rad;
+    const py = 128 + Math.sin(ang) * rad;
+    x.save();
+    x.translate(px, py);
+    x.rotate(rng.next() * Math.PI * 2);
+    x.globalAlpha = Math.max(0.25, 1 - (rad / 120) * 0.72);
+    x.fillStyle = cols[i % cols.length];
+    x.beginPath();
+    x.ellipse(0, 0, 3.2 + rng.next() * 2.4, 1.9 + rng.next() * 1.4, 0, 0, Math.PI * 2);
+    x.fill();
+    x.restore();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return (CACHE_ALFOMBRA_PETALOS[k] = tex);
+}
+
 registrarDibujo('arbol', (el, ctx) => {
   const sp = especieReal(el.props.especie, ctx), glb = E.ARBOLES_GLB[sp];
   if (!glb) { const m = malla(geoArbol(sp), MAT_VC); m.scale.setScalar((el.props.alto || 9) / 10); return m; }
@@ -743,6 +900,22 @@ registrarDibujo('arbol', (el, ctx) => {
   const alto = (el.props.alto || glb.alto);
   const toque = new THREE.Mesh(new THREE.CylinderGeometry(alto * 0.22, alto * 0.22, alto, 8).translate(0, alto / 2, 0), new THREE.MeshBasicMaterial({ visible: false }));
   g.add(toque);
+  if (sp === 'cerezo_flor' || sp === 'almendro_flor') {
+    const radioAlf = Math.min(5.2, alto * 0.36);
+    const matAlf = new THREE.MeshStandardMaterial({
+      map: texturaAlfombraPetalos(sp === 'almendro_flor'),
+      transparent: true,
+      alphaTest: 0.08,
+      roughness: 0.9,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3
+    });
+    const alfombra = new THREE.Mesh(new THREE.CircleGeometry(radioAlf, 20).rotateX(-Math.PI / 2), matAlf);
+    alfombra.position.y = 0.09;
+    alfombra.receiveShadow = true;
+    g.add(alfombra);
+  }
   g.userData.alColocar = () => ctx.vegetacion.registrar(el.id, datos());
   return g;
 });
@@ -1073,7 +1246,7 @@ function arco(ancho, alto, materialBanda, colorPoste, matPiedra) {
   return g;
 }
 let TEX_AJEDREZ = null;
-registrarDibujo('meta', (el) => {
+registrarDibujo('meta', (el, ctx) => {
   if (!TEX_AJEDREZ) TEX_AJEDREZ = texturaAjedrez();
   const t = TEX_AJEDREZ.clone(); t.wrapS = THREE.RepeatWrapping; t.repeat.set(Math.max(1, el.props.ancho / 8), 1); t.needsUpdate = true;
   const matMeta = new THREE.MeshStandardMaterial({
@@ -1098,6 +1271,15 @@ registrarDibujo('meta', (el) => {
   const bordillo = malla(uvEnMetros(new THREE.BoxGeometry(el.props.ancho + 0.4, 0.12, 1.75), 1.8), matPolyHaven('piedra', '#e7e5e4'));
   bordillo.position.y = 0.06;
   g.add(bordillo, linea);
+  if ((ctx?.esc?.elementos || []).some(e => e.tipo === 'jefe_bioma')) {
+    const barrera = new THREE.Mesh(
+      new THREE.PlaneGeometry(el.props.ancho - 0.6, el.props.alto - 0.4),
+      new THREE.MeshBasicMaterial({ color: '#f97316', transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
+    );
+    barrera.position.y = (el.props.alto - 0.4) * 0.5 + 0.15;
+    g.add(barrera);
+    g.userData.barreraJefe = barrera;
+  }
   return g;
 });
 registrarDibujo('checkpoint', (el) => {
@@ -1122,13 +1304,61 @@ registrarDibujo('checkpoint', (el) => {
   g.userData.matCheckpoint = matBanda;
   return g;
 });
+let TEX_MONEDA_ORO = null;
+function texturaMonedaOro() {
+  if (TEX_MONEDA_ORO) return TEX_MONEDA_ORO;
+  const crearEstrella = (ctx, rExt, rInt, pts) => {
+    ctx.beginPath();
+    for (let i = 0; i < pts * 2; i++) {
+      const r = i % 2 === 0 ? rExt : rInt;
+      const a = (i / (pts * 2)) * Math.PI * 2 - Math.PI / 2;
+      if (i === 0) ctx.moveTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r);
+      else ctx.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r);
+    }
+    ctx.closePath();
+  };
+  const cD = document.createElement('canvas'); cD.width = cD.height = 256;
+  const gD = cD.getContext('2d');
+  const gradD = gD.createRadialGradient(104, 100, 12, 128, 128, 124);
+  gradD.addColorStop(0, '#fff7b8');
+  gradD.addColorStop(0.55, '#fbbf24');
+  gradD.addColorStop(1, '#b45309');
+  gD.fillStyle = gradD; gD.fillRect(0, 0, 256, 256);
+  gD.strokeStyle = '#92400e'; gD.lineWidth = 10;
+  gD.beginPath(); gD.arc(128, 128, 106, 0, Math.PI * 2); gD.stroke();
+  gD.fillStyle = '#fef3c7';
+  crearEstrella(gD, 58, 26, 5); gD.fill();
+  gD.strokeStyle = '#d97706'; gD.lineWidth = 5; gD.stroke();
+
+  const cB = document.createElement('canvas'); cB.width = cB.height = 256;
+  const gB = cB.getContext('2d');
+  gB.fillStyle = '#707070'; gB.fillRect(0, 0, 256, 256);
+  gB.strokeStyle = '#e5e5e5'; gB.lineWidth = 14;
+  gB.beginPath(); gB.arc(128, 128, 106, 0, Math.PI * 2); gB.stroke();
+  gB.fillStyle = '#ffffff';
+  crearEstrella(gB, 58, 26, 5); gB.fill();
+
+  const map = new THREE.CanvasTexture(cD); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const bump = new THREE.CanvasTexture(cB); bump.colorSpace = THREE.NoColorSpace; bump.anisotropy = 4;
+  return (TEX_MONEDA_ORO = { map, bump });
+}
+
 registrarDibujo('moneda', (el) => {
   const g = new THREE.Group();
   const c = el.props.color || '#ffd538';
-  const cuerpo = malla(new THREE.CylinderGeometry(0.58, 0.58, 0.14, 24).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: c, metalness: 0.88, roughness: 0.2, emissive: '#a66d00', emissiveIntensity: 0.28 }));
-  const centro = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.18, 16).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#fff2a6', metalness: 0.92, roughness: 0.15, emissive: '#b57b00', emissiveIntensity: 0.35 }));
+  const { map, bump } = texturaMonedaOro();
+  const matBisel = new THREE.MeshStandardMaterial({
+    color: c, metalness: 0.92, roughness: 0.16, emissive: '#92400e', emissiveIntensity: 0.22
+  });
+  const matCara = new THREE.MeshStandardMaterial({
+    map, bumpMap: bump, bumpScale: 0.08,
+    color: '#ffffff', metalness: 0.88, roughness: 0.18,
+    emissive: '#a16207', emissiveIntensity: 0.25
+  });
+  const bisel = malla(new THREE.TorusGeometry(0.55, 0.085, 10, 24), matBisel);
+  const disco = malla(new THREE.CylinderGeometry(0.54, 0.54, 0.12, 24).rotateX(Math.PI / 2), matCara);
   const pivote = new THREE.Group();
-  pivote.add(cuerpo, centro);
+  pivote.add(bisel, disco);
   pivote.position.y = 1;
   pivote.scale.setScalar(el.props.tam || 1);
   pivote.userData.girar = true;
@@ -1452,6 +1682,41 @@ registrarDibujo('estrella_aldea', () => {
   piv.userData.girar = true;
   piv.userData.flotar = true;
   piv.userData.baseY = 0.95;
+  g.add(piv);
+  return g;
+});
+
+registrarDibujo('gema_secreta', (el) => {
+  const g = new THREE.Group();
+  const p = el.props || {};
+  const tam = p.tam || 1.0;
+  const col = p.color || '#10b981';
+  const piv = new THREE.Group();
+
+  const cristal = malla(
+    new THREE.OctahedronGeometry(0.54 * tam, 0),
+    mat(col, { emissive: '#059669', emissiveIntensity: 0.62, roughness: 0.16, metalness: 0.35 })
+  );
+  cristal.scale.set(0.76, 1.38, 0.76);
+
+  const nucleo = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.26 * tam, 0),
+    mat('#d1fae5', { emissive: '#6ee7b7', emissiveIntensity: 0.95, roughness: 0.12 })
+  );
+  nucleo.scale.set(0.74, 1.28, 0.74);
+
+  const aro = new THREE.Mesh(
+    new THREE.TorusGeometry(0.72 * tam, 0.045 * tam, 8, 24),
+    mat('#fde047', { emissive: '#eab308', emissiveIntensity: 0.72, roughness: 0.22, metalness: 0.68 })
+  );
+  aro.rotation.x = Math.PI * 0.38;
+  aro.rotation.y = Math.PI * 0.18;
+
+  piv.add(cristal, nucleo, aro);
+  piv.position.y = 1.05;
+  piv.userData.girar = true;
+  piv.userData.flotar = true;
+  piv.userData.baseY = 1.05;
   g.add(piv);
   return g;
 });
@@ -2346,6 +2611,313 @@ registrarDibujo('cortina_cascada', (el, ctx) => {
     }
   };
 
+  return g;
+});
+
+registrarDibujo('torre_castillo', (el, ctx) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
+  const r = p.radio || 2.3;
+  const alto = p.alto || 8.5;
+  const clave = bioma === 'volcanico' ? 'islote_volcanico' : (bioma === 'desierto' ? 'islote_desierto' : 'piedra');
+  const tinte = bioma === 'volcanico' ? '#57534e' : (bioma === 'desierto' ? '#dfc198' : (bioma === 'nevado' ? '#cbd5e1' : '#e7e5e4'));
+  const matPiedra = matPolyHaven(clave, tinte);
+  const matOscuro = matPolyHaven('piedra', bioma === 'volcanico' ? '#44403c' : '#94a3b8');
+  const matTeja = mat(bioma === 'volcanico' ? '#9a3412' : (bioma === 'nevado' ? '#334155' : (bioma === 'desierto' ? '#b45309' : '#b4532a')), { roughness: 0.58 });
+  const matTela = matPolyHaven('ropa_algodon', bioma === 'volcanico' ? '#ef4444' : (bioma === 'nevado' ? '#38bdf8' : '#dc2626'), { side: THREE.DoubleSide });
+  const matLuz = mat('#fde047', { emissive: '#f59e0b', emissiveIntensity: 1.4 });
+  const matHierro = mat('#0f172a', { roughness: 0.4, metalness: 0.7 });
+
+  const zocalo = malla(uvEnMetros(new THREE.CylinderGeometry(r * 1.12, r * 1.24, 1.5, 14), 2.0), matOscuro);
+  zocalo.position.y = 0.75;
+  const fuste = malla(uvEnMetros(new THREE.CylinderGeometry(r, r * 1.08, alto, 14), 2.2), matPiedra);
+  fuste.position.y = alto * 0.5;
+  const corona = malla(uvEnMetros(new THREE.CylinderGeometry(r * 1.16, r * 1.04, 0.75, 14), 1.8), matOscuro);
+  corona.position.y = alto + 0.15;
+  g.add(zocalo, fuste, corona);
+
+  const esNieve = bioma === 'nevado';
+  const esDesierto = bioma === 'desierto';
+  const esVolcan = bioma === 'volcanico';
+  const matNieve = esNieve ? matPolyHaven('islote_nevado', '#f8fafc', { roughness: 0.72 }) : null;
+  const matBrasa = esVolcan ? mat('#ff5400', { emissive: '#ff4500', emissiveIntensity: 1.55, roughness: 0.28 }) : null;
+
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const almena = malla(uvEnMetros(new THREE.BoxGeometry(r * 0.42, esDesierto ? 0.56 : 0.72, 0.44), 1.2), matPiedra);
+    almena.position.set(Math.sin(a) * r * 1.02, alto + 0.86, Math.cos(a) * r * 1.02);
+    almena.rotation.y = a;
+    g.add(almena);
+    if (esNieve) {
+      const cop = malla(uvEnMetros(new THREE.BoxGeometry(r * 0.46, 0.16, 0.48), 1.0), matNieve);
+      cop.position.set(Math.sin(a) * r * 1.02, alto + 1.28, Math.cos(a) * r * 1.02);
+      cop.rotation.y = a;
+      g.add(cop);
+    } else if (esDesierto) {
+      const pico = malla(uvEnMetros(new THREE.BoxGeometry(r * 0.26, 0.24, 0.34), 1.0), matOscuro);
+      pico.position.set(Math.sin(a) * r * 1.02, alto + 1.24, Math.cos(a) * r * 1.02);
+      pico.rotation.y = a;
+      g.add(pico);
+    }
+  }
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2;
+    const saetera = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 0.12), matHierro);
+    saetera.position.set(Math.sin(a) * (r + 0.04), alto * 0.62, Math.cos(a) * (r + 0.04));
+    saetera.rotation.y = a;
+    g.add(saetera);
+  }
+
+  // Antorcha muralla con soporte de hierro y llama animada parpadeante
+  const soporteA = malla(new THREE.CylinderGeometry(0.06, 0.08, 0.55, 6).rotateX(Math.PI / 2), matHierro);
+  soporteA.position.set(0, alto * 0.35, r + 0.16);
+  const cuencoA = malla(new THREE.CylinderGeometry(0.18, 0.1, 0.22, 8), matHierro);
+  cuencoA.position.set(0, alto * 0.41, r + 0.36);
+  const llama = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.44, 8), matLuz);
+  llama.position.set(0, alto * 0.41 + 0.26, r + 0.36);
+  g.add(soporteA, cuencoA, llama);
+  g.userData.animar = (t) => {
+    const fase = el.x * 0.7 + el.z * 0.5;
+    const s = 0.88 + Math.sin(t * 14 + fase) * 0.14 + Math.cos(t * 23 + fase) * 0.08;
+    llama.scale.set(0.95, s * 1.15, 0.95);
+    llama.rotation.z = Math.sin(t * 9 + fase) * 0.08;
+  };
+
+  if (p.conTejado !== false) {
+    if (esDesierto) {
+      const cupula = malla(uvEnMetros(new THREE.SphereGeometry(r * 0.98, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), 1.8), matTeja);
+      cupula.position.y = alto + 0.48;
+      const pinaculo = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.65, 8), matLuz);
+      pinaculo.position.y = alto + r * 0.96 + 0.75;
+      g.add(cupula, pinaculo);
+    } else if (esVolcan) {
+      const coronaVol = malla(uvEnMetros(new THREE.CylinderGeometry(r * 0.85, r * 0.98, 0.65, 12), 1.6), matOscuro);
+      coronaVol.position.y = alto + 0.65;
+      const brasero = new THREE.Mesh(new THREE.DodecahedronGeometry(r * 0.56, 0), matBrasa);
+      brasero.position.y = alto + 1.08;
+      g.add(coronaVol, brasero);
+    } else {
+      const tejado = malla(new THREE.ConeGeometry(r * 1.24, 2.8, 14), esNieve ? matNieve : matTeja);
+      tejado.position.y = alto + 1.85;
+      const mastil = malla(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6), matHierro);
+      mastil.position.y = alto + 3.85;
+      const band = malla(new THREE.PlaneGeometry(1.4, 0.78), matTela);
+      band.position.set(0.7, alto + 4.15, 0);
+      g.add(tejado, mastil, band);
+    }
+  }
+  return g;
+});
+
+registrarDibujo('rastrillo_castillo', (el, ctx) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const bioma = (ctx && ctx.esc && ctx.esc.terreno && ctx.esc.terreno.bioma) || 'templado';
+  const ancho = p.ancho || 6.2;
+  const alto = p.alto || 5.8;
+  const clave = bioma === 'volcanico' ? 'islote_volcanico' : (bioma === 'desierto' ? 'islote_desierto' : 'piedra');
+  const tinte = bioma === 'volcanico' ? '#57534e' : (bioma === 'desierto' ? '#dfc198' : '#d6d3d1');
+  const matPiedra = matPolyHaven(clave, tinte);
+  const matMadera = matPolyHaven('madera', '#7c5333');
+  const matHierro = mat('#1e293b', { roughness: 0.32, metalness: 0.86 });
+  const matPunta = mat('#ef4444', { emissive: '#dc2626', emissiveIntensity: 0.45, roughness: 0.25 });
+  const matLuz = mat('#fde047', { emissive: '#f59e0b', emissiveIntensity: 1.4 });
+
+  for (const sx of [-1, 1]) {
+    const xP = sx * (ancho * 0.5 + 0.65);
+    const pilar = malla(uvEnMetros(new THREE.BoxGeometry(1.3, alto + 0.8, 1.4), 2.0), matPiedra);
+    pilar.position.set(xP, (alto + 0.8) * 0.5, 0);
+    const almena = malla(uvEnMetros(new THREE.BoxGeometry(0.52, 0.6, 0.52), 1.2), matPiedra);
+    almena.position.set(xP, alto + 1.1, 0);
+    const farol = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), matLuz);
+    farol.position.set(xP - sx * 0.62, 3.1, 0.58);
+    g.add(pilar, almena, farol);
+  }
+  const dintel = malla(uvEnMetros(new THREE.BoxGeometry(ancho + 2.4, 1.15, 1.5), 2.0), matPiedra);
+  dintel.position.set(0, alto + 0.22, 0);
+  const viga = malla(uvEnMetros(new THREE.BoxGeometry(ancho + 0.8, 0.36, 0.45), 1.6), matMadera);
+  viga.position.set(0, alto - 0.52, 0);
+  g.add(dintel, viga);
+
+  // Reja levadiza con barrotes de hierro y púas metálicas en la base
+  const reja = new THREE.Group();
+  const marcoSup = malla(uvEnMetros(new THREE.BoxGeometry(ancho - 0.15, 0.24, 0.22), 1.4), matMadera);
+  marcoSup.position.y = 3.55;
+  reja.add(marcoSup);
+  const nBar = 7;
+  for (let k = 0; k < nBar; k++) {
+    const xb = -ancho * 0.43 + (k / (nBar - 1)) * (ancho * 0.86);
+    const bar = malla(new THREE.CylinderGeometry(0.095, 0.095, 3.2, 8), matHierro);
+    bar.position.set(xb, 1.9, 0);
+    const pua = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.42, 7).rotateX(Math.PI), matPunta);
+    pua.position.set(xb, 0.18, 0);
+    reja.add(bar, pua);
+  }
+  for (const yh of [0.65, 1.85, 3.05]) {
+    const trav = malla(new THREE.BoxGeometry(ancho - 0.15, 0.14, 0.2), matHierro);
+    trav.position.set(0, yh, 0);
+    reja.add(trav);
+  }
+  reja.position.y = 3.35;
+  g.add(reja);
+  g.userData.rejaRastrillo = reja;
+  return g;
+});
+
+registrarDibujo('mecanismo', (el) => {
+  const g = new THREE.Group();
+  const p = el.props;
+  const esPalanca = p.variante === 'palanca';
+  const matPiedra = matPolyHaven('piedra', '#94a3b8');
+  const matMetal = mat('#334155', { roughness: 0.28, metalness: 0.84 });
+  const matLuz = new THREE.MeshStandardMaterial({
+    color: '#f59e0b',
+    emissive: '#f59e0b',
+    emissiveIntensity: 1.25,
+    roughness: 0.25
+  });
+
+  if (esPalanca) {
+    const base = malla(uvEnMetros(new THREE.BoxGeometry(1.3, 0.46, 1.15), 1.2), matPiedra);
+    base.position.y = 0.23;
+    const caja = malla(new THREE.BoxGeometry(0.62, 0.42, 0.56), matMetal);
+    caja.position.y = 0.62;
+    const brazo = new THREE.Group();
+    brazo.position.set(0, 0.72, 0);
+    const asta = malla(new THREE.CylinderGeometry(0.065, 0.08, 1.28, 10), matMetal);
+    asta.position.y = 0.62;
+    const orbe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), matLuz);
+    orbe.position.y = 1.28;
+    brazo.add(asta, orbe);
+    brazo.rotation.z = -0.45;
+    g.add(base, caja, brazo);
+    g.userData.brazoPalanca = brazo;
+    g.userData.matLuzMecanismo = matLuz;
+  } else {
+    const r = p.radio || 1.45;
+    const marco = malla(uvEnMetros(new THREE.CylinderGeometry(r * 0.96, r * 1.06, 0.2, 20), 1.4), matPiedra);
+    marco.position.y = 0.1;
+    const placa = malla(new THREE.CylinderGeometry(r * 0.76, r * 0.8, 0.16, 18), matMetal);
+    placa.position.y = 0.24;
+    const aro = new THREE.Mesh(new THREE.TorusGeometry(r * 0.78, 0.06, 8, 24).rotateX(Math.PI / 2), matLuz);
+    aro.position.y = 0.26;
+    placa.add(aro);
+    g.add(marco, placa);
+    g.userData.placaMovil = placa;
+    g.userData.matLuzMecanismo = matLuz;
+  }
+  return g;
+});
+
+registrarDibujo('jefe_bioma', (el) => {
+  const g = new THREE.Group();
+  const esp = el.props.especie || 'golem';
+  const clave = esp === 'titan_magma' ? 'islote_volcanico'
+    : esp === 'escorpion' ? 'islote_desierto'
+    : esp === 'yeti' ? 'islote_nevado'
+    : 'piedra';
+  const colorCuerpo = esp === 'caballero' ? '#475569'
+    : esp === 'titan_magma' ? '#3f1d18'
+    : esp === 'escorpion' ? '#d97706'
+    : esp === 'yeti' ? '#e2e8f0'
+    : '#65a30d';
+  const colorNucleo = esp === 'caballero' ? '#ef4444'
+    : esp === 'titan_magma' ? '#ff5400'
+    : esp === 'escorpion' ? '#f59e0b'
+    : esp === 'yeti' ? '#38bdf8'
+    : '#a3e635';
+
+  const matCuerpo = esp === 'caballero'
+    ? mat('#475569', { roughness: 0.3, metalness: 0.82 })
+    : matPolyHaven(clave, colorCuerpo);
+  const matOscuro = mat('#1e293b', { roughness: 0.38, metalness: 0.72 });
+  const matNucleo = new THREE.MeshStandardMaterial({
+    color: colorNucleo,
+    emissive: colorNucleo,
+    emissiveIntensity: 1.35,
+    roughness: 0.22
+  });
+
+  const cuerpo = new THREE.Group();
+  const torso = malla(uvEnMetros(new THREE.DodecahedronGeometry(1.18, 1), 1.6), matCuerpo);
+  torso.scale.set(1.12, 1.05, 0.92);
+  torso.position.y = 1.48;
+  cuerpo.add(torso);
+
+  const pecho = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), matNucleo);
+  pecho.position.set(0, 1.52, 0.96);
+  cuerpo.add(pecho);
+
+  for (const sx of [-1, 1]) {
+    const pierna = malla(uvEnMetros(new THREE.CylinderGeometry(0.32, 0.38, 0.95, 10), 1.2), matOscuro);
+    pierna.position.set(sx * 0.56, 0.48, 0);
+    cuerpo.add(pierna);
+  }
+
+  const cabeza = new THREE.Group();
+  cabeza.position.set(0, 2.55, 0.14);
+  const casco = malla(uvEnMetros(new THREE.BoxGeometry(1.05, 0.85, 0.95), 1.2), matCuerpo);
+  cabeza.add(casco);
+  if (esp === 'caballero' || esp === 'golem' || esp === 'titan_magma') {
+    for (const sx of [-1, 1]) {
+      const cuerno = malla(new THREE.ConeGeometry(0.16, 0.62, 7), matOscuro);
+      cuerno.position.set(sx * 0.48, 0.52, 0);
+      cuerno.rotation.z = -sx * 0.35;
+      cabeza.add(cuerno);
+    }
+  }
+  for (const sx of [-1, 1]) {
+    const ojo = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), matNucleo);
+    ojo.position.set(sx * 0.24, 0.06, 0.48);
+    cabeza.add(ojo);
+  }
+  cuerpo.add(cabeza);
+
+  const brazoIzq = new THREE.Group();
+  brazoIzq.position.set(-1.35, 1.85, 0);
+  const b1 = malla(uvEnMetros(new THREE.BoxGeometry(0.55, 1.35, 0.55), 1.2), matCuerpo);
+  b1.position.y = -0.55;
+  brazoIzq.add(b1);
+
+  const brazoDer = new THREE.Group();
+  brazoDer.position.set(1.35, 1.85, 0);
+  const b2 = malla(uvEnMetros(new THREE.BoxGeometry(0.55, 1.35, 0.55), 1.2), matCuerpo);
+  b2.position.y = -0.55;
+  brazoDer.add(b2);
+
+  if (esp === 'escorpion') {
+    const cola = malla(uvEnMetros(new THREE.TorusGeometry(0.95, 0.18, 8, 16, Math.PI * 1.15), 1.2), matCuerpo);
+    cola.rotation.y = Math.PI / 2;
+    cola.position.set(0, 1.95, -0.78);
+    const aguijon = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.55, 8), matNucleo);
+    aguijon.position.set(0, 2.88, -0.25);
+    aguijon.rotation.x = Math.PI * 0.42;
+    cuerpo.add(cola, aguijon);
+  }
+
+  cuerpo.add(brazoIzq, brazoDer);
+  g.add(cuerpo);
+
+  const haloMareo = new THREE.Group();
+  haloMareo.position.y = 3.25;
+  const matEst = new THREE.MeshBasicMaterial({ color: '#fde047' });
+  for (let k = 0; k < 4; k++) {
+    const est = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), matEst);
+    const a = (k / 4) * Math.PI * 2;
+    est.position.set(Math.cos(a) * 0.78, 0, Math.sin(a) * 0.78);
+    haloMareo.add(est);
+  }
+  haloMareo.visible = false;
+  g.add(haloMareo);
+
+  g.userData.cuerpoJefe = cuerpo;
+  g.userData.cabezaJefe = cabeza;
+  g.userData.brazoIzq = brazoIzq;
+  g.userData.brazoDer = brazoDer;
+  g.userData.haloMareoJefe = haloMareo;
+  g.userData.matNucleoJefe = matNucleo;
+  g.userData.colorNucleoBase = colorNucleo;
   return g;
 });
 
@@ -3354,6 +3926,7 @@ export class Escena3D {
       if (o.userData.girar) o.rotation.y += dt * 2.4;
       if (o.userData.flotar && o.visible) o.position.y = (o.userData.baseY || 1) + Math.sin(this.reloj * 3.2 + (o.parent ? o.parent.position.x : 0)) * 0.14;
       if (o.userData.animarCascada) o.userData.animarCascada(this.reloj, dt);
+      if (o.userData.animar) o.userData.animar(this.reloj, dt);
     });
   }
 

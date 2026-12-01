@@ -82,5 +82,12 @@
     "diff": "assets/texturas-ph/ropa_guante/diff.webp",
     "nor": "assets/texturas-ph/ropa_guante/nor.webp",
     "rough": "assets/texturas-ph/ropa_guante/rough.webp"
+  },
+  "corteza_cerezo": {
+    "fuente": "sakura_bark",
+    "licencia": "CC0 Poly Haven",
+    "diff": "assets/texturas-ph/corteza_cerezo/diff.webp",
+    "nor": "assets/texturas-ph/corteza_cerezo/nor.webp",
+    "rough": "assets/texturas-ph/corteza_cerezo/rough.webp"
   }
 }

@@ -99,6 +99,8 @@ function crearEstadoInicial() {
   return {
     desbloqueadas: { '1-1': true },
     resultados: {}, // faseId -> { estrellas, mejorTiempo, mejorMonedas, totalMonedas }
+    fantasmasRecord: {}, // faseId -> { tiempo, muestras: [[t, x, y, z, yaw], ...] }
+    gemasSecretas: {}, // faseId -> [gemaId, ...]
     monedasAcumuladas: 0,
     estrellasAldeaTotales: 0,
     modoLibre: false,
@@ -140,6 +142,8 @@ export class GestorProgreso {
       return {
         desbloqueadas: Object.assign(base.desbloqueadas, parsed.desbloqueadas || {}),
         resultados: parsed.resultados || {},
+        fantasmasRecord: (parsed.fantasmasRecord && typeof parsed.fantasmasRecord === 'object') ? parsed.fantasmasRecord : {},
+        gemasSecretas: (parsed.gemasSecretas && typeof parsed.gemasSecretas === 'object') ? parsed.gemasSecretas : {},
         monedasAcumuladas: Math.max(0, Number(parsed.monedasAcumuladas) || 0),
         estrellasAldeaTotales: Math.max(0, Number(parsed.estrellasAldeaTotales) || 0),
         modoLibre: !!parsed.modoLibre,
@@ -405,5 +409,63 @@ export class GestorProgreso {
       mejorMedalla,
       nuevoRecordContra: previo.mejorContrarreloj == null || tiempoUsado < previo.mejorContrarreloj
     };
+  }
+
+  obtenerFantasmaRecord(faseId) {
+    if (!faseId || !this.datos.fantasmasRecord) return null;
+    return this.datos.fantasmasRecord[faseId] || null;
+  }
+
+  guardarFantasmaRecord(faseId, tiempo, muestras) {
+    if (!faseId || !Number.isFinite(tiempo) || tiempo <= 0) return false;
+    if (!Array.isArray(muestras) || muestras.length < 2) return false;
+    if (!this.datos.fantasmasRecord) this.datos.fantasmasRecord = {};
+    const previo = this.datos.fantasmasRecord[faseId];
+    if (previo && Number.isFinite(previo.tiempo) && previo.tiempo <= tiempo) {
+      return false;
+    }
+    const maxMuestras = 1400;
+    const paso = muestras.length > maxMuestras ? (muestras.length - 1) / (maxMuestras - 1) : 1;
+    const compactas = [];
+    const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+    if (paso === 1) {
+      for (const m of muestras) {
+        compactas.push([r2(m[0]), r2(m[1]), r2(m[2]), r2(m[3]), r2(m[4])]);
+      }
+    } else {
+      for (let i = 0; i < maxMuestras; i++) {
+        const idx = i === maxMuestras - 1 ? muestras.length - 1 : Math.round(i * paso);
+        const m = muestras[idx];
+        compactas.push([r2(m[0]), r2(m[1]), r2(m[2]), r2(m[3]), r2(m[4])]);
+      }
+    }
+    this.datos.fantasmasRecord[faseId] = {
+      tiempo: r2(tiempo),
+      muestras: compactas
+    };
+    this._guardar();
+    return true;
+  }
+
+  registrarGemaSecreta(faseId, gemaId = 'gema') {
+    if (!faseId) return false;
+    if (!this.datos.gemasSecretas) this.datos.gemasSecretas = {};
+    const lista = Array.isArray(this.datos.gemasSecretas[faseId])
+      ? this.datos.gemasSecretas[faseId]
+      : [];
+    if (lista.includes(gemaId)) return false;
+    lista.push(gemaId);
+    this.datos.gemasSecretas[faseId] = lista;
+    this._guardar();
+    return true;
+  }
+
+  totalGemasSecretas() {
+    if (!this.datos.gemasSecretas) return 0;
+    let total = 0;
+    for (const lista of Object.values(this.datos.gemasSecretas)) {
+      if (Array.isArray(lista)) total += lista.length;
+    }
+    return total;
   }
 }

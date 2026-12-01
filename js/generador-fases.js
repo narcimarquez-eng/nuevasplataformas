@@ -79,7 +79,7 @@ export const TIPOS_FASE_ALEATORIA = [
     recorridosPref: ['islas', 'herradura', 'zigzag', 'espiral', 'canon', 'descenso'],
     intros: ['directo', 'islas_inicio', 'tobogan_inicio', 'muelles_inicio', 'pasarela', 'trampolin', 'pilares'],
     bloques: [
-      'zigzag_islas', 'cueva', 'cascada', 'cornisa', 'tobogan_salto', 'aldea', 'lago_salto',
+      'zigzag_islas', 'muralla', 'castillo', 'cueva', 'cascada', 'cornisa', 'tobogan_salto', 'aldea', 'lago_salto',
       'slalom_molinos', 'canon_mixto', 'doble_puente', 'trampolines_canon', 'muro', 'rio', 'tobogan', 'moviles'
     ],
     finales: ['trampolines', 'moviles', 'fragiles', 'pasarela', 'muro', 'molinos', 'abismo']
@@ -108,7 +108,7 @@ export const TIPOS_FASE_ALEATORIA = [
     descripcion: 'Ciudades amuralladas con canales, terrazas escalonadas, toldos elásticos, pasarelas de tejados y campanarios.',
     recorridosPref: ['herradura', 'islas', 'zigzag', 'espiral'],
     intros: ['directo', 'pasarela', 'islas_inicio', 'trampolin'],
-    bloques: ['aldea', 'doble_puente', 'aldea', 'lago_salto', 'tobogan', 'zigzag_islas', 'slalom_molinos'],
+    bloques: ['aldea', 'muralla', 'castillo', 'doble_puente', 'aldea', 'lago_salto', 'tobogan', 'zigzag_islas', 'slalom_molinos'],
     finales: ['pasarela', 'trampolines', 'moviles']
   },
   {
@@ -144,26 +144,26 @@ export const TIPOS_FASE_ALEATORIA = [
     nombre: 'Desafío Extremo',
     nombreCorto: 'Extrema',
     etiqueta: 'Precisión pura',
-    descripcion: 'Desfiladeros, cuevas con pinchos, cascadas, cornisas basculantes y aspas sobre el abismo.',
+    descripcion: 'Desfiladeros, murallas con rastrillo, cuevas, cascadas, cornisas basculantes y aspas.',
     recorridosPref: ['canon', 'islas', 'espiral', 'zigzag'],
     intros: ['directo', 'fragiles', 'muelles_inicio', 'pilares'],
     bloques: [
-      'cornisa', 'cueva', 'cascada', 'slalom_molinos', 'canon_mixto', 'fragiles',
+      'muralla', 'castillo', 'cornisa', 'cueva', 'cascada', 'slalom_molinos', 'canon_mixto', 'fragiles',
       'zigzag_islas', 'muro', 'tobogan_salto', 'moviles', 'rio'
     ],
     finales: ['molinos', 'fragiles', 'muro', 'trampolines']
   },
   {
     id: 'expedicion',
-    icono: '🕳',
-    nombre: 'Cuevas y Cascadas',
-    nombreCorto: 'Expedición',
-    etiqueta: 'Grutas y cornisas',
-    descripcion: 'Rutas de exploración con grutas iluminadas por cristales, cascadas brumosas y viga-balancines.',
+    icono: '🏰',
+    nombre: 'Fortalezas y Grutas',
+    nombreCorto: 'Fortalezas',
+    etiqueta: 'Murallas, castillos y cuevas',
+    descripcion: 'Asalta castillos con foso y rastrillo, pasos por murallas almenadas, cuevas y cascadas.',
     recorridosPref: ['canon', 'zigzag', 'herradura', 'espiral'],
     intros: ['directo', 'pasarela', 'descenso', 'pilares'],
     bloques: [
-      'cueva', 'cascada', 'cornisa', 'canon_mixto', 'aldea', 'lago_salto', 'muro', 'tobogan_salto'
+      'castillo', 'muralla', 'cueva', 'cascada', 'cornisa', 'canon_mixto', 'aldea', 'lago_salto', 'muro'
     ],
     finales: ['pasarela', 'moviles', 'trampolines', 'muro']
   }
@@ -206,7 +206,9 @@ const NOMBRES_BLOQUE = {
   descenso: 'Descenso',
   cueva: 'Cueva',
   cascada: 'Cascada',
-  cornisa: 'Cornisa estrecha'
+  cornisa: 'Cornisa estrecha',
+  muralla: 'Muralla',
+  castillo: 'Castillo'
 };
 
 const NOMBRES_TRAZADO = {
