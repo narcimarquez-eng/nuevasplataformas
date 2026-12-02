@@ -862,6 +862,45 @@ function plataformaNatural(el, ctx) {
     return g;
   }
 
+  if (p.estilo === 'puente_colgante') {
+    const matTabla = matPolyHaven('madera', '#d6b48a');
+    const matViga = matPolyHaven('madera', '#6b4423');
+    const matCuerda = mat('#a16207', { roughness: 0.88 });
+    const pivote = new THREE.Group();
+    pivote.position.y = top - 0.12;
+    const nTab = Math.max(4, Math.round(p.fondo / 0.56));
+    for (let k = 0; k < nTab; k++) {
+      const tb = malla(uvEnMetros(new THREE.BoxGeometry(p.ancho, 0.16, p.fondo / nTab - 0.05), 1.4), matTabla);
+      tb.position.set(0, 0.04, -p.fondo * 0.5 + (k + 0.5) * (p.fondo / nTab));
+      pivote.add(tb);
+    }
+    for (const sx of [-1, 1]) {
+      const xB = sx * (p.ancho * 0.46);
+      const cuerdaBaja = malla(new THREE.CylinderGeometry(0.05, 0.05, p.fondo + 0.1, 6).rotateX(Math.PI / 2), matCuerda);
+      cuerdaBaja.position.set(xB, -0.05, 0);
+      pivote.add(cuerdaBaja);
+      for (const sz of [-0.46, 0.46]) {
+        const poste = malla(uvEnMetros(new THREE.BoxGeometry(0.14, 0.92, 0.14), 1.2), matViga);
+        poste.position.set(xB, top + 0.34, sz * p.fondo);
+        g.add(poste);
+      }
+      // Cuerda superior en catenaria ligera entre los postes
+      const ptsC = [];
+      for (let i = 0; i <= 10; i++) {
+        const f = i / 10;
+        const zC = -p.fondo * 0.46 + f * (p.fondo * 0.92);
+        const sag = Math.sin(f * Math.PI) * 0.24;
+        ptsC.push(new THREE.Vector3(xB, top + 0.72 - sag, zC));
+      }
+      const cuerdaAlta = malla(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ptsC), 14, 0.036, 6, false), matCuerda);
+      g.add(cuerdaAlta);
+    }
+    g.add(pivote);
+    g.userData.pivoteColgante = pivote;
+    if (p.movil) agregarGuiasMovil(g, p, top);
+    return g;
+  }
+
   if (p.estilo === 'madera') {
     const matTablon = matPolyHaven('madera', '#e2cdb5');
     const matViga = matPolyHaven('madera', '#a38262');
@@ -906,11 +945,35 @@ function plataformaNatural(el, ctx) {
   return g;
 }
 registrarDibujo('plataforma', (el, ctx) => {
-  if (el.props.estilo && el.props.estilo !== 'color') return plataformaNatural(el, ctx);
-  const p = el.props, g = new THREE.Group();
-  const cuerpo = malla(geoForma(new THREE.BoxGeometry(p.ancho, p.grosor * 0.8, p.fondo), p), matForma(p)); cuerpo.position.y = p.grosor * 0.4;
-  const tapa = malla(new THREE.BoxGeometry(p.ancho + 0.1, p.grosor * 0.2, p.fondo + 0.1), mat(p.borde)); tapa.position.y = p.grosor * 0.9;
-  g.add(cuerpo, tapa); return g;
+  let g;
+  if (el.props.estilo && el.props.estilo !== 'color') {
+    g = plataformaNatural(el, ctx);
+  } else {
+    const p = el.props;
+    g = new THREE.Group();
+    const cuerpo = malla(geoForma(new THREE.BoxGeometry(p.ancho, p.grosor * 0.8, p.fondo), p), matForma(p)); cuerpo.position.y = p.grosor * 0.4;
+    const tapa = malla(new THREE.BoxGeometry(p.ancho + 0.1, p.grosor * 0.2, p.fondo + 0.1), mat(p.borde)); tapa.position.y = p.grosor * 0.9;
+    g.add(cuerpo, tapa);
+  }
+  if (el.props && el.props.volteo) {
+    const top = el.props.grosor || 1.0;
+    const piv = new THREE.Group();
+    piv.position.y = top * 0.5;
+    while (g.children.length) {
+      const ch = g.children[0];
+      ch.position.y -= top * 0.5;
+      piv.add(ch);
+    }
+    const matAvisoV = mat('#f59e0b', { emissive: '#d97706', emissiveIntensity: 0.45, roughness: 0.35 });
+    for (const sz of [-1, 1]) {
+      const banda = new THREE.Mesh(new THREE.BoxGeometry((el.props.ancho || 3.4) + 0.08, 0.08, 0.16), matAvisoV);
+      banda.position.set(0, top * 0.5 + 0.02, sz * ((el.props.fondo || 3.4) * 0.46));
+      piv.add(banda);
+    }
+    g.add(piv);
+    g.userData.pivoteVolteo = piv;
+  }
+  return g;
 });
 registrarDibujo('rampa', (el) => { const p = el.props; return malla(geoForma(geoRampa(p.ancho, p.alto, p.largo), p), matForma(p)); });
 registrarDibujo('cilindro', (el) => { const p = el.props; const m = malla(geoForma(new THREE.CylinderGeometry(p.radio, p.radio, p.alto, 24), p), matForma(p)); m.position.y = p.alto / 2; return m; });
@@ -3165,6 +3228,125 @@ registrarDibujo('tirolina', (el) => {
   return g;
 });
 
+registrarDibujo('zona_viento', (el) => {
+  const g = new THREE.Group();
+  const p = el.props || {};
+  const ancho = p.ancho || 11;
+  const largo = p.largo || 12;
+  const alto = p.alto || 7.5;
+  const col = p.color || '#bae6fd';
+  const dirLen = Math.hypot(p.dirX || 0, p.dirZ || 0) || 1;
+  const dirW = new THREE.Vector3((p.dirX || 1) / dirLen, 0, (p.dirZ || 0) / dirLen);
+  const rotLocal = -((el.rotY || 0) * DEG);
+  dirW.applyAxisAngle(new THREE.Vector3(0, 1, 0), rotLocal);
+  const yawDir = Math.atan2(dirW.x, dirW.z);
+
+  const grpDir = new THREE.Group();
+  grpDir.rotation.y = yawDir;
+  g.add(grpDir);
+
+  const matLinea = new THREE.MeshBasicMaterial({
+    color: col, transparent: true, opacity: 0.52, depthWrite: false
+  });
+  const lineas = [];
+  for (let i = 0; i < 12; i++) {
+    const linea = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.6 + (i % 3) * 0.9), matLinea);
+    const lx = ((i % 4) - 1.5) * (ancho * 0.22);
+    const ly = 0.8 + (i % 5) * (alto * 0.16);
+    const lz = -largo * 0.4 + ((i * 2.1) % (largo * 0.8));
+    linea.position.set(lx, ly, lz);
+    linea.userData = { lx, ly, fase: i * 0.77, span: largo * 0.85 };
+    grpDir.add(linea);
+    lineas.push(linea);
+  }
+  g.userData.lineasViento = lineas;
+  g.userData.animar = (t) => {
+    for (const ln of lineas) {
+      const span = ln.userData.span || 10;
+      const prog = ((t * 1.15 + ln.userData.fase) % 1 + 1) % 1;
+      ln.position.z = -span * 0.5 + prog * span;
+      ln.position.y = ln.userData.ly + Math.sin(t * 3.5 + ln.userData.fase * 5) * 0.22;
+    }
+  };
+  return g;
+});
+
+registrarDibujo('canon_lanzador', (el) => {
+  const g = new THREE.Group();
+  const p = el.props || {};
+  const matMadera = matPolyHaven('madera', '#7c4a26');
+  const matHierro = mat('#1e293b', { roughness: 0.28, metalness: 0.88 });
+  const matOro = mat('#f59e0b', { roughness: 0.25, metalness: 0.82 });
+  const matBrillo = mat('#22d3ee', { emissive: '#06b6d4', emissiveIntensity: 1.0, roughness: 0.2 });
+
+  const base = malla(uvEnMetros(new THREE.BoxGeometry(2.1, 0.45, 2.4), 1.4), matMadera);
+  base.position.y = 0.225;
+  g.add(base);
+  for (const sx of [-0.95, 0.95]) {
+    const soporte = malla(uvEnMetros(new THREE.BoxGeometry(0.24, 1.05, 1.35), 1.2), matMadera);
+    soporte.position.set(sx, 0.72, 0);
+    g.add(soporte);
+  }
+
+  const tuberia = new THREE.Group();
+  tuberia.position.y = 1.15;
+  const elev = Math.atan2((p.dy || 2) + (p.alturaArco || 7.2) * 0.55, Math.hypot(p.dx || 0, p.dz || 20));
+  tuberia.rotation.x = -(Math.max(0.28, Math.min(0.85, elev)));
+  const cano = malla(new THREE.CylinderGeometry(0.58, 0.72, 2.35, 16).rotateX(Math.PI / 2), matHierro);
+  const anilloMid = malla(new THREE.TorusGeometry(0.68, 0.08, 8, 20), matOro);
+  anilloMid.position.z = 0.25;
+  const boca = malla(new THREE.TorusGeometry(0.60, 0.09, 8, 20), matOro);
+  boca.position.z = 1.15;
+  const auraBoca = new THREE.Mesh(new THREE.CircleGeometry(0.54, 16), matBrillo);
+  auraBoca.position.z = 1.18;
+  tuberia.add(cano, anilloMid, boca, auraBoca);
+  g.add(tuberia);
+
+  const aroEntrada = new THREE.Mesh(
+    new THREE.TorusGeometry(1.45, 0.075, 8, 24).rotateX(Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.65 })
+  );
+  aroEntrada.position.y = 0.14;
+  g.add(aroEntrada);
+
+  g.userData.animar = (t) => {
+    const s = 1 + Math.sin(t * 4.2) * 0.07;
+    aroEntrada.scale.set(s, 1, s);
+  };
+  return g;
+});
+
+registrarDibujo('portal_atajo', (el) => {
+  const g = new THREE.Group();
+  const p = el.props || {};
+  const col = p.color || '#a855f7';
+  const matPiedra = matPolyHaven('piedra', '#64748b');
+  const matLuz = mat(col, { emissive: col, emissiveIntensity: 1.05, roughness: 0.2 });
+
+  const base = malla(uvEnMetros(new THREE.CylinderGeometry(1.65, 1.85, 0.26, 16), 1.6), matPiedra);
+  base.position.y = 0.13;
+  g.add(base);
+
+  const marco = malla(new THREE.TorusGeometry(1.38, 0.16, 10, 24), matPiedra);
+  marco.position.y = 1.62;
+  const aroLuz = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.07, 8, 24), matLuz);
+  aroLuz.position.y = 1.62;
+  const vortex = new THREE.Mesh(
+    new THREE.CircleGeometry(1.12, 24),
+    new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
+  );
+  vortex.position.y = 1.62;
+  g.add(marco, aroLuz, vortex);
+
+  g.userData.vortexPortal = vortex;
+  g.userData.animar = (t) => {
+    aroLuz.rotation.z = t * 1.4;
+    const sc = 0.94 + Math.sin(t * 4.5) * 0.06;
+    vortex.scale.setScalar(sc);
+  };
+  return g;
+});
+
 registrarDibujo('llave_cofre', () => {
   const g = new THREE.Group();
   const piv = new THREE.Group();
@@ -4059,10 +4241,117 @@ export class Escena3D {
     };
   }
   _baseY(el) { return E.alturaEn(this.esc, el.x, el.z) + (el.y || 0); }
+  _limpiarMonedasInst() {
+    for (const key of ['monedasInst', 'monedasBiselInst']) {
+      const m = this[key];
+      if (!m) continue;
+      this.gElementos.remove(m);
+      if (m.geometry) m.geometry.dispose();
+      if (m.material) m.material.dispose();
+      this[key] = null;
+    }
+    this._monedasDatos = null;
+  }
+  _actualizarInstanciaMoneda(i, reloj = this.reloj) {
+    const d = this._monedasDatos && this._monedasDatos[i];
+    if (!d || !this.monedasInst) return;
+    if (!this._mMonTmp) {
+      this._mMonTmp = new THREE.Matrix4();
+      this._pMonTmp = new THREE.Vector3();
+      this._qMonTmp = new THREE.Quaternion();
+      this._eMonTmp = new THREE.Euler();
+      this._sMonTmp = new THREE.Vector3();
+    }
+    if (!d.visible) {
+      this._mMonTmp.makeScale(0, 0, 0);
+    } else {
+      const fl = Math.sin(reloj * 3.2 + d.x) * 0.14;
+      this._pMonTmp.set(d.x, d.baseY + fl, d.z);
+      this._eMonTmp.set(0, d.rotBase + reloj * 2.4, 0);
+      this._qMonTmp.setFromEuler(this._eMonTmp);
+      this._sMonTmp.setScalar(d.tam);
+      this._mMonTmp.compose(this._pMonTmp, this._qMonTmp, this._sMonTmp);
+    }
+    this.monedasInst.setMatrixAt(i, this._mMonTmp);
+    if (this.monedasBiselInst) this.monedasBiselInst.setMatrixAt(i, this._mMonTmp);
+    this.monedasInst.instanceMatrix.needsUpdate = true;
+    if (this.monedasBiselInst) this.monedasBiselInst.instanceMatrix.needsUpdate = true;
+  }
+  _construirMonedasInstanciadas(monedas) {
+    this._limpiarMonedasInst();
+    if (!monedas.length) return;
+    const { map, bump } = texturaMonedaOro();
+    const matCara = new THREE.MeshStandardMaterial({
+      map, bumpMap: bump, bumpScale: 0.08,
+      color: '#ffffff', metalness: 0.88, roughness: 0.18,
+      emissive: '#a16207', emissiveIntensity: 0.25
+    });
+    const matBisel = new THREE.MeshStandardMaterial({
+      color: '#ffd538', metalness: 0.92, roughness: 0.16,
+      emissive: '#92400e', emissiveIntensity: 0.22
+    });
+    const geoDisco = new THREE.CylinderGeometry(0.54, 0.54, 0.12, 24).rotateX(Math.PI / 2);
+    const geoBisel = new THREE.TorusGeometry(0.55, 0.085, 10, 24);
+    const im = new THREE.InstancedMesh(geoDisco, matCara, monedas.length);
+    const imBisel = new THREE.InstancedMesh(geoBisel, matBisel, monedas.length);
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+    imBisel.castShadow = true; imBisel.receiveShadow = true; imBisel.frustumCulled = false;
+    im.name = 'MonedasInstanciadas';
+    imBisel.name = 'MonedasBiselInstanciadas';
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    imBisel.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.monedasInst = im;
+    this.monedasBiselInst = imBisel;
+    this.gElementos.add(im, imBisel);
+
+    const self = this;
+    this._monedasDatos = [];
+    monedas.forEach((el, i) => {
+      const item = {
+        id: el.id,
+        x: el.x,
+        baseY: this._baseY(el) + 1,
+        z: el.z,
+        rotBase: (el.rotY || 0) * DEG,
+        tam: el.props?.tam || 1,
+        visible: true
+      };
+      this._monedasDatos.push(item);
+      this._actualizarInstanciaMoneda(i, this.reloj);
+      const proxy = {
+        userData: { elId: el.id, monedaPBR: true, instanciada: true, indiceInst: i },
+        position: {
+          set(nx, ny, nz) {
+            item.x = nx;
+            item.baseY = ny + 1;
+            item.z = nz;
+            self._actualizarInstanciaMoneda(i, self.reloj);
+          }
+        },
+        get visible() { return item.visible; },
+        set visible(v) {
+          const nv = !!v;
+          if (item.visible === nv) return;
+          item.visible = nv;
+          self._actualizarInstanciaMoneda(i, self.reloj);
+        },
+        traverse(cb) {
+          cb({ isMesh: true, material: im.material, visible: item.visible });
+        }
+      };
+      this.objetos.set(el.id, proxy);
+    });
+  }
   reconstruirElementos() {
     this.pradera.invalidar();
+    this._limpiarMonedasInst();
     for (const id of Array.from(this.objetos.keys())) this.quitarElemento(id);
-    for (const el of this.esc.elementos) this.actualizarElemento(el);
+    const monedas = [];
+    for (const el of this.esc.elementos) {
+      if (!this.o.editor && el.tipo === 'moneda') monedas.push(el);
+      else this.actualizarElemento(el);
+    }
+    if (monedas.length) this._construirMonedasInstanciadas(monedas);
   }
   actualizarElemento(el) {
     this.quitarElemento(el.id);
@@ -4146,6 +4435,11 @@ export class Escena3D {
     this._quitarPueblo(id);
     const g = this.objetos.get(id);
     if (!g) return;
+    if (g.userData && g.userData.instanciada) {
+      g.visible = false;
+      this.objetos.delete(id);
+      return;
+    }
     this.gElementos.remove(g);
     g.traverse(o => { if (o.userData.alQuitar) o.userData.alQuitar(); });
     if (g.userData.aro) { this.gAreas.remove(g.userData.aro); g.userData.aro.geometry.dispose(); }
@@ -4231,6 +4525,18 @@ export class Escena3D {
     if (uT && uT.uTiempo) { uT.uTiempo.value = this.reloj; uT.uSombraNubes.value = this._sombraNubes(); }
     if (this.cielo.material.uniforms.time) this.cielo.material.uniforms.time.value = this.reloj;
     for (const m of this.mezcladores) m.update(dt);
+    if (this._monedasDatos && this._monedasDatos.length && this.monedasInst) {
+      let hubo = false;
+      for (let i = 0; i < this._monedasDatos.length; i++) {
+        if (!this._monedasDatos[i].visible) continue;
+        this._actualizarInstanciaMoneda(i, this.reloj);
+        hubo = true;
+      }
+      if (hubo) {
+        this.monedasInst.instanceMatrix.needsUpdate = true;
+        if (this.monedasBiselInst) this.monedasBiselInst.instanceMatrix.needsUpdate = true;
+      }
+    }
     this.gElementos.traverse(o => {
       if (o.userData.girar) o.rotation.y += dt * 2.4;
       if (o.userData.flotar && o.visible) o.position.y = (o.userData.baseY || 1) + Math.sin(this.reloj * 3.2 + (o.parent ? o.parent.position.x : 0)) * 0.14;

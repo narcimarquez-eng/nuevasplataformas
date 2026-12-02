@@ -336,6 +336,15 @@
     props: { grupoId: '1' }, campos: [{ k: 'grupoId', n: 'Grupo', t: 'texto' }] });
   registrarTipo({ id: 'cofre_tesoro', nombre: 'Cofre del tesoro', icono: '🧰', grupo: 'juego',
     props: { grupoId: '1', monedas: 8 }, campos: [{ k: 'grupoId', n: 'Grupo', t: 'texto' }, NUM('monedas', 'Monedas', 3, 20, 1)] });
+  registrarTipo({ id: 'zona_viento', nombre: 'Zona de viento lateral', icono: '💨', grupo: 'juego',
+    props: { ancho: 11, largo: 12, alto: 7.5, dirX: 1, dirZ: 0, fuerza: 7.4, color: '#bae6fd' },
+    campos: [NUM('ancho', 'Ancho', 4, 24, 0.5), NUM('largo', 'Largo', 4, 30, 0.5), NUM('fuerza', 'Fuerza', 2, 16, 0.2)] });
+  registrarTipo({ id: 'canon_lanzador', nombre: 'Cañón lanzador', icono: '💣', grupo: 'juego',
+    props: { dx: 0, dy: 2, dz: 22, duracion: 1.45, alturaArco: 7.2 },
+    campos: [NUM('dx', 'Delta X', -60, 60, 0.5), NUM('dy', 'Delta Y', -25, 25, 0.5), NUM('dz', 'Delta Z', -60, 60, 0.5), NUM('duracion', 'Duración (s)', 0.6, 3.0, 0.05)] });
+  registrarTipo({ id: 'portal_atajo', nombre: 'Portal de atajo', icono: '🌀', grupo: 'juego',
+    props: { destX: 0, destY: 0, destZ: 0, dx: 0, dy: 2, dz: 14, color: '#a855f7' },
+    campos: [NUM('dx', 'Delta X', -80, 80, 0.5), NUM('dy', 'Delta Y', -25, 25, 0.5), NUM('dz', 'Delta Z', -80, 80, 0.5)] });
   registrarTipo({ id: 'luz', nombre: 'Luz', icono: '💡', grupo: 'juego', props: { color: '#ffd38a', intensidad: 40, alcance: 30 },
     campos: [COLOR('color'), NUM('intensidad', 'Intensidad', 0, 2000, 1), NUM('alcance', 'Alcance (m)', 1, 300, 1)] });
   registrarTipo({ id: 'cartel', nombre: 'Cartel', icono: '🪧', grupo: 'juego', props: { texto: 'Cartel', color: '#8b5a2b' }, campos: [{ k: 'texto', n: 'Texto', t: 'texto' }, COLOR('color')] });
@@ -2940,6 +2949,53 @@
       cofre.rotY = rotEn(sC);
       return cofre;
     };
+    const ponerViento = (s, lat, hAbs, largo = 12, dirLat = 1, fuerza = 7.4) => {
+      const qEje = en(s);
+      const q = aMundo(s, lat);
+      const el = ponerY(crearElemento(esc, 'zona_viento', Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10, {
+        ancho: 11,
+        largo,
+        alto: 7.5,
+        dirX: Math.round((-qEje.tz * dirLat) * 1000) / 1000,
+        dirZ: Math.round((qEje.tx * dirLat) * 1000) / 1000,
+        fuerza,
+        color: t.bioma === 'desierto' ? '#fde68a' : '#bae6fd'
+      }), hAbs);
+      el.rotY = rotEn(s);
+      return el;
+    };
+    const ponerCanon = (s0, lat0, h0, s1, lat1, h1, duracion = 1.45, alturaArco = 7.2) => {
+      const q0 = aMundo(s0, lat0);
+      const q1 = aMundo(s1, lat1);
+      const x0 = Math.round(q0.x * 10) / 10, z0 = Math.round(q0.z * 10) / 10;
+      const x1 = Math.round(q1.x * 10) / 10, z1 = Math.round(q1.z * 10) / 10;
+      const el = ponerY(crearElemento(esc, 'canon_lanzador', x0, z0, {
+        dx: Math.round((x1 - x0) * 10) / 10,
+        dy: Math.round((h1 - h0) * 10) / 10,
+        dz: Math.round((z1 - z0) * 10) / 10,
+        duracion,
+        alturaArco
+      }), h0);
+      el.rotY = Math.round(Math.atan2(x1 - x0, z1 - z0) * 180 / Math.PI);
+      return el;
+    };
+    const ponerPortalAtajo = (s0, lat0, h0, s1, lat1, h1, color = '#a855f7') => {
+      const q0 = aMundo(s0, lat0);
+      const q1 = aMundo(s1, lat1);
+      const x0 = Math.round(q0.x * 10) / 10, z0 = Math.round(q0.z * 10) / 10;
+      const x1 = Math.round(q1.x * 10) / 10, z1 = Math.round(q1.z * 10) / 10;
+      const el = ponerY(crearElemento(esc, 'portal_atajo', x0, z0, {
+        destX: x1,
+        destY: Math.round(h1 * 100) / 100,
+        destZ: z1,
+        dx: Math.round((x1 - x0) * 10) / 10,
+        dy: Math.round((h1 - h0) * 10) / 10,
+        dz: Math.round((z1 - z0) * 10) / 10,
+        color
+      }), h0);
+      el.rotY = rotEn(s0);
+      return el;
+    };
     let nControl = 0;
     let aldeaIdx = 0;
     const plataformas = [];
@@ -2947,8 +3003,12 @@
     let idxPoder = 0;
     let totalPotenciadores = 0;
     let totalAros = 0;
+    let totalCanones = 0;
+    let totalPortales = 0;
+    const difNivel = opts.dificultad ?? 0.5;
     const tramosSalidaControl = [];
-    for (const tr of tramos) {
+    for (let idxTr = 0; idxTr < tramos.length; idxTr++) {
+      const tr = tramos[idxTr];
       if (tr.inicio) { const q = en(tr.s0 + 4); const el = crearElemento(esc, 'inicio', q.x, q.z); el.rotY = rotEn(tr.s0 + 4); }
       if (tr.control) {
         const sc = tr.s0 + tr.largo / 2;
@@ -2957,13 +3017,30 @@
         el.rotY = rotEn(sc);
         tramosSalidaControl.push({ s: tr.s0 + 2.5, h: tr.h0 });
       }
+      if (tr.tipo === 'llano' && tr.s0 > 18 && !opts.esDesafio) {
+        const sigTr = tramos[idxTr + 1];
+        const finTr = tramos[idxTr + 2];
+        if (sigTr && finTr && finTr.tipo === 'llano') {
+          if (totalCanones < 1 && ((sigTr.tipo === 'lago_salto' && difNivel >= 0.65) || (sigTr.tipo === 'molinos' && difNivel >= 0.80) || (sigTr.tipo === 'abismo' && difNivel >= 0.50))) {
+            ponerCanon(tr.s1 - 2.2, 2.8, tr.h1, finTr.s0 + 2.8, 0, finTr.h0 + 0.35, 1.45, 7.2);
+            totalCanones++;
+          } else if (totalPortales < 1 && tr.s0 > 24 && (sigTr.tipo === 'bifurcacion' || sigTr.tipo === 'muro' || sigTr.tipo === 'cascada')) {
+            ponerPortalAtajo(tr.s1 - 2.6, -3.1, tr.h1, finTr.s0 + 2.6, 0, finTr.h0 + 0.35, t.bioma === 'volcanico' ? '#f97316' : '#a855f7');
+            totalPortales++;
+          }
+        }
+      }
       if (tr.tipo === 'grieta') moneda(tr.s0 + tr.largo / 2, 0, tr.h0 + 1);
       if (tr.tipo === 'abismo') {
         tr.pl.forEach((pl, k) => {
           const q0 = aMundo(tr.s0 + pl.s, pl.lat);
           const estiloAb = t.bioma === 'nevado' ? 'hielo' : 'islote';
-          const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.tam, { estilo: estiloAb, piedra: piedraPared(esc, q0.x, q0.z) || 'granito', textura: '', grosor: 1.2 });
-          plataformas.push({ el, h: tr.h0 + pl.y, tam: pl.tam, ancho: pl.tam, largoS: pl.tam, s: tr.s0 + pl.s, lat: pl.lat, ruta: pl.ruta, tramo: tr });
+          const esVolteoAb = difNivel >= 0.65 && k === 1 && pl.ruta !== 'bonus' && tr.pl.length >= 4;
+          const volteoAb = esVolteoAb ? { periodo: 5.4, duracionVuelta: 1.0, fase: k * 0.6 } : undefined;
+          const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.tam, {
+            estilo: estiloAb, piedra: piedraPared(esc, q0.x, q0.z) || 'granito', textura: '', grosor: 1.2, volteo: volteoAb
+          });
+          plataformas.push({ el, h: tr.h0 + pl.y, tam: pl.tam, ancho: pl.tam, largoS: pl.tam, s: tr.s0 + pl.s, lat: pl.lat, ruta: pl.ruta, volteo: volteoAb, tramo: tr });
           if (pl.ruta === 'bonus') {
             potenciador(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y + 0.1, poderesCiclo[idxPoder++ % poderesCiclo.length], 10);
             totalPotenciadores++;
@@ -3448,13 +3525,19 @@
         totalPotenciadores++;
       }
       if (tr.tipo === 'pasarela') {
+        const esColgante = difNivel >= 0.48 && (t.bioma === 'templado' || t.bioma === 'otono' || t.bioma === 'nevado');
+        const estPas = esColgante ? 'puente_colgante' : (t.bioma === 'nevado' ? 'hielo' : 'madera');
         tr.pl.forEach((pl, k) => {
+          const colg = esColgante ? { eje: 'x', maxAng: 0.14 } : undefined;
           const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.ancho, {
-            ancho: pl.ancho, fondo: pl.largoS, grosor: pl.grosor || 0.7, estilo: t.bioma === 'nevado' ? 'hielo' : 'madera', textura: ''
+            ancho: pl.ancho, fondo: pl.largoS, grosor: pl.grosor || 0.7, estilo: estPas, colgante: colg, textura: ''
           });
-          plataformas.push({ el, h: tr.h0 + pl.y, tam: pl.ancho, ancho: pl.ancho, largoS: pl.largoS, s: tr.s0 + pl.s, lat: pl.lat, tramo: tr });
+          plataformas.push({ el, h: tr.h0 + pl.y, tam: pl.ancho, ancho: pl.ancho, largoS: pl.largoS, s: tr.s0 + pl.s, lat: pl.lat, colgante: colg, tramo: tr });
           if (k % 2 === 0) moneda(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y + 0.2);
         });
+        if ((t.bioma === 'nevado' || t.bioma === 'desierto') && difNivel >= 0.70 && tr.largo >= 18) {
+          ponerViento(tr.s0 + tr.largo * 0.5, 0, tr.h0 + 0.4, Math.min(13, tr.largo * 0.55), idxTr % 2 ? 1 : -1, t.bioma === 'nevado' ? 7.4 : 6.6);
+        }
       }
       if (tr.tipo === 'trampolines') {
         tr.pl.forEach((pl, k) => {
@@ -3496,10 +3579,17 @@
         const bonusPls = tr.pl.filter(q => q.ruta === 'bonus');
         tr.pl.forEach(pl => {
           const q0 = aMundo(tr.s0 + pl.s, pl.lat);
+          const esColgB = tr.modo === 'puentes' && pl.ruta === 'bonus';
+          const colgB = esColgB ? { eje: 'x', maxAng: 0.13 } : undefined;
           const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.tam, {
-            estilo: pl.estilo || 'islote', piedra: piedraPared(esc, q0.x, q0.z) || 'granito', fragil: !!pl.fragil, grosor: pl.grosor || 1.1, textura: ''
+            estilo: esColgB ? 'puente_colgante' : (pl.estilo || 'islote'),
+            piedra: piedraPared(esc, q0.x, q0.z) || 'granito',
+            fragil: !!pl.fragil,
+            colgante: colgB,
+            grosor: pl.grosor || 1.1,
+            textura: ''
           });
-          plataformas.push({ el, h: tr.h0 + pl.y, tam: pl.tam, ancho: pl.tam, largoS: pl.tam, s: tr.s0 + pl.s, lat: pl.lat, fragil: !!pl.fragil, ruta: pl.ruta, tramo: tr });
+          plataformas.push({ el, h: tr.h0 + pl.y, tam: pl.tam, ancho: pl.tam, largoS: pl.tam, s: tr.s0 + pl.s, lat: pl.lat, fragil: !!pl.fragil, colgante: colgB, ruta: pl.ruta, tramo: tr });
           if (pl.ruta === 'bonus') moneda(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y + 0.3);
         });
         if (tr.modo === 'puentes' && bonusPls.length) {
@@ -3639,12 +3729,15 @@
       }
       if (tr.tipo === 'cornisa') {
         tr.pl.forEach((pl, k) => {
+          const esVolteoCor = !!pl.esDescanso && difNivel >= 0.85;
+          const volteoCor = esVolteoCor ? { periodo: 5.4, duracionVuelta: 0.9, fase: 0.4 } : undefined;
           const el = plataforma(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y, pl.tam, {
             ancho: pl.ancho || pl.tam,
             fondo: pl.largoS || pl.tam,
             estilo: 'cornisa',
             materialCornisa: pl.materialCornisa || 'madera',
             balancin: pl.balancin || undefined,
+            volteo: volteoCor,
             grosor: pl.grosor || 0.7,
             textura: ''
           });
@@ -3657,10 +3750,14 @@
             s: tr.s0 + pl.s,
             lat: pl.lat,
             balancin: pl.balancin || undefined,
+            volteo: volteoCor,
             tramo: tr
           });
           moneda(tr.s0 + pl.s, pl.lat, tr.h0 + pl.y + (pl.balancin ? 0.45 : 0.15));
         });
+        if ((t.bioma === 'nevado' || t.bioma === 'desierto') && difNivel >= 0.70) {
+          ponerViento(tr.s0 + tr.largo * 0.52, 0, tr.h0 + 0.5, Math.min(13, tr.largo * 0.55), idxTr % 2 ? 1 : -1, t.bioma === 'nevado' ? 7.6 : 6.8);
+        }
         potenciador(tr.s1 + 1.2, 0, tr.h1, poderesCiclo[idxPoder++ % poderesCiclo.length], 9);
         totalPotenciadores++;
       }

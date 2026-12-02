@@ -177,4 +177,40 @@ export class CamaraTercera {
       this.camera.updateProjectionMatrix();
     }
   }
+
+  /**
+   * Órbita libre alrededor del jugador cuando la partida está en Modo Foto.
+   */
+  actualizarFoto(estado, entradaCam, dt, esc, Escenario) {
+    if (entradaCam.girarYaw) this.yaw -= entradaCam.girarYaw * dt * 2.4;
+    if (entradaCam.girarPitch) {
+      this.pitch = THREE.MathUtils.clamp(this.pitch + entradaCam.girarPitch * dt * 1.7, -0.14, 1.15);
+    }
+    if (entradaCam.zoom) {
+      this.distBase = THREE.MathUtils.clamp(this.distBase + entradaCam.zoom, 3.2, 15.5);
+    }
+
+    const objX = estado.x;
+    const objY = estado.y + 1.35;
+    const objZ = estado.z;
+    this.objetivo.set(objX, objY, objZ);
+
+    const cosP = Math.cos(this.pitch);
+    const dirAtrasX = -Math.sin(this.yaw) * cosP;
+    const dirAtrasZ = -Math.cos(this.yaw) * cosP;
+    const dirAtrasY = Math.sin(this.pitch);
+
+    const posX = objX + dirAtrasX * this.distBase;
+    const posZ = objZ + dirAtrasZ * this.distBase;
+    const minY = Escenario.alturaEn(esc, posX, posZ) + 0.55;
+    const posY = Math.max(minY, objY + dirAtrasY * this.distBase);
+
+    this.camera.position.set(posX, posY, posZ);
+    this.camera.lookAt(objX, objY + 0.1, objZ);
+
+    if (Math.abs(this.camera.fov - 52) > 0.05) {
+      this.camera.fov += (52 - this.camera.fov) * Math.min(1, dt * 10);
+      this.camera.updateProjectionMatrix();
+    }
+  }
 }

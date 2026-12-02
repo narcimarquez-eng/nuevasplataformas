@@ -26,7 +26,10 @@ import {
   ESTILOS_RECORRIDO_ALEATORIO,
   crearSemillaAleatoria,
   generarFaseAleatoria,
-  generarFaseSorpresa
+  generarFaseSorpresa,
+  claveDiaActual,
+  generarDesafioDelDia,
+  construirUrlFaseCompartida
 } from './generador-fases.js';
 import { SistemaSonido } from './sonido.js';
 import { SistemaParticulas } from './particulas.js';
@@ -92,6 +95,10 @@ function vibrar(patron) {
 }
 
 async function iniciar() {
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+    && (location.protocol === 'http:' || location.protocol === 'https:')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
   const params = new URLSearchParams(location.search);
   const progreso = new GestorProgreso();
   const sonido = new SistemaSonido(progreso.datos.sonidoActivo, progreso.datos.musicaActiva);
@@ -278,6 +285,8 @@ async function iniciar() {
   let modoActual = 'menu'; // 'menu' | 'jugando'
   let modoContrarreloj = params.get('modo') === 'contrarreloj';
   let pausado = false;
+  let modoFoto = false;
+  let limiteFps = Number(progreso.datos.limiteFps) === 30 ? 30 : 60;
   let orientacionIgnorada = false;
   let usuarioSalioFullscreen = false;
   let bannerFsDescartado = false;
@@ -364,6 +373,20 @@ async function iniciar() {
   const hudJefeBarra = document.getElementById('hud-jefe-barra');
   const selCalidadInicio = document.getElementById('sel-calidad-inicio');
   const selCalidadPausa = document.getElementById('sel-calidad-pausa');
+  const selFpsInicio = document.getElementById('sel-fps-inicio');
+  const selFpsPausa = document.getElementById('sel-fps-pausa');
+  const btnPausaMano = document.getElementById('btn-pausa-mano');
+  const btnPausaTamMovil = document.getElementById('btn-pausa-tam-movil');
+  const btnPausaFoto = document.getElementById('btn-pausa-foto');
+  const hudFoto = document.getElementById('hud-foto');
+  const btnFotoCapturar = document.getElementById('btn-foto-capturar');
+  const btnFotoCentrar = document.getElementById('btn-foto-centrar');
+  const btnFotoSalir = document.getElementById('btn-foto-salir');
+  const btnRetoDiario = document.getElementById('btn-reto-diario');
+  const btnRandCopiarEnlace = document.getElementById('btn-rand-copiar-enlace');
+  const btnMetaCopiarEnlace = document.getElementById('btn-meta-copiar-enlace');
+  const elMetaTopTiempos = document.getElementById('meta-top-tiempos');
+  const elListaEstadisticas = document.getElementById('lista-estadisticas');
   const chkModoLibre = document.getElementById('chk-modo-libre');
   const bannerAyudaTramo = document.getElementById('banner-ayuda-tramo');
   const btnAyudaInicio = document.getElementById('btn-ayuda-inicio');
@@ -474,6 +497,63 @@ async function iniciar() {
     cambiarCalidad(selCalidadPausa.value);
   });
 
+  function cambiarLimiteFps(nuevo) {
+    limiteFps = Number(nuevo) === 30 ? 30 : 60;
+    if (selFpsInicio) selFpsInicio.value = String(limiteFps);
+    if (selFpsPausa) selFpsPausa.value = String(limiteFps);
+    progreso.setPreferencias({ limiteFps });
+  }
+  if (selFpsInicio) {
+    selFpsInicio.value = String(limiteFps);
+    selFpsInicio.addEventListener('change', () => {
+      sonido.clic();
+      cambiarLimiteFps(selFpsInicio.value);
+    });
+  }
+  if (selFpsPausa) {
+    selFpsPausa.value = String(limiteFps);
+    selFpsPausa.addEventListener('change', () => {
+      sonido.clic();
+      cambiarLimiteFps(selFpsPausa.value);
+    });
+  }
+
+  let controles = null;
+  function aplicarAjustesMovil(opts = {}) {
+    if (opts.manoMovil != null || opts.escalaMovil != null) {
+      progreso.setPreferencias(opts);
+    }
+    const mano = progreso.datos.manoMovil === 'zurdo' ? 'zurdo' : 'derecho';
+    const tam = progreso.datos.escalaMovil || 'normal';
+    const mapaEscala = { compacto: 0.86, normal: 1, grande: 1.22 };
+    const escalaNum = mapaEscala[tam] || 1;
+    document.body.classList.toggle('movil-zurdo', mano === 'zurdo');
+    document.documentElement.style.setProperty('--escala-movil', String(escalaNum));
+    if (btnPausaMano) {
+      btnPausaMano.textContent = mano === 'zurdo' ? '🖐 Mano móvil: Izq.' : '🖐 Mano móvil: Der.';
+    }
+    if (btnPausaTamMovil) {
+      const etqTam = tam === 'grande' ? 'Grandes' : (tam === 'compacto' ? 'Compactos' : 'Normal');
+      btnPausaTamMovil.textContent = `🔍 Botones: ${etqTam}`;
+    }
+    if (controles && controles.joy) {
+      controles.joy.radio = Math.round(54 * escalaNum);
+    }
+  }
+  aplicarAjustesMovil();
+  btnPausaMano?.addEventListener('click', () => {
+    sonido.clic();
+    const sig = progreso.datos.manoMovil === 'zurdo' ? 'derecho' : 'zurdo';
+    aplicarAjustesMovil({ manoMovil: sig });
+  });
+  btnPausaTamMovil?.addEventListener('click', () => {
+    sonido.clic();
+    const orden = ['normal', 'grande', 'compacto'];
+    const act = progreso.datos.escalaMovil || 'normal';
+    const sig = orden[(orden.indexOf(act) + 1) % orden.length];
+    aplicarAjustesMovil({ escalaMovil: sig });
+  });
+
   function alternarSonido() {
     sonido.setActivo(!sonido.activo);
     progreso.setPreferencias({ sonidoActivo: sonido.activo });
@@ -537,8 +617,8 @@ async function iniciar() {
   function actualizarVisibilidadMovil() {
     const tactil = esDispositivoMovil();
     const { w, h } = tamViewportReal();
-    controlesMovil.hidden = !(modoActual === 'jugando' && tactil);
-    ayudaPc.hidden = !(modoActual === 'jugando' && !tactil);
+    controlesMovil.hidden = !(modoActual === 'jugando' && tactil && !modoFoto);
+    ayudaPc.hidden = !(modoActual === 'jugando' && !tactil && !modoFoto);
     const vertical = tactil && h > w * 1.05;
     avisoOrientacion.hidden = !(vertical && !orientacionIgnorada);
     actualizarBotonesFullscreen();
@@ -674,7 +754,97 @@ async function iniciar() {
     entrarPantallaCompleta({ bloquearHorizontal: true });
   }, { capture: true, passive: true });
 
+  let statsAcum = { saltos: 0, enemigosDerrotados: 0, portalesUsados: 0, canonesUsados: 0 };
+  let distStatsPrev = 0;
+  let tiempoStatsPrev = 0;
+  let relojStats = 0;
+
+  function volcarEstadisticas(extra = {}) {
+    if (estado) {
+      const distTotal = estado.distanciaRecorrida || 0;
+      const dDist = Math.max(0, distTotal - distStatsPrev);
+      distStatsPrev = distTotal;
+      const dTiempo = Math.max(0, (estado.tiempoNivel || 0) - tiempoStatsPrev);
+      tiempoStatsPrev = estado.tiempoNivel || 0;
+      const delta = {
+        saltos: statsAcum.saltos,
+        distanciaM: dDist,
+        enemigosDerrotados: statsAcum.enemigosDerrotados,
+        portalesUsados: statsAcum.portalesUsados,
+        canonesUsados: statsAcum.canonesUsados,
+        tiempoJugadoSeg: dTiempo,
+        fasesCompletadas: extra.fasesCompletadas || 0
+      };
+      statsAcum = { saltos: 0, enemigosDerrotados: 0, portalesUsados: 0, canonesUsados: 0 };
+      const hayCambios = Object.values(delta).some(v => v > 0);
+      if (hayCambios) progreso.sumarEstadisticas(delta);
+    } else if (Object.values(extra).some(v => v > 0)) {
+      progreso.sumarEstadisticas(extra);
+    }
+  }
+
+  function activarModoFoto() {
+    if (modoActual !== 'jugando' || !estado || estado.metaAlcanzada || estado.tiempoAgotado) return;
+    modoFoto = true;
+    pausado = true;
+    modalPausa.hidden = true;
+    hud.hidden = true;
+    if (hudFoto) hudFoto.hidden = false;
+    actualizarVisibilidadMovil();
+  }
+
+  function salirModoFoto(volverAPausa = false) {
+    if (!modoFoto) return;
+    modoFoto = false;
+    if (hudFoto) hudFoto.hidden = true;
+    hud.hidden = modoActual !== 'jugando';
+    actualizarVisibilidadMovil();
+    if (volverAPausa && modoActual === 'jugando') {
+      alternarPausa(true);
+    } else {
+      pausado = false;
+    }
+  }
+
+  function capturarFoto() {
+    if (!estado) return null;
+    renderer.render(scene, camera);
+    let url = null;
+    try {
+      url = renderer.domElement.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `plataformas-3d-${(faseActual && faseActual.id) || 'foto'}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch {
+      // Canvas sin permiso de descarga directa
+    }
+    mostrarAviso('📸 Foto guardada', 1700);
+    return url;
+  }
+
+  function construirUrlActual(base = location.href.split('?')[0]) {
+    if (!faseActual) return base;
+    return construirUrlFaseCompartida(base, mundoActual, faseActual, modoContrarreloj);
+  }
+
+  async function copiarEnlaceUrl(url) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(url);
+      }
+    } catch {
+      // Sin permiso de portapapeles en este contexto
+    }
+    mostrarAviso('🔗 Enlace copiado al portapapeles', 1900);
+    return url;
+  }
+
   function mostrarPantalla(pantalla) {
+    if (modoFoto) salirModoFoto(false);
+    volcarEstadisticas();
     pantallaInicio.hidden = pantalla !== 'inicio';
     pantallaMundos.hidden = pantalla !== 'mundos';
     pantallaFases.hidden = pantalla !== 'fases';
@@ -698,6 +868,10 @@ async function iniciar() {
     if (pantalla === 'inicio') {
       const tot = progreso.estrellasTotales();
       document.getElementById('inicio-estrellas').textContent = `${tot.conseguidas} / ${tot.posibles}`;
+      if (btnRetoDiario) {
+        const regDia = progreso.obtenerDesafioDiario(claveDiaActual());
+        btnRetoDiario.textContent = regDia ? '📅 Reto del día ✔' : '📅 Reto del día';
+      }
       actualizarBotonesAyuda();
     }
     if (pantalla === 'mundos') renderizarMundos();
@@ -833,6 +1007,25 @@ async function iniciar() {
         </div>
       `;
       rej.appendChild(card);
+    }
+    if (elListaEstadisticas) {
+      const st = progreso.datos.estadisticas || {};
+      const items = [
+        ['Fases completadas', String(Math.round(st.fasesCompletadas || 0))],
+        ['Saltos dados', String(Math.round(st.saltos || 0))],
+        ['Distancia recorrida', `${Math.round(st.distanciaM || 0)} m`],
+        ['Enemigos derrotados', String(Math.round(st.enemigosDerrotados || 0))],
+        ['Cofres abiertos', String(Math.round(st.cofresAbiertos || 0))],
+        ['Cañones usados', String(Math.round(st.canonesUsados || 0))],
+        ['Portales usados', String(Math.round(st.portalesUsados || 0))],
+        ['Tiempo jugado', formatearTiempo(st.tiempoJugadoSeg || 0)]
+      ];
+      elListaEstadisticas.innerHTML = items.map(([k, v]) => `
+        <div class="tarjeta-stat">
+          <span>${k}</span>
+          <strong>${v}</strong>
+        </div>
+      `).join('');
     }
   }
 
@@ -1044,6 +1237,50 @@ async function iniciar() {
     renderizarMundos();
   });
 
+  function iniciarDesafioDiario() {
+    sonido.desbloquear();
+    const req = generarDesafioDelDia();
+    cargarFase(req.mundo, req.fase, true, { contrarreloj: true });
+    return req;
+  }
+
+  btnRetoDiario?.addEventListener('click', () => {
+    sonido.clic();
+    iniciarDesafioDiario();
+  });
+  btnPausaFoto?.addEventListener('click', () => {
+    sonido.clic();
+    activarModoFoto();
+  });
+  btnFotoCapturar?.addEventListener('click', () => {
+    sonido.clic();
+    capturarFoto();
+  });
+  btnFotoCentrar?.addEventListener('click', () => {
+    sonido.clic();
+    if (estado) camara.reiniciarA(estado);
+  });
+  btnFotoSalir?.addEventListener('click', () => {
+    sonido.clic();
+    salirModoFoto(true);
+  });
+  btnRandCopiarEnlace?.addEventListener('click', () => {
+    sonido.clic();
+    const semInput = Number(inpRandSemilla?.value);
+    const semFinal = Number.isFinite(semInput) && semInput > 0
+      ? Math.floor(semInput)
+      : (configAleatoria.semilla || crearSemillaAleatoria());
+    configAleatoria.semilla = semFinal;
+    if (inpRandSemilla) inpRandSemilla.value = String(semFinal);
+    const prev = generarFaseAleatoria(Object.assign({}, configAleatoria, { semilla: semFinal }));
+    const url = construirUrlFaseCompartida(location.href.split('?')[0], prev.mundo, prev.fase, modoContrarreloj);
+    copiarEnlaceUrl(url);
+  });
+  btnMetaCopiarEnlace?.addEventListener('click', () => {
+    sonido.clic();
+    copiarEnlaceUrl(construirUrlActual());
+  });
+
   document.getElementById('btn-abrir-mundos').addEventListener('click', () => {
     sonido.clic();
     mostrarPantalla('mundos');
@@ -1218,7 +1455,13 @@ async function iniciar() {
     modalPausa.hidden = true;
     modalMeta.hidden = true;
     if (modalTiempoAgotado) modalTiempoAgotado.hidden = true;
+    if (hudFoto) hudFoto.hidden = true;
+    modoFoto = false;
     pausado = false;
+    statsAcum = { saltos: 0, enemigosDerrotados: 0, portalesUsados: 0, canonesUsados: 0 };
+    distStatsPrev = 0;
+    tiempoStatsPrev = 0;
+    relojStats = 0;
 
     if (entrarAJugar) {
       sonido.setTemaMusical(mundo.bioma || 'templado');
@@ -1238,8 +1481,13 @@ async function iniciar() {
 
   function alternarPausa(forzar) {
     if (modoActual !== 'jugando' || (estado && (estado.metaAlcanzada || estado.tiempoAgotado))) return;
+    if (modoFoto) {
+      salirModoFoto(true);
+      return;
+    }
     pausado = forzar != null ? forzar : !pausado;
     modalPausa.hidden = !pausado;
+    aplicarAjustesMovil();
     actualizarBotonesFullscreen();
     document.getElementById('pausa-info').textContent =
       `Fase ${faseActual.id} · ${faseActual.nombre} (${esc.juego.recorrido} m)`;
@@ -1302,6 +1550,10 @@ async function iniciar() {
   // Atajos rápidos 1-6 para cambiar de personaje con teclas
   window.addEventListener('keydown', e => {
     sonido.desbloquear();
+    if (e.code === 'Escape' && modoFoto) {
+      salirModoFoto(true);
+      return;
+    }
     const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code);
     if (idx >= 0 && CATALOGO_PERSONAJES[idx]) {
       const p = CATALOGO_PERSONAJES[idx];
@@ -1315,7 +1567,7 @@ async function iniciar() {
   });
   window.addEventListener('pointerdown', () => sonido.desbloquear(), { passive: true });
 
-  const controles = new GestorControles({
+  controles = new GestorControles({
     lienzo: cont,
     elJoystick: document.getElementById('joystick'),
     elPalanca: document.getElementById('palanca'),
@@ -1324,15 +1576,16 @@ async function iniciar() {
     elBotonPicado: document.getElementById('btn-picado-movil'),
     alPausar: () => alternarPausa(),
     alReiniciar: () => {
-      if (modoActual !== 'jugando') return;
+      if (modoActual !== 'jugando' || modoFoto) return;
       reaparecerJugador(estado, colisiones);
       camara.reiniciarA(estado);
       mostrarAviso('Vuelta al punto de control', 1400);
     },
     alMoverCamara: (dy, dp) => {
-      if (modoActual === 'jugando') camara.ajustarAngulo(dy, dp);
+      if (modoActual === 'jugando' && (!pausado || modoFoto)) camara.ajustarAngulo(dy, dp);
     }
   });
+  aplicarAjustesMovil();
 
   function manejarCambioOrientacion() {
     const { w, h } = tamViewportReal();
@@ -1369,7 +1622,7 @@ async function iniciar() {
   function sincronizarPlataformasDinamicas(dt) {
     if (!colisiones || !colisiones.plataformas) return;
     for (const pl of colisiones.plataformas) {
-      if (!pl.movil && !pl.fragil && !pl.rebote && !pl.balancin) continue;
+      if (!pl.movil && !pl.fragil && !pl.rebote && !pl.balancin && !pl.volteo && !pl.colgante) continue;
       const obj = escena3d.objetos.get(pl.id);
       if (!obj) continue;
 
@@ -1378,6 +1631,20 @@ async function iniciar() {
         if (pivB) {
           if (pl.balancin.eje === 'z') pivB.rotation.x = pl.balancin.angActual;
           else pivB.rotation.z = -pl.balancin.angActual;
+        }
+      }
+
+      if (pl.volteo) {
+        const pivV = obj.children[0]?.userData?.pivoteVolteo || obj.userData?.pivoteVolteo;
+        if (pivV) pivV.rotation.x = pl.volteo.anguloVolteo || 0;
+        else obj.visible = pl.volteo.estadoVolteo !== 'volteada';
+      }
+
+      if (pl.colgante) {
+        const pivC = obj.children[0]?.userData?.pivoteColgante || obj.userData?.pivoteColgante;
+        if (pivC) {
+          if (pl.colgante.eje === 'z') pivC.rotation.x = pl.colgante.angActual || 0;
+          else pivC.rotation.z = -(pl.colgante.angActual || 0);
         }
       }
 
@@ -1766,14 +2033,17 @@ async function iniciar() {
     const esVolcan = mundoActual.bioma === 'volcanico';
     for (const ev of eventos) {
       if (ev === 'salto') {
+        statsAcum.saltos++;
         sonido.salto();
         particulas.polvo(estado.x, estado.y, estado.z, 5, colorPolvo(estado.superficie, mundoActual.bioma));
         vibrar(10);
       } else if (ev === 'doble_salto') {
+        statsAcum.saltos++;
         sonido.dobleSalto();
         particulas.ondaAerea(estado.x, estado.y + 0.08, estado.z, '#7dd3fc');
         vibrar([10, 18, 12]);
       } else if (ev === 'salto_pared') {
+        statsAcum.saltos++;
         sonido.saltoPared();
         particulas.ondaAerea(estado.x, estado.y + 0.5, estado.z, '#bae6fd');
         vibrar(14);
@@ -1815,6 +2085,7 @@ async function iniciar() {
         vibrar([24, 20, 28]);
         mostrarAviso(`💥 ¡Golpe al guardián! (${ev.vida}/${ev.vidaMax})`, 1600);
       } else if (ev && ev.tipo === 'jefe_derrotado') {
+        statsAcum.enemigosDerrotados++;
         sonido.jefeDerrotado();
         particulas.destello(ev.x, ev.y, ev.z, '#fde047', 34);
         particulas.anilloPolvo(ev.x, ev.y - 0.6, ev.z, '#4ade80', 22);
@@ -1895,6 +2166,20 @@ async function iniciar() {
       } else if (ev && ev.tipo === 'corriente_termica') {
         sonido.corrienteTermica();
         particulas.destello(ev.x, ev.y + 0.3, ev.z, '#fde68a', 8);
+      } else if (ev && ev.tipo === 'canon_disparo') {
+        statsAcum.canonesUsados++;
+        sonido.canonDisparo();
+        particulas.destello(ev.x, ev.y, ev.z, '#fb923c', 22);
+        camara.sacudir(0.22, 0.22);
+        vibrar([18, 12, 22]);
+      } else if (ev && ev.tipo === 'portal_atajo') {
+        statsAcum.portalesUsados++;
+        sonido.portalAtajo();
+        particulas.destello(ev.x0, ev.y0 + 1, ev.z0, '#22d3ee', 16);
+        particulas.destello(ev.x1, ev.y1 + 1, ev.z1, '#a855f7', 22);
+        camara.reiniciarA(estado);
+        vibrar([16, 20, 24]);
+        mostrarAviso('🌀 ¡Atajo secreto! +3 monedas', 1700);
       } else if (ev && ev.tipo === 'estrella_aldea') {
         const obj = escena3d.objetos.get(ev.id);
         if (obj) obj.visible = false;
@@ -1917,6 +2202,7 @@ async function iniciar() {
         vibrar([24, 22, 30]);
         mostrarAviso('🛡 ¡El escudo te salvó de caer!', 1800);
       } else if (ev && ev.tipo === 'pisoton_criatura') {
+        statsAcum.enemigosDerrotados++;
         sonido.pisoton();
         particulas.destello(ev.x, ev.y, ev.z, '#fde047', 16);
         particulas.ondaAerea(ev.x, ev.y - 0.3, ev.z, '#4ade80');
@@ -2036,11 +2322,16 @@ async function iniciar() {
         vibrar([20, 30, 25, 30, 45]);
         particulas.destello(estado.x, estado.y + 1, estado.z, '#fbbf24', 22);
         const esAleatoria = !!faseActual.aleatoria;
+        const esDiario = !!faseActual.esDiario;
         let res;
         let nuevosDesbloqueos = [];
         if (esAleatoria) {
           res = evaluarVictoria(faseActual, estado.tiempoNivel, estado.monedasRecogidas, colisiones.monedas.length);
           nuevosDesbloqueos = progreso.sumarTesorosPartida(estado.monedasRecogidas, estado.aldeasCompletadas);
+          if (!esDiario) {
+            progreso.registrarTopTiempo(faseActual.id, estado.tiempoNivel);
+          }
+          volcarEstadisticas({ fasesCompletadas: esDiario ? 0 : 1 });
         } else {
           res = progreso.registrarVictoria(
             faseActual,
@@ -2051,6 +2342,7 @@ async function iniciar() {
             estado.reapariciones
           );
           nuevosDesbloqueos = res.nuevosDesbloqueos || [];
+          volcarEstadisticas();
         }
         if (nuevosDesbloqueos.length > 0) {
           sonido.recompensa();
@@ -2062,6 +2354,9 @@ async function iniciar() {
           if (esAleatoria) {
             const limite = faseActual.tiempoContra || Math.round(faseActual.metaTiempo * 0.68);
             medalla = estado.tiempoRestante >= limite * 0.25 ? 'oro' : (estado.tiempoRestante >= limite * 0.1 ? 'plata' : 'bronce');
+            if (esDiario && faseActual.claveDia) {
+              progreso.registrarDesafioDiario(faseActual.claveDia, estado.tiempoNivel, medalla, res.estrellas);
+            }
           } else {
             medalla = progreso.registrarVictoriaContrarreloj(faseActual, estado.tiempoNivel, estado.tiempoRestante).medalla;
             if (grabacionCarrera.length >= 2) {
@@ -2098,6 +2393,20 @@ async function iniciar() {
         document.getElementById('meta-tiempo').textContent = formatearTiempo(estado.tiempoNivel);
         document.getElementById('meta-monedas').textContent = `${estado.monedasRecogidas} / ${colisiones.monedas.length}`;
         document.getElementById('meta-caidas').textContent = String(estado.reapariciones);
+        if (elMetaTopTiempos) {
+          const claveTop = (esDiario && faseActual.claveDia) ? `diario-${faseActual.claveDia}` : faseActual.id;
+          const tops = progreso.topTiemposFase(claveTop);
+          if (tops.length > 0) {
+            elMetaTopTiempos.hidden = false;
+            elMetaTopTiempos.innerHTML = `
+              <div class="top-titulo">🏆 Top 3 tiempos</div>
+              <div class="top-lista">${tops.map((t, i) => `<span>${i + 1}º ${formatearTiempo(t)}</span>`).join('')}</div>
+            `;
+          } else {
+            elMetaTopTiempos.hidden = true;
+            elMetaTopTiempos.innerHTML = '';
+          }
+        }
         const btnSig = document.getElementById('btn-siguiente-fase');
         if (esAleatoria) {
           btnSig.textContent = '🎲 Nueva aleatoria';
@@ -2118,7 +2427,9 @@ async function iniciar() {
   const pjIniSeguro = progreso.personajeDesbloqueado(personajeInicial) ? personajeInicial : 'mascota';
   const trIniSeguro = progreso.trajeDesbloqueado(trajeInicial) ? trajeInicial : 'clasico';
   await gestorPersonaje.seleccionar(pjIniSeguro, trIniSeguro);
-  if (params.get('aleatoria')) {
+  if (params.get('diario') === '1') {
+    iniciarDesafioDiario();
+  } else if (params.get('aleatoria')) {
     generarYJugarAleatoria({
       tipoId: params.get('aleatoria'),
       recorridoId: params.get('recorrido') || 'azar',
@@ -2174,6 +2485,8 @@ async function iniciar() {
     camara,
     get modoActual() { return modoActual; },
     get modoContrarreloj() { return modoContrarreloj; },
+    get modoFoto() { return modoFoto; },
+    get limiteFps() { return limiteFps; },
     get faseActual() { return faseActual; },
     get estado() { return estado; },
     get colisiones() { return colisiones; },
@@ -2183,6 +2496,13 @@ async function iniciar() {
       const { mundo, fase } = obtenerFase(id);
       cargarFase(mundo, fase, true, opts);
     },
+    iniciarDesafioDiario,
+    activarModoFoto,
+    salirModoFoto,
+    capturarFoto,
+    construirUrlActual,
+    aplicarAjustesMovil,
+    cambiarLimiteFps,
     generarYJugarAleatoria,
     abrirGeneradorAleatoria,
     cambiarPersonaje: id => {
@@ -2201,12 +2521,81 @@ async function iniciar() {
   };
 
   let ultimo = performance.now();
+  let ultimoRender = ultimo;
   let relojFondo = 0;
+  let elementoFocoMando = null;
+
+  function limpiarFocoMando() {
+    if (elementoFocoMando) {
+      elementoFocoMando.classList.remove('foco-mando');
+      elementoFocoMando = null;
+    }
+  }
+
+  function contenedorActivoMenu() {
+    if (modalPersonajes && !modalPersonajes.hidden) return modalPersonajes;
+    if (modalLogros && !modalLogros.hidden) return modalLogros;
+    if (modalPausa && !modalPausa.hidden) return modalPausa;
+    if (modalMeta && !modalMeta.hidden) return modalMeta;
+    if (modalTiempoAgotado && !modalTiempoAgotado.hidden) return modalTiempoAgotado;
+    if (modoFoto && hudFoto && !hudFoto.hidden) return hudFoto;
+    if (modoActual === 'menu') {
+      if (pantallaFases && !pantallaFases.hidden) return pantallaFases;
+      if (pantallaMundos && !pantallaMundos.hidden) return pantallaMundos;
+      if (pantallaAleatoria && !pantallaAleatoria.hidden) return pantallaAleatoria;
+      return pantallaInicio;
+    }
+    return null;
+  }
+
+  function actualizarNavegacionMandoMenu(dt) {
+    const nav = controles.leerNavegacionMenu(dt);
+    const contMenu = contenedorActivoMenu();
+    if (!contMenu) {
+      limpiarFocoMando();
+      if (nav.pausa && modoActual === 'jugando') alternarPausa();
+      return;
+    }
+    if (nav.pausa && modalPausa && !modalPausa.hidden) {
+      alternarPausa(false);
+      return;
+    }
+    if (nav.volver) {
+      if (modoFoto) { salirModoFoto(true); return; }
+      if (modalPersonajes && !modalPersonajes.hidden) { modalPersonajes.hidden = true; return; }
+      if (modalLogros && !modalLogros.hidden) { modalLogros.hidden = true; return; }
+      if (modalPausa && !modalPausa.hidden) { alternarPausa(false); return; }
+      if (pantallaFases && !pantallaFases.hidden) { mostrarPantalla('mundos'); return; }
+      if ((pantallaMundos && !pantallaMundos.hidden) || (pantallaAleatoria && !pantallaAleatoria.hidden)) {
+        mostrarPantalla('inicio');
+        return;
+      }
+    }
+    const botones = Array.from(contMenu.querySelectorAll('button:not(:disabled)')).filter(b => b.offsetParent !== null);
+    if (!botones.length) { limpiarFocoMando(); return; }
+    let idx = botones.indexOf(elementoFocoMando);
+    if (nav.dirX !== 0 || nav.dirY !== 0) {
+      const paso = nav.dirX !== 0 ? nav.dirX : nav.dirY;
+      idx = idx < 0 ? 0 : (idx + paso + botones.length) % botones.length;
+      limpiarFocoMando();
+      elementoFocoMando = botones[idx];
+      elementoFocoMando.classList.add('foco-mando');
+      elementoFocoMando.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    } else if (idx >= 0 && elementoFocoMando && !elementoFocoMando.isConnected) {
+      limpiarFocoMando();
+    }
+    if (nav.confirmar && idx >= 0 && botones[idx]) {
+      botones[idx].click();
+    }
+  }
 
   function bucle(ahora) {
     requestAnimationFrame(bucle);
+    if (limiteFps === 30 && (ahora - ultimoRender) < 31) return;
+    ultimoRender = ahora;
     const dt = Math.min(0.05, Math.max(0.001, (ahora - ultimo) / 1000));
     ultimo = ahora;
+    actualizarNavegacionMandoMenu(dt);
 
     if (modoActual === 'menu') {
       relojFondo += dt;
@@ -2219,6 +2608,15 @@ async function iniciar() {
       camera.position.set(cx, cy, cz);
       camera.lookAt(0, 26, 0);
       escena3d.actualizar(dt, camera);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    if (modoFoto) {
+      const ent = controles.leer();
+      camara.actualizarFoto(estado, ent, dt, esc, E);
+      escena3d.actualizar(dt, camera);
+      sonido.actualizarAmbiente({ intensidadAgua: 0, enCueva: false, pausado: true, enMenu: false });
       renderer.render(scene, camera);
       return;
     }
@@ -2341,6 +2739,11 @@ async function iniciar() {
 
       escena3d.actualizarSombrasJugador(estado.x, estado.y, estado.z);
       escena3d.actualizar(dt, camera);
+      relojStats += dt;
+      if (relojStats >= 3.0) {
+        relojStats = 0;
+        volcarEstadisticas();
+      }
     } else {
       sonido.actualizarAmbiente({ intensidadAgua: 0, enCueva: false, pausado: true, enMenu: false });
       sonido.actualizarEstadoJuego({

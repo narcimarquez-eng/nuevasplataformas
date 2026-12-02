@@ -28,6 +28,8 @@ export class GestorControles {
     this.deltaRatonX = 0;
     this.deltaRatonY = 0;
     this.deltaRueda = 0;
+    this._mandoMenuCd = 0;
+    this._mandoBtnsPrev = { a: false, b: false, start: false };
 
     this._instalarTeclado();
     this._instalarRaton();
@@ -290,5 +292,50 @@ export class GestorControles {
       zoom,
       rotandoManual: this.arrastreRaton || this.camTouch.id !== null || Math.abs(girarYaw) > 0.05
     };
+  }
+
+  /**
+   * Lectura discreta del mando para navegar botones y modales de menú.
+   */
+  leerNavegacionMenu(dt = 0.016) {
+    this._mandoMenuCd = Math.max(0, this._mandoMenuCd - dt);
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) {
+      return { dirX: 0, dirY: 0, confirmar: false, volver: false, pausa: false };
+    }
+    const pads = navigator.getGamepads();
+    let gp = null;
+    for (const p of pads) {
+      if (p && p.connected) { gp = p; break; }
+    }
+    if (!gp) {
+      this._mandoBtnsPrev = { a: false, b: false, start: false };
+      return { dirX: 0, dirY: 0, confirmar: false, volver: false, pausa: false };
+    }
+
+    const ax = gp.axes[0] || 0;
+    const ay = gp.axes[1] || 0;
+    const rawX = (gp.buttons[15]?.pressed ? 1 : 0) - (gp.buttons[14]?.pressed ? 1 : 0) || (Math.abs(ax) > 0.55 ? Math.sign(ax) : 0);
+    const rawY = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0) || (Math.abs(ay) > 0.55 ? Math.sign(ay) : 0);
+
+    let dirX = 0;
+    let dirY = 0;
+    if ((rawX !== 0 || rawY !== 0) && this._mandoMenuCd <= 0) {
+      dirX = rawX;
+      dirY = rawY;
+      this._mandoMenuCd = 0.22;
+    }
+
+    const a = !!gp.buttons[0]?.pressed;
+    const b = !!gp.buttons[1]?.pressed;
+    const start = !!gp.buttons[9]?.pressed;
+    const res = {
+      dirX,
+      dirY,
+      confirmar: a && !this._mandoBtnsPrev.a,
+      volver: b && !this._mandoBtnsPrev.b,
+      pausa: start && !this._mandoBtnsPrev.start
+    };
+    this._mandoBtnsPrev = { a, b, start };
+    return res;
   }
 }

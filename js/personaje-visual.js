@@ -1354,15 +1354,18 @@ export class GestorPersonaje {
     this.grupoRaiz.position.set(estado.x, estado.y, estado.z);
     this.grupoRaiz.rotation.y = estado.yaw;
 
-    // Squash & stretch al despegar y aterrizar
+    // Squash & stretch expresivo al despegar, aterrizar o salir disparado en cañón
     if (!this.enSueloPrev && estado.enSuelo) {
-      this.squashY = (estado.ultimoImpactoVel || 0) >= 13.5 ? 0.68 : 0.78;
-      this.temporizadorAterrizaje = 0.16;
+      this.squashY = (estado.ultimoImpactoVel || 0) >= 13.5 ? 0.64 : 0.74;
+      this.temporizadorAterrizaje = 0.18;
     } else if (this.enSueloPrev && !estado.enSuelo && estado.vy > 2) {
-      this.squashY = 1.18;
+      this.squashY = 1.24;
+    }
+    if (estado.enCanon) {
+      this.squashY = 1.22;
     }
     this.enSueloPrev = estado.enSuelo;
-    this.squashY += (1 - this.squashY) * Math.min(1, dt * 14);
+    this.squashY += (1 - this.squashY) * Math.min(1, dt * 13);
     this.temporizadorAterrizaje = Math.max(0, this.temporizadorAterrizaje - dt);
 
     const invXZ = 1 / Math.sqrt(Math.max(0.5, this.squashY));
@@ -1508,18 +1511,32 @@ export class GestorPersonaje {
         ampOndaBufanda = 0.38;
         velOndaBufanda = 24;
       } else if (estado.metaAlcanzada) {
-        const saltoF = Math.abs(Math.sin(this.reloj * 7)) * 0.35;
+        const saltoF = Math.abs(Math.sin(this.reloj * 7.5)) * 0.42;
         m.cuerpoPivote.position.y = saltoF;
-        m.cuerpoPivote.rotation.x = 0;
-        m.cabeza.rotation.x = -0.15;
-        m.cabeza.rotation.y = Math.sin(this.reloj * 4) * 0.18;
-        m.brazoIzq.rotation.x = -2.6;
-        m.brazoDer.rotation.x = -2.6;
-        m.piernaIzq.rotation.x = 0.15 * Math.sin(this.reloj * 10);
-        m.piernaDer.rotation.x = -0.15 * Math.sin(this.reloj * 10);
-        baseBufandaX = 0.28;
-        ampOndaBufanda = 0.24;
-        velOndaBufanda = 12;
+        m.cuerpoPivote.rotation.x = Math.sin(this.reloj * 7.5) * 0.08;
+        m.cuerpoPivote.rotation.z = Math.sin(this.reloj * 4.2) * 0.16;
+        m.cabeza.rotation.x = -0.18 + Math.sin(this.reloj * 8.4) * 0.08;
+        m.cabeza.rotation.y = Math.sin(this.reloj * 4.5) * 0.26;
+        m.brazoIzq.rotation.x = -2.65 + Math.sin(this.reloj * 11) * 0.24;
+        m.brazoDer.rotation.x = -2.65 - Math.sin(this.reloj * 11) * 0.24;
+        m.brazoIzq.rotation.z = -0.35;
+        m.brazoDer.rotation.z = 0.35;
+        m.piernaIzq.rotation.x = 0.28 * Math.sin(this.reloj * 11);
+        m.piernaDer.rotation.x = -0.28 * Math.sin(this.reloj * 11);
+        baseBufandaX = 0.32;
+        ampOndaBufanda = 0.28;
+        velOndaBufanda = 14;
+      } else if (estado.enCanon) {
+        m.cuerpoPivote.position.y = 0.12;
+        m.cuerpoPivote.rotation.x = this.reloj * 16;
+        m.cabeza.rotation.x = 0.22;
+        m.brazoIzq.rotation.x = -0.8;
+        m.brazoDer.rotation.x = -0.8;
+        m.piernaIzq.rotation.x = -0.9;
+        m.piernaDer.rotation.x = -0.9;
+        baseBufandaX = 0.72;
+        ampOndaBufanda = 0.36;
+        velOndaBufanda = 24;
       } else if (estado.enAgarre) {
         m.cuerpoPivote.position.y = 0.02;
         m.cuerpoPivote.rotation.x = 0.12;
@@ -1599,16 +1616,24 @@ export class GestorPersonaje {
         velOndaBufanda = 14;
       } else if (estado.enTobogan) {
         m.cuerpoPivote.position.y = 0.04;
-        m.cuerpoPivote.rotation.x = -0.22;
+        m.cuerpoPivote.rotation.x = -0.24;
         m.cabeza.rotation.x = 0.14;
         m.cabeza.rotation.y = inclinacionGiro * 0.5;
-        m.brazoIzq.rotation.x = -1.35;
-        m.brazoDer.rotation.x = -1.35;
+        if (estado.enToboganAgua) {
+          m.cuerpoPivote.rotation.z = inclinacionGiro * 1.4;
+          m.brazoIzq.rotation.x = -0.45;
+          m.brazoDer.rotation.x = -0.45;
+          m.brazoIzq.rotation.z = -1.15;
+          m.brazoDer.rotation.z = 1.15;
+        } else {
+          m.brazoIzq.rotation.x = -1.35;
+          m.brazoDer.rotation.x = -1.35;
+        }
         m.piernaIzq.rotation.x = -0.55;
         m.piernaDer.rotation.x = -0.42;
         baseBufandaX = -0.35;
-        ampOndaBufanda = 0.25;
-        velOndaBufanda = 16;
+        ampOndaBufanda = estado.enToboganAgua ? 0.32 : 0.25;
+        velOndaBufanda = estado.enToboganAgua ? 20 : 16;
       } else if (velHoriz > 0.45) {
         const t = velHoriz / 8.4;
         this.fasePaso += dt * (7 + t * 8.5);
@@ -1639,6 +1664,10 @@ export class GestorPersonaje {
       }
 
       if (!esAuto) {
+        if (estado.enViento) {
+          ampOndaBufanda = Math.max(ampOndaBufanda, 0.34);
+          velOndaBufanda = Math.max(velOndaBufanda, 22);
+        }
         const segs = m.bufandaSegs || [m.bufandaCola];
         segs.forEach((seg, i) => {
           if (!seg) return;
@@ -1669,11 +1698,16 @@ export class GestorPersonaje {
     }
     a.pivote.rotation.x = 0;
     a.pivote.rotation.z += (inclinacionGiro * 0.65 - a.pivote.rotation.z) * Math.min(1, dt * 10);
-    if (estado.enPicado) {
+    if (estado.enCanon) {
+      a.pivote.rotation.x = this.reloj * 14;
+      a.pivote.rotation.y = 0;
+    } else if (estado.enPicado) {
       a.pivote.rotation.x = estado.fasePicado === 'giro' ? (estado.tPicado / 0.16) * Math.PI * 2 : Math.PI;
       a.pivote.rotation.y = 0;
     } else if (estado.tGiroDobleSalto > 0) {
       a.pivote.rotation.y = (1 - estado.tGiroDobleSalto / 0.38) * Math.PI * 2;
+    } else if (estado.metaAlcanzada) {
+      a.pivote.rotation.y = Math.sin(this.reloj * 4.5) * 0.28;
     } else {
       a.pivote.rotation.y = 0;
     }

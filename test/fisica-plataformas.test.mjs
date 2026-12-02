@@ -13,7 +13,13 @@ import {
   calcularRutaFantasma
 } from '../js/fisica-jugador.js';
 import { MUNDOS, todasLasFases, obtenerFase } from '../js/catalogo-mundos.js';
-import { TIPOS_FASE_ALEATORIA, generarFaseAleatoria } from '../js/generador-fases.js';
+import {
+  TIPOS_FASE_ALEATORIA,
+  generarFaseAleatoria,
+  claveDiaActual,
+  generarDesafioDelDia,
+  construirUrlFaseCompartida
+} from '../js/generador-fases.js';
 import { evaluarVictoria, GestorProgreso, CATALOGO_TRAJES, METADATOS_PERSONAJES, CATALOGO_ESTELAS, CATALOGO_LOGROS } from '../js/progreso.js';
 
 function cargarEscenarioCore() {
@@ -1889,4 +1895,160 @@ test('15. Bloque 6: tobogán de agua con salto al lago, hielo, térmicas, tiroli
   const evCof = actualizarJugador(estCof, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc22, col22, Escenario);
   assert.ok(evCof.some(e => e && e.tipo === 'cofre_abierto'), 'Con la llave debe abrir el cofre del tesoro');
   assert.ok(estCof.monedasRecogidas >= 8 && estCof.poderes.escudo && estCof.tiempoRestante > 64.5);
+});
+
+test('16. Bloque 7: reto del día determinista, URLs compartibles, top 3 tiempos y estadísticas', () => {
+  const fechaA = new Date(2026, 5, 15, 10, 0, 0);
+  const fechaB = new Date(2026, 5, 16, 10, 0, 0);
+  const d1 = generarDesafioDelDia(fechaA);
+  const d2 = generarDesafioDelDia(fechaA);
+  const d3 = generarDesafioDelDia(fechaB);
+
+  assert.equal(claveDiaActual(fechaA), '20260615');
+  assert.equal(d1.fase.id, d2.fase.id);
+  assert.equal(d1.fase.semilla, d2.fase.semilla);
+  assert.equal(d1.mundo.id, d2.mundo.id);
+  assert.notEqual(d1.fase.id, d3.fase.id);
+  assert.notEqual(d1.fase.semilla, d3.fase.semilla);
+  assert.equal(d1.fase.esDiario, true);
+  assert.equal(d1.fase.forzarContrarreloj, true);
+  assert.equal(obtenerEscenarioFase(d1.mundo, d1.fase).juego.jugable, true);
+
+  const uOficial = construirUrlFaseCompartida('https://ejemplo.test/juego/', MUNDOS[0], MUNDOS[0].fases[1], true);
+  assert.equal(uOficial, 'https://ejemplo.test/juego/?fase=1-2&modo=contrarreloj');
+  const uDiario = construirUrlFaseCompartida('https://ejemplo.test/juego/', d1.mundo, d1.fase, true);
+  assert.equal(uDiario, 'https://ejemplo.test/juego/?diario=1&modo=contrarreloj');
+  const rand = generarFaseAleatoria({ tipoId: 'variada', mundoId: 'desierto', dificultadId: 'alta', longitudId: 'larga', semilla: 7711, usarHistorial: false });
+  const uRand = construirUrlFaseCompartida('https://ejemplo.test/juego/', rand.mundo, rand.fase, false);
+  assert.ok(uRand.includes('aleatoria=variada') && uRand.includes('semilla=7711') && uRand.includes('mundo=desierto'));
+
+  const prog = new GestorProgreso();
+  prog.registrarTopTiempo('1-1', 42.5);
+  prog.registrarTopTiempo('1-1', 35.1);
+  prog.registrarTopTiempo('1-1', 50.0);
+  prog.registrarTopTiempo('1-1', 28.4);
+  assert.deepEqual(prog.topTiemposFase('1-1'), [28.4, 35.1, 42.5]);
+
+  prog.registrarDesafioDiario('20260615', 61.2, 'plata', 2);
+  prog.registrarDesafioDiario('20260615', 55.8, 'oro', 3);
+  const regDia = prog.obtenerDesafioDiario('20260615');
+  assert.equal(regDia.mejorTiempo, 55.8);
+  assert.equal(regDia.medalla, 'oro');
+  assert.equal(regDia.intentos, 2);
+
+  prog.sumarEstadisticas({ saltos: 12, distanciaM: 84.3, canonesUsados: 2, portalesUsados: 1 });
+  assert.equal(prog.datos.estadisticas.saltos, 12);
+  assert.equal(prog.datos.estadisticas.canonesUsados, 2);
+  assert.equal(prog.datos.estadisticas.portalesUsados, 1);
+
+  prog.setPreferencias({ manoMovil: 'zurdo', escalaMovil: 'grande', limiteFps: 30 });
+  assert.equal(prog.datos.manoMovil, 'zurdo');
+  assert.equal(prog.datos.escalaMovil, 'grande');
+  assert.equal(prog.datos.limiteFps, 30);
+});
+
+test('17. Bloque 8: cañón lanzador, portal atajo, viento lateral, puente colgante y plataformas volteo', () => {
+  const fasesTodas = todasLasFases();
+  let tieneCanon = false;
+  let tienePortal = false;
+  let tieneViento = false;
+  let tieneColgante = false;
+  let tieneVolteo = false;
+  for (const { mundo, fase } of fasesTodas) {
+    const esc = obtenerEscenarioFase(mundo, fase);
+    if (esc.elementos.some(e => e.tipo === 'canon_lanzador')) tieneCanon = true;
+    if (esc.elementos.some(e => e.tipo === 'portal_atajo')) tienePortal = true;
+    if (esc.elementos.some(e => e.tipo === 'zona_viento')) tieneViento = true;
+    if (esc.elementos.some(e => e.props?.estilo === 'puente_colgante')) tieneColgante = true;
+    if (esc.elementos.some(e => e.props?.volteo)) tieneVolteo = true;
+  }
+  assert.equal(tieneCanon, true, 'Debe haber al menos una fase oficial con canon_lanzador');
+  assert.equal(tienePortal, true, 'Debe haber al menos una fase oficial con portal_atajo');
+  assert.equal(tieneViento, true, 'Debe haber al menos una fase oficial con zona_viento');
+  assert.equal(tieneColgante, true, 'Debe haber al menos una fase oficial con puente_colgante');
+  assert.equal(tieneVolteo, true, 'Debe haber al menos una fase oficial con plataforma volteo');
+
+  const EscPlano = Object.assign({}, Escenario, { alturaEn: () => 0, materialEn: () => 1 });
+  const escPlano = { terreno: { tam: 640, res: 32, bioma: 'templado', alturas: new Float32Array(1024), materiales: new Uint8Array(1024), agua: { activa: false } } };
+  const baseCol = () => ({
+    plataformas: [], aguas: [], lagos: [], monedas: [], potenciadores: [], obstaculos: [], criaturas: [],
+    rocasRodantes: [], trampasPinchos: [], proyectilesEnemigos: [], ondasEnemigas: [], pendulos: [], geiseres: [],
+    rastrillos: [], mecanismos: [], jefe: null, arosTiempo: [], estrellasAldea: [], gemasSecretas: [],
+    corrientesTermicas: [], tirolinas: [], llavesCofre: [], cofresTesoro: [], zonasViento: [], canones: [],
+    portalesAtajo: [], toboganesPuntos: [], cuevas: [], checkpoints: [], solidosCamara: [],
+    inicio: { x: 0, y: 0, z: 0, rotY: 0 }, meta: null, tiempoPlataformas: 0, eje: null, tramos: null
+  });
+
+  // 1) Viento lateral
+  const colV = baseCol();
+  colV.zonasViento.push({
+    id: 'v1', x: 0, yBase: 0, z: 0, cos: 1, sin: 0,
+    semiancho: 8, semifondo: 4, alto: 8, dirX: 1, dirZ: 0, fuerza: 8.5
+  });
+  const estV = crearEstadoJugador(colV);
+  estV.x = 0; estV.y = 4.0; estV.z = 0; estV.vy = 2.0; estV.enSuelo = false;
+  for (let i = 0; i < 10; i++) {
+    actualizarJugador(estV, { moverX: 0, moverZ: 0, saltar: false }, 1 / 30, escPlano, colV, EscPlano);
+  }
+  assert.ok(estV.enViento && estV.vx > 1.2, `El viento debe empujar en +X (vx=${estV.vx.toFixed(2)})`);
+
+  // 2) Cañón lanzador parabólico
+  const colC = baseCol();
+  colC.canones.push({
+    id: 'c1', x0: 0, y0: 0, z0: 0, dx: 18, dy: 4, dz: 0,
+    x1: 18, y1: 4, z1: 0, duracion: 0.9, alturaArco: 6
+  });
+  const estC = crearEstadoJugador(colC);
+  estC.x = 0; estC.y = 0; estC.z = 0;
+  const evC = [];
+  for (let i = 0; i < 40 && (i === 0 || estC.enCanon); i++) {
+    evC.push(...actualizarJugador(estC, { moverX: 0, moverZ: 0, saltar: false }, 1 / 30, escPlano, colC, EscPlano));
+  }
+  assert.ok(evC.some(e => e && e.tipo === 'canon_disparo'), 'Debe emitir canon_disparo');
+  assert.ok(evC.some(e => e && e.tipo === 'canon_fin'), 'Debe emitir canon_fin');
+  assert.equal(estC.enCanon, null, 'Al terminar el arco debe liberar al jugador');
+  assert.ok(Math.hypot(estC.x - 18, estC.z) < 1.5 && estC.y >= 3.5, `Debe llegar cerca del destino (x=${estC.x.toFixed(2)}, y=${estC.y.toFixed(2)})`);
+
+  // 3) Portal de atajo (+3 monedas y teletransporte)
+  const colP = baseCol();
+  colP.portalesAtajo.push({ id: 'pt1', x: 0, y: 0.5, z: 0, destX: 25, destY: 5, destZ: 4 });
+  const estP = crearEstadoJugador(colP);
+  estP.x = 0; estP.y = 0.2; estP.z = 0;
+  const evP = actualizarJugador(estP, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escPlano, colP, EscPlano);
+  assert.ok(evP.some(e => e && e.tipo === 'portal_atajo'), 'Debe emitir portal_atajo');
+  assert.equal(estP.monedasRecogidas, 3, 'El portal otorga +3 monedas');
+  assert.ok(Math.hypot(estP.x - 25, estP.z - 4) < 0.2 && Math.abs(estP.y - 5.1) < 0.2);
+
+  // 4) Plataforma volteo (ciclo firme -> aviso -> volteada, desactivado en modoAyuda) y puente colgante
+  const plVol = {
+    id: 'pv1', x: 0, z: 0, cos: 1, sin: 0, semiancho: 2, semifondo: 2, grosor: 1,
+    yBase: 2, yBot: 2, yTop: 3, baseYTop: 3, baseYBot: 2, estilo: 'volteo',
+    rebote: 0, fragil: false, movil: null, balancin: null, colgante: null,
+    volteo: { periodo: 4.0, duracionVuelta: 1.0, fase: 0, estadoVolteo: 'firme', anguloVolteo: 0 }
+  };
+  const plColg = {
+    id: 'pc1', x: 10, z: 0, cos: 1, sin: 0, semiancho: 4, semifondo: 2, grosor: 0.7,
+    yBase: 2, yBot: 2, yTop: 2.7, baseYTop: 2.7, baseYBot: 2, estilo: 'puente_colgante',
+    rebote: 0, fragil: false, movil: null, balancin: null, volteo: null,
+    colgante: { eje: 'x', maxAng: 0.16, angActual: 0 }
+  };
+  const colVP = baseCol();
+  colVP.plataformas.push(plVol, plColg);
+  const estVP = crearEstadoJugador(colVP);
+  // Al avanzar a t = 3.5s (frac > 0.75 en ciclo 4.0s con duracion 1.0s) debe estar 'volteada'
+  for (let i = 0; i < 105; i++) {
+    actualizarJugador(estVP, { moverX: 0, moverZ: 0, saltar: false }, 1 / 30, escPlano, colVP, EscPlano);
+  }
+  assert.equal(plVol.volteo.estadoVolteo, 'volteada');
+  const sombraVol = infoSombraBajoJugador({ x: 0, y: 6, z: 0 }, escPlano, colVP, EscPlano);
+  assert.equal(sombraVol.ySombra, 0, 'Estando volteada no sostiene sombra encima');
+
+  // En modoAyuda debe mantenerse firme y el puente colgante oscilar al pisar un borde
+  const estAy = crearEstadoJugador(colVP, { modoAyuda: true });
+  estAy.x = 12.5; estAy.y = 2.7; estAy.z = 0; estAy.enSuelo = true; estAy.enPlataforma = plColg;
+  for (let i = 0; i < 10; i++) {
+    actualizarJugador(estAy, { moverX: 0, moverZ: 0, saltar: false }, 1 / 30, escPlano, colVP, EscPlano);
+  }
+  assert.equal(plVol.volteo.estadoVolteo, 'firme');
+  assert.ok(plColg.colgante.angActual > 0.04, `El puente colgante debe balancearse al pisar fuera del centro (ang=${plColg.colgante.angActual.toFixed(3)})`);
 });

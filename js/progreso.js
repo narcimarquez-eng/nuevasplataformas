@@ -120,6 +120,18 @@ function crearEstadoInicial() {
     resultados: {}, // faseId -> { estrellas, mejorTiempo, mejorMonedas, totalMonedas }
     fantasmasRecord: {}, // faseId -> { tiempo, muestras: [[t, x, y, z, yaw], ...] }
     gemasSecretas: {}, // faseId -> [gemaId, ...]
+    retosDiarios: {}, // claveDia -> { mejorTiempo, medalla, estrellas, intentos }
+    topTiempos: {}, // faseId -> [t1, t2, t3]
+    estadisticas: {
+      saltos: 0,
+      distanciaM: 0,
+      enemigosDerrotados: 0,
+      cofresAbiertos: 0,
+      portalesUsados: 0,
+      canonesUsados: 0,
+      fasesCompletadas: 0,
+      tiempoJugadoSeg: 0
+    },
     logrosExtras: {},
     cofresAbiertos: 0,
     monedasAcumuladas: 0,
@@ -130,6 +142,9 @@ function crearEstadoInicial() {
     trajeId: 'clasico',
     estelaId: 'ninguna',
     calidadId: null,
+    manoMovil: 'diestro',
+    escalaMovil: 1,
+    limiteFps: 60,
     sonidoActivo: true,
     musicaActiva: true
   };
@@ -166,6 +181,9 @@ export class GestorProgreso {
         resultados: parsed.resultados || {},
         fantasmasRecord: (parsed.fantasmasRecord && typeof parsed.fantasmasRecord === 'object') ? parsed.fantasmasRecord : {},
         gemasSecretas: (parsed.gemasSecretas && typeof parsed.gemasSecretas === 'object') ? parsed.gemasSecretas : {},
+        retosDiarios: (parsed.retosDiarios && typeof parsed.retosDiarios === 'object') ? parsed.retosDiarios : {},
+        topTiempos: (parsed.topTiempos && typeof parsed.topTiempos === 'object') ? parsed.topTiempos : {},
+        estadisticas: Object.assign(base.estadisticas, (parsed.estadisticas && typeof parsed.estadisticas === 'object') ? parsed.estadisticas : {}),
         logrosExtras: (parsed.logrosExtras && typeof parsed.logrosExtras === 'object') ? parsed.logrosExtras : {},
         cofresAbiertos: Math.max(0, Number(parsed.cofresAbiertos) || 0),
         monedasAcumuladas: Math.max(0, Number(parsed.monedasAcumuladas) || 0),
@@ -176,6 +194,9 @@ export class GestorProgreso {
         trajeId: parsed.trajeId || 'clasico',
         estelaId: parsed.estelaId || 'ninguna',
         calidadId: parsed.calidadId || null,
+        manoMovil: parsed.manoMovil === 'zurdo' ? 'zurdo' : 'diestro',
+        escalaMovil: [0.85, 1, 1.15].includes(Number(parsed.escalaMovil)) ? Number(parsed.escalaMovil) : 1,
+        limiteFps: Number(parsed.limiteFps) === 30 ? 30 : 60,
         sonidoActivo: parsed.sonidoActivo !== false,
         musicaActiva: parsed.musicaActiva !== false
       };
@@ -384,6 +405,9 @@ export class GestorProgreso {
 
     this.datos.monedasAcumuladas = (this.datos.monedasAcumuladas || 0) + Math.max(0, Math.floor(monedas));
     this.datos.estrellasAldeaTotales = (this.datos.estrellasAldeaTotales || 0) + Math.max(0, Math.floor(aldeasCompletadas));
+    this.registrarTopTiempo(fase.id, tiempo);
+    if (!this.datos.estadisticas) this.datos.estadisticas = crearEstadoInicial().estadisticas;
+    this.datos.estadisticas.fasesCompletadas = (this.datos.estadisticas.fasesCompletadas || 0) + 1;
 
     const sig = siguienteFase(fase.id);
     let desbloqueoNueva = null;
@@ -520,8 +544,65 @@ export class GestorProgreso {
 
   registrarCofreAbierto() {
     this.datos.cofresAbiertos = (this.datos.cofresAbiertos || 0) + 1;
+    if (!this.datos.estadisticas) this.datos.estadisticas = crearEstadoInicial().estadisticas;
+    this.datos.estadisticas.cofresAbiertos = (this.datos.estadisticas.cofresAbiertos || 0) + 1;
     this._guardar();
     return this.datos.cofresAbiertos;
+  }
+
+  registrarTopTiempo(faseId, tiempo) {
+    if (!faseId || !Number.isFinite(tiempo) || tiempo <= 0) return [];
+    if (!this.datos.topTiempos) this.datos.topTiempos = {};
+    const lista = Array.isArray(this.datos.topTiempos[faseId]) ? this.datos.topTiempos[faseId].slice() : [];
+    lista.push(Math.round(tiempo * 100) / 100);
+    lista.sort((a, b) => a - b);
+    const top = lista.slice(0, 3);
+    this.datos.topTiempos[faseId] = top;
+    return top;
+  }
+
+  topTiemposFase(faseId) {
+    const lista = this.datos.topTiempos && this.datos.topTiempos[faseId];
+    return Array.isArray(lista) ? lista : [];
+  }
+
+  registrarDesafioDiario(claveDia, tiempo, medalla = 'bronce', estrellas = 1) {
+    if (!claveDia) return null;
+    if (!this.datos.retosDiarios) this.datos.retosDiarios = {};
+    const prev = this.datos.retosDiarios[claveDia] || { intentos: 0 };
+    const rango = { bronce: 1, plata: 2, oro: 3 };
+    const mejorMedalla = (!prev.medalla || (rango[medalla] || 0) > (rango[prev.medalla] || 0))
+      ? medalla
+      : prev.medalla;
+    const reg = {
+      mejorTiempo: prev.mejorTiempo != null ? Math.min(prev.mejorTiempo, tiempo) : tiempo,
+      medalla: mejorMedalla,
+      estrellas: Math.max(estrellas || 1, prev.estrellas || 0),
+      intentos: (prev.intentos || 0) + 1
+    };
+    this.datos.retosDiarios[claveDia] = reg;
+    this.registrarTopTiempo(`diario-${claveDia}`, tiempo);
+    if (!this.datos.estadisticas) this.datos.estadisticas = crearEstadoInicial().estadisticas;
+    this.datos.estadisticas.fasesCompletadas = (this.datos.estadisticas.fasesCompletadas || 0) + 1;
+    this._guardar();
+    return reg;
+  }
+
+  obtenerDesafioDiario(claveDia) {
+    if (!claveDia || !this.datos.retosDiarios) return null;
+    return this.datos.retosDiarios[claveDia] || null;
+  }
+
+  sumarEstadisticas(delta = {}, guardar = true) {
+    if (!this.datos.estadisticas) this.datos.estadisticas = crearEstadoInicial().estadisticas;
+    const est = this.datos.estadisticas;
+    for (const [k, v] of Object.entries(delta)) {
+      if (k in est && Number.isFinite(Number(v)) && Number(v) > 0) {
+        est[k] = Math.round(((Number(est[k]) || 0) + Number(v)) * 10) / 10;
+      }
+    }
+    if (guardar) this._guardar();
+    return est;
   }
 
   estelaDesbloqueada(estelaId) {

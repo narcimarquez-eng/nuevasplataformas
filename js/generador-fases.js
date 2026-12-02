@@ -374,6 +374,8 @@ export function generarFaseAleatoria(opciones = {}) {
     tipoNombre: tipo.nombre,
     tipoCorto: tipo.nombreCorto,
     recorridoId,
+    dificultadId: difCfg.id,
+    longitudId: lonCfg.id,
     entorno,
     trazado,
     inicioCorto: true,
@@ -417,4 +419,64 @@ export function generarFaseSorpresa(contrarreloj = false) {
     }),
     contrarreloj: !!contrarreloj
   };
+}
+
+export function claveDiaActual(fecha = new Date()) {
+  const f = fecha instanceof Date ? fecha : new Date(fecha);
+  const y = f.getFullYear();
+  const m = String(f.getMonth() + 1).padStart(2, '0');
+  const d = String(f.getDate()).padStart(2, '0');
+  return `${y}${m}${d}`;
+}
+
+export function generarDesafioDelDia(fecha = new Date()) {
+  const claveDia = claveDiaActual(fecha);
+  const semillaDiaria = Number(claveDia) * 37 + 131;
+  const gen = generarFaseAleatoria({
+    tipoId: 'azar',
+    mundoId: 'azar',
+    recorridoId: 'azar',
+    dificultadId: 'media',
+    longitudId: 'estandar',
+    semilla: semillaDiaria,
+    usarHistorial: false
+  });
+  const diaFmt = `${claveDia.slice(6, 8)}/${claveDia.slice(4, 6)}`;
+  const fase = Object.assign({}, gen.fase, {
+    id: `diario-${claveDia}`,
+    esDiario: true,
+    claveDia,
+    forzarContrarreloj: true,
+    nombre: `Reto del Día · ${diaFmt}`
+  });
+  return {
+    mundo: gen.mundo,
+    fase,
+    config: gen.config,
+    claveDia,
+    contrarreloj: true
+  };
+}
+
+export function construirUrlFaseCompartida(baseUrl, mundo, fase, modoContrarreloj = false) {
+  const u = new URL(baseUrl || 'http://localhost/');
+  for (const k of ['diario', 'fase', 'aleatoria', 'recorrido', 'mundo', 'dificultad', 'longitud', 'semilla', 'modo', 'directo']) {
+    u.searchParams.delete(k);
+  }
+  if (fase?.esDiario) {
+    u.searchParams.set('diario', '1');
+    u.searchParams.set('modo', 'contrarreloj');
+  } else if (fase?.aleatoria) {
+    u.searchParams.set('aleatoria', fase.tipoId || 'variada');
+    u.searchParams.set('recorrido', fase.recorridoId || 'azar');
+    u.searchParams.set('mundo', mundo?.id || 'azar');
+    u.searchParams.set('dificultad', fase.dificultadId || 'media');
+    u.searchParams.set('longitud', fase.longitudId || 'estandar');
+    u.searchParams.set('semilla', String(fase.semilla || 4242));
+    if (modoContrarreloj) u.searchParams.set('modo', 'contrarreloj');
+  } else if (fase?.id) {
+    u.searchParams.set('fase', fase.id);
+    if (modoContrarreloj) u.searchParams.set('modo', 'contrarreloj');
+  }
+  return u.toString();
 }

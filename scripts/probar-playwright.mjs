@@ -1367,6 +1367,146 @@ async function main() {
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque6_termica_desierto.png') });
     console.log('Captura: bloque6_termica_desierto.png');
 
+    // Monedas instanciadas + Bloque 7 (Reto del Día, URL compartible, Modo Foto, Top 3, Estadísticas, FPS)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('1-1', { contrarreloj: false }); });
+    await esperarEscenaLista(page);
+    const monCheck = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const monId = j.colisiones.monedas[0]?.id;
+      const obj = monId ? j.escena3d.objetos.get(monId) : null;
+      let tienePBR = false;
+      obj?.traverse(o => { if (o.isMesh && o.material?.map && o.material?.bumpMap) tienePBR = true; });
+      return {
+        esInstanced: !!j.escena3d.monedasInst?.isInstancedMesh,
+        tienePBR
+      };
+    });
+    console.log('Monedas InstancedMesh:', monCheck);
+    if (!monCheck.esInstanced || !monCheck.tienePBR) {
+      throw new Error(`Fallo en monedasInst: ${JSON.stringify(monCheck)}`);
+    }
+
+    const b7Info = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.iniciarDesafioDiario();
+      const urlDia = j.construirUrlActual();
+      j.cambiarLimiteFps(30);
+      const fps30 = j.limiteFps;
+      j.cambiarLimiteFps(60);
+      j.activarModoFoto();
+      j.camara.ajustarAngulo(0.85, -0.08);
+      const png = j.capturarFoto();
+      return {
+        esDiario: !!j.faseActual?.esDiario,
+        modoContra: !!j.modoContrarreloj,
+        urlDia,
+        fps30,
+        fps60: j.limiteFps,
+        modoFotoActivo: !!j.modoFoto,
+        hudFotoVisible: !document.getElementById('hud-foto').hidden,
+        hudOculto: document.getElementById('hud').hidden,
+        pngOk: typeof png === 'string' && png.startsWith('data:image/png;base64,') && png.length > 1000
+      };
+    });
+    console.log('Bloque 7:', b7Info);
+    if (!b7Info.esDiario || !b7Info.modoContra || !b7Info.urlDia.includes('diario=1')
+      || b7Info.fps30 !== 30 || b7Info.fps60 !== 60 || !b7Info.modoFotoActivo
+      || !b7Info.hudFotoVisible || !b7Info.hudOculto || !b7Info.pngOk) {
+      throw new Error(`Fallo en Bloque 7: ${JSON.stringify(b7Info)}`);
+    }
+    await page.waitForTimeout(220);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque7_modo_foto.png') });
+    console.log('Captura: bloque7_modo_foto.png');
+
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.salirModoFoto(false);
+      j.estado.tiempoNivel = 38.4;
+      j.simularMeta();
+    });
+    await page.waitForSelector('#modal-meta:not([hidden])');
+    const b7Meta = await page.evaluate(() => {
+      const top = document.getElementById('meta-top-tiempos');
+      const j = window.__JUEGO__;
+      j.abrirModalLogros();
+      const nStats = document.querySelectorAll('#lista-estadisticas .tarjeta-stat').length;
+      document.getElementById('modal-logros').hidden = true;
+      return { topVisible: !top.hidden, topTxt: top.textContent.trim(), nStats };
+    });
+    console.log('Bloque 7 Meta/Stats:', b7Meta);
+    if (!b7Meta.topVisible || b7Meta.nStats < 8) {
+      throw new Error(`Faltan Top 3 o Estadísticas: ${JSON.stringify(b7Meta)}`);
+    }
+
+    // Bloque 8: cañón lanzador, portal de atajo, viento lateral, puente colgante y plataformas volteo
+    const b8Buscar = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      let faseCanonPortal = null;
+      let faseVientoColgante = null;
+      for (const m of j.MUNDOS) {
+        for (const f of m.fases) {
+          j.cargarFasePorId(f.id, { contrarreloj: false });
+          const els = j.esc.elementos || [];
+          if (!faseCanonPortal && els.some(e => e.tipo === 'canon_lanzador') && els.some(e => e.tipo === 'portal_atajo')) {
+            faseCanonPortal = f.id;
+          }
+          if (!faseVientoColgante && els.some(e => e.tipo === 'zona_viento') && els.some(e => e.props?.estilo === 'puente_colgante')) {
+            faseVientoColgante = f.id;
+          }
+        }
+      }
+      return { faseCanonPortal, faseVientoColgante };
+    });
+    console.log('Fases Bloque 8 detectadas:', b8Buscar);
+    if (!b8Buscar.faseCanonPortal || !b8Buscar.faseVientoColgante) {
+      throw new Error(`No se encontraron fases con mecánicas Bloque 8: ${JSON.stringify(b8Buscar)}`);
+    }
+
+    await page.evaluate(fId => {
+      const j = window.__JUEGO__;
+      j.cargarFasePorId(fId, { contrarreloj: false });
+    }, b8Buscar.faseCanonPortal);
+    await esperarEscenaLista(page);
+    const infoCP = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const can = j.colisiones.canones[0];
+      const port = j.colisiones.portalesAtajo[0];
+      const objCan = can ? j.escena3d.objetos.get(can.id) : null;
+      const objPort = port ? j.escena3d.objetos.get(port.id) : null;
+      j.estado.x = can.x0;
+      j.estado.z = can.z0 - 2.6;
+      j.estado.y = can.y0 + 0.5;
+      j.camara.reiniciarA(j.estado);
+      return { tieneCan: !!objCan, tienePort: !!objPort };
+    });
+    if (!infoCP.tieneCan || !infoCP.tienePort) throw new Error(`Objetos cañón/portal no creados: ${JSON.stringify(infoCP)}`);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque8_canon_y_portal.png') });
+    console.log('Captura: bloque8_canon_y_portal.png');
+
+    await page.evaluate(fId => {
+      const j = window.__JUEGO__;
+      j.cargarFasePorId(fId, { contrarreloj: false });
+    }, b8Buscar.faseVientoColgante);
+    await esperarEscenaLista(page);
+    const infoVC = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const viento = j.colisiones.zonasViento[0];
+      const colg = j.colisiones.plataformas.find(p => p.colgante);
+      const ref = colg || viento;
+      j.estado.x = viento.x;
+      j.estado.z = viento.z;
+      j.estado.y = (colg ? colg.yTop : (viento.yBase ?? 2)) + 0.2;
+      j.estado.yaw = Math.atan2(colg ? colg.sin : (viento.sin || 0), colg ? colg.cos : (viento.cos || 1));
+      j.camara.reiniciarA(j.estado);
+      j.camara.ajustarAngulo(0.55, 0.08);
+      return { tieneViento: !!j.escena3d.objetos.get(viento.id), tieneColg: !!(colg && j.escena3d.objetos.get(colg.id)) };
+    });
+    if (!infoVC.tieneViento || !infoVC.tieneColg) throw new Error(`Objetos viento/colgante no creados: ${JSON.stringify(infoVC)}`);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque8_puente_viento.png') });
+    console.log('Captura: bloque8_puente_viento.png');
+
     await ctxPc.close();
 
     // 2. Móvil horizontal (844x390, táctil) en Fase 1-1 Contrarreloj comprobando HUD + botón impulso + salto
@@ -1507,6 +1647,28 @@ async function main() {
     });
     await verificarEncajeMovil('meta', '#modal-meta .modal-meta-caja', '#btn-siguiente-fase');
     await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'movil_meta_horizontal.png') });
+
+    // Personalización móvil: mano izquierda (zurdo) y botones grandes
+    await pageMovil.evaluate(() => {
+      const j = window.__JUEGO__;
+      j.cargarFasePorId('1-1', { contrarreloj: false });
+      j.aplicarAjustesMovil({ manoMovil: 'zurdo', escalaMovil: 'grande' });
+    });
+    await pageMovil.waitForTimeout(180);
+    const uiZurdo = await pageMovil.evaluate(() => {
+      const joy = document.getElementById('joystick').getBoundingClientRect();
+      const btn = document.getElementById('btn-salto-movil').getBoundingClientRect();
+      return {
+        claseZurdo: document.body.classList.contains('movil-zurdo'),
+        joyLeft: Math.round(joy.left),
+        btnRight: Math.round(btn.right),
+        btnWidth: Math.round(btn.width)
+      };
+    });
+    console.log('UI Móvil Zurdo/Grande:', uiZurdo);
+    if (!uiZurdo.claseZurdo || uiZurdo.joyLeft <= uiZurdo.btnRight || uiZurdo.btnWidth < 120) {
+      throw new Error(`Fallo en modo zurdo / escala grande móvil: ${JSON.stringify(uiZurdo)}`);
+    }
 
     await ctxMovil.close();
 

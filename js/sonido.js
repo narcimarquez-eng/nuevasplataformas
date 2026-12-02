@@ -605,4 +605,15 @@ export class SistemaSonido {
     this._ruido(0.24, 720, 0.09, 0.9);
     this._tono(240, 520, 0.22, 'sine', 0.08, 0);
   }
+
+  canonDisparo() {
+    this._ruido(0.22, 320, 0.22, 0.7);
+    this._tono(180, 55, 0.26, 'sawtooth', 0.18, 0);
+    this._tono(320, 740, 0.28, 'sine', 0.12, 0.04);
+  }
+
+  portalAtajo() {
+    this._tono(440, 880, 0.16, 'sine', 0.12, 0);
+    this._tono(660, 1320, 0.22, 'triangle', 0.11, 0.05);
+  }
 }

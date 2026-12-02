@@ -87,6 +87,9 @@ export function prepararColisionesNivel(esc, Escenario) {
   const tirolinas = [];
   const llavesCofre = [];
   const cofresTesoro = [];
+  const zonasViento = [];
+  const canones = [];
+  const portalesAtajo = [];
   const checkpoints = [];
   const solidosCamara = [];
   let inicio = { x: 0, z: 0, y: Escenario.alturaEn(esc, 0, 0), rotY: 0 };
@@ -122,6 +125,18 @@ export function prepararColisionesNivel(esc, Escenario) {
         vel: Number(p.balancin.vel) || 2.5,
         angActual: 0
       } : null;
+      const volteo = p.volteo ? {
+        periodo: Math.max(3.6, Number(p.volteo.periodo) || 5.4),
+        duracionVuelta: Math.max(0.6, Number(p.volteo.duracionVuelta) || 1.0),
+        fase: Number(p.volteo.fase) || 0,
+        estadoVolteo: 'firme',
+        anguloVolteo: 0
+      } : null;
+      const colgante = (p.colgante || p.estilo === 'puente_colgante') ? {
+        eje: (p.colgante && p.colgante.eje) || 'x',
+        maxAng: (p.colgante && Number(p.colgante.maxAng)) || 0.14,
+        angActual: 0
+      } : null;
       plataformas.push({
         id: el.id,
         x: el.x,
@@ -146,6 +161,8 @@ export function prepararColisionesNivel(esc, Escenario) {
         rebote,
         movil,
         balancin,
+        volteo,
+        colgante,
         fragil,
         estadoFragil: 'firme',
         tFragil: 0,
@@ -628,6 +645,53 @@ export function prepararColisionesNivel(esc, Escenario) {
         z: el.z,
         abierto: false
       });
+    } else if (el.tipo === 'zona_viento') {
+      const magD = Math.hypot(p.dirX || 0, p.dirZ || 0) || 1;
+      zonasViento.push({
+        id: el.id,
+        x: el.x,
+        yBase,
+        z: el.z,
+        cos,
+        sin,
+        semiancho: (p.ancho || 11) * 0.5,
+        semifondo: (p.largo || 12) * 0.5,
+        alto: p.alto || 7.5,
+        dirX: (p.dirX != null ? p.dirX : 1) / magD,
+        dirZ: (p.dirZ != null ? p.dirZ : 0) / magD,
+        fuerza: p.fuerza || 7.4
+      });
+    } else if (el.tipo === 'canon_lanzador') {
+      const dxC = p.dx || 0;
+      const dyC = p.dy != null ? p.dy : 2;
+      const dzC = p.dz != null ? p.dz : 20;
+      canones.push({
+        id: el.id,
+        x0: el.x,
+        y0: yBase,
+        z0: el.z,
+        dx: dxC,
+        dy: dyC,
+        dz: dzC,
+        x1: el.x + dxC,
+        y1: yBase + dyC,
+        z1: el.z + dzC,
+        duracion: Math.max(0.55, p.duracion || 1.45),
+        alturaArco: p.alturaArco != null ? p.alturaArco : 7.2
+      });
+    } else if (el.tipo === 'portal_atajo') {
+      const destX = p.destX != null ? p.destX : (el.x + (p.dx || 0));
+      const destZ = p.destZ != null ? p.destZ : (el.z + (p.dz || 14));
+      const destY = p.destY != null ? p.destY : (yBase + (p.dy || 2));
+      portalesAtajo.push({
+        id: el.id,
+        x: el.x,
+        y: yBase + 1.0,
+        z: el.z,
+        destX,
+        destY,
+        destZ
+      });
     } else if (el.tipo === 'torre_castillo') {
       solidosCamara.push({
         tipo: 'cilindro',
@@ -737,6 +801,9 @@ export function prepararColisionesNivel(esc, Escenario) {
     tirolinas,
     llavesCofre,
     cofresTesoro,
+    zonasViento,
+    canones,
+    portalesAtajo,
     toboganesPuntos,
     cuevas,
     checkpoints,
@@ -803,6 +870,12 @@ export function crearEstadoJugador(colisiones, opts = {}) {
     enTirolina: null,
     progTirolina: 0,
     tCooldownTirolina: 0,
+    enCanon: null,
+    progCanon: 0,
+    tCooldownCanon: 0,
+    tCooldownPortal: 0,
+    enViento: false,
+    distanciaRecorrida: 0,
     llavesRecogidas: {},
     cofresAbiertos: 0,
     tAvisoCofre: 0,
@@ -1021,6 +1094,15 @@ export function reaparecerJugador(estado, colisiones = null) {
   estado.inerciaPlatX = 0;
   estado.inerciaPlatZ = 0;
   estado.enTobogan = false;
+  estado.enToboganAgua = false;
+  estado.enTirolina = null;
+  estado.progTirolina = 0;
+  estado.tCooldownTirolina = 0;
+  estado.enCanon = null;
+  estado.progCanon = 0;
+  estado.tCooldownCanon = 0;
+  estado.tCooldownPortal = 0;
+  estado.enViento = false;
   estado.tTurboPad = 0;
   estado.tImpulsoDash = 0;
   estado.impulsoAereoUsado = false;
@@ -1128,8 +1210,11 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
   estado.tCooldownPared = Math.max(0, (estado.tCooldownPared || 0) - clampedDt);
   estado.tCooldownAgarre = Math.max(0, (estado.tCooldownAgarre || 0) - clampedDt);
   estado.tCooldownTirolina = Math.max(0, (estado.tCooldownTirolina || 0) - clampedDt);
+  estado.tCooldownCanon = Math.max(0, (estado.tCooldownCanon || 0) - clampedDt);
+  estado.tCooldownPortal = Math.max(0, (estado.tCooldownPortal || 0) - clampedDt);
   estado.tAvisoCofre = Math.max(0, (estado.tAvisoCofre || 0) - clampedDt);
   estado.tSonidoTermica = Math.max(0, (estado.tSonidoTermica || 0) - clampedDt);
+  estado.enViento = false;
   if (estado.tCombo > 0) {
     estado.tCombo = Math.max(0, estado.tCombo - clampedDt);
     if (estado.tCombo === 0) estado.comboMonedas = 0;
@@ -1256,6 +1341,39 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
         const tasaB = sobreEsta ? pl.balancin.vel : 3.2;
         pl.balancin.angActual += (angObj - pl.balancin.angActual) * Math.min(1, hDt * tasaB);
       }
+      if (pl.volteo) {
+        if (estado.modoAyuda) {
+          pl.volteo.estadoVolteo = 'firme';
+          pl.volteo.anguloVolteo += (0 - pl.volteo.anguloVolteo) * Math.min(1, hDt * 12);
+        } else {
+          const v = pl.volteo;
+          const u = ((((tPlat + v.fase) % v.periodo) + v.periodo) % v.periodo) / v.periodo;
+          if (u < 0.68) {
+            v.estadoVolteo = 'firme';
+            v.anguloVolteo += (0 - v.anguloVolteo) * Math.min(1, hDt * 14);
+          } else if (u < 0.80) {
+            v.estadoVolteo = 'aviso';
+            v.anguloVolteo = Math.sin(tPlat * 36) * 0.09;
+          } else {
+            v.estadoVolteo = 'volteada';
+            v.anguloVolteo += (Math.PI - v.anguloVolteo) * Math.min(1, hDt * 16);
+            if (estado.enPlataforma === pl) {
+              estado.enSuelo = false;
+              estado.enPlataforma = null;
+            }
+          }
+        }
+      }
+      if (pl.colgante) {
+        const sobreEstaC = !!(estado.enSuelo && estado.enPlataforma === pl);
+        let angObjC = Math.sin(tPlat * 2.2 + pl.x * 0.3) * 0.035;
+        if (sobreEstaC) {
+          const { lx } = aLocalObb(estado.x, estado.z, pl);
+          const brazo = Math.max(-1, Math.min(1, lx / Math.max(0.45, pl.semiancho)));
+          angObjC += brazo * pl.colgante.maxAng;
+        }
+        pl.colgante.angActual += (angObjC - pl.colgante.angActual) * Math.min(1, hDt * (sobreEstaC ? 5.5 : 3.0));
+      }
     }
 
     // Arrastre sólido y exacto cuando el jugador está subido a una plataforma móvil
@@ -1325,6 +1443,51 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
         estado.dobleSaltoDisp = true;
         estado.saltosAereosRestantes = 1;
         eventos.push({ tipo: 'tirolina_fin', id: tir.id, salto: !!pulsoSalto });
+      }
+      continue;
+    }
+
+    // 0c. Cañones lanzadores parabólicos
+    if (!estado.enCanon && !estado.derrota && !estado.esSimulacionBot && (estado.tCooldownCanon || 0) <= 0) {
+      for (const can of colisiones.canones || []) {
+        const dCan = Math.hypot(estado.x - can.x0, estado.y - can.y0, estado.z - can.z0);
+        if (dCan <= 1.55) {
+          estado.enCanon = can;
+          estado.progCanon = 0;
+          estado.enAgarre = false;
+          estado.enPicado = false;
+          estado.enSuelo = false;
+          estado.enPlataforma = null;
+          estado.yaw = Math.atan2(can.dx, can.dz);
+          eventos.push({ tipo: 'canon_disparo', id: can.id, x: can.x0, y: can.y0 + 1.0, z: can.z0 });
+          break;
+        }
+      }
+    }
+    if (estado.enCanon) {
+      const can = estado.enCanon;
+      estado.progCanon = Math.min(1, estado.progCanon + hDt / can.duracion);
+      const tC = estado.progCanon;
+      const arcY = Math.sin(tC * Math.PI) * can.alturaArco;
+      const newX = can.x0 + can.dx * tC;
+      const newY = can.y0 + 0.8 + can.dy * tC + arcY;
+      const newZ = can.z0 + can.dz * tC;
+      estado.vx = can.dx / can.duracion;
+      estado.vy = (can.dy + Math.cos(tC * Math.PI) * Math.PI * can.alturaArco) / can.duracion;
+      estado.vz = can.dz / can.duracion;
+      estado.x = newX;
+      estado.y = newY;
+      estado.z = newZ;
+      estado.yaw = Math.atan2(can.dx, can.dz);
+      if (estado.progCanon >= 1) {
+        estado.enCanon = null;
+        estado.tCooldownCanon = 1.1;
+        estado.vx *= 0.35;
+        estado.vz *= 0.35;
+        estado.vy = 2.0;
+        estado.dobleSaltoDisp = true;
+        estado.saltosAereosRestantes = (estado.poderes?.supersalto || 0) > 0 ? 2 : 1;
+        eventos.push({ tipo: 'canon_fin', id: can.id, x: can.x1, y: can.y1, z: can.z1 });
       }
       continue;
     }
@@ -1560,7 +1723,7 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       }
     }
 
-    // 3b. Corrientes térmicas ascendentes (elevan y recargan doble salto)
+    // 3b. Corrientes térmicas ascendentes y zonas de viento lateral
     if (!estado.derrota) {
       for (const term of colisiones.corrientesTermicas || []) {
         const dH = Math.hypot(estado.x - term.x, estado.z - term.z);
@@ -1575,6 +1738,20 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
             eventos.push({ tipo: 'corriente_termica', id: term.id, x: term.x, y: estado.y, z: term.z });
           }
           break;
+        }
+      }
+      if (!estado.esSimulacionBot) {
+        for (const zv of colisiones.zonasViento || []) {
+          const { lx, lz } = aLocalObb(estado.x, estado.z, zv);
+          if (Math.abs(lx) <= zv.semiancho && Math.abs(lz) <= zv.semifondo
+            && estado.y >= zv.yBase - 0.6 && estado.y <= zv.yBase + zv.alto) {
+            const multV = estado.modoAyuda ? 0.45 : 1.0;
+            const acelV = zv.fuerza * 1.65 * multV * hDt;
+            estado.vx += zv.dirX * acelV;
+            estado.vz += zv.dirZ * acelV;
+            estado.enViento = true;
+            break;
+          }
         }
       }
     }
@@ -1640,6 +1817,7 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
     }
     estado.x = nx;
     estado.z = nz;
+    estado.distanciaRecorrida = (estado.distanciaRecorrida || 0) + Math.hypot(nx - prevX, nz - prevZ);
 
     // 5. Desplazamiento vertical y colisión con plataformas (OBB)
     const prevY = estado.y;
@@ -1648,7 +1826,7 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
     let maxPlatY = -Infinity;
 
     for (const pl of colisiones.plataformas) {
-      if (pl.estadoFragil === 'caida') continue;
+      if (pl.estadoFragil === 'caida' || (pl.volteo && pl.volteo.estadoVolteo === 'volteada')) continue;
       const { lx, lz } = aLocalObb(estado.x, estado.z, pl);
       const ax = Math.abs(lx);
       const az = Math.abs(lz);
@@ -1966,6 +2144,29 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
         } else if ((estado.tAvisoCofre || 0) <= 0) {
           estado.tAvisoCofre = 2.6;
           eventos.push({ tipo: 'cofre_cerrado', id: cof.id, grupoId: cof.grupoId });
+        }
+      }
+    }
+
+    // 7c-quater. Portales de atajo secreto
+    if (!estado.esSimulacionBot && !estado.derrota && (estado.tCooldownPortal || 0) <= 0) {
+      for (const pt of colisiones.portalesAtajo || []) {
+        const dP = Math.hypot(estado.x - pt.x, (estado.y + 0.8) - pt.y, estado.z - pt.z);
+        if (dP <= 1.55) {
+          estado.tCooldownPortal = 1.8;
+          estado.x = pt.destX;
+          estado.y = pt.destY + 0.25;
+          estado.z = pt.destZ;
+          estado.vx = 0;
+          estado.vz = 0;
+          estado.vy = 4.2;
+          estado.enSuelo = false;
+          estado.enPlataforma = null;
+          estado.dobleSaltoDisp = true;
+          estado.saltosAereosRestantes = maxSaltosAire;
+          estado.monedasRecogidas += 3;
+          eventos.push({ tipo: 'portal_atajo', id: pt.id, x0: pt.x, y0: pt.y, z0: pt.z, x1: pt.destX, y1: pt.destY, z1: pt.destZ });
+          break;
         }
       }
     }
@@ -2764,7 +2965,7 @@ export function infoSombraBajoJugador(estado, esc, colisiones, Escenario) {
   const hTerreno = Escenario.alturaEn(esc, estado.x, estado.z);
   let hPlat = -Infinity;
   for (const pl of colisiones.plataformas) {
-    if (pl.estadoFragil === 'caida') continue;
+    if (pl.estadoFragil === 'caida' || (pl.volteo && pl.volteo.estadoVolteo === 'volteada')) continue;
     if (pl.yTop <= estado.y + 0.2 && pl.yTop > hPlat) {
       const { lx, lz } = aLocalObb(estado.x, estado.z, pl);
       if (Math.abs(lx) <= pl.semiancho + 0.08 && Math.abs(lz) <= pl.semifondo + 0.08) {

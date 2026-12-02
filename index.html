@@ -27,6 +27,7 @@
         <button id="btn-jugar-rapido" class="btn-primario btn-grande" type="button">▶ Jugar</button>
         <button id="btn-abrir-mundos" class="btn-secundario btn-grande" type="button">🌍 Mundos</button>
         <button id="btn-abrir-aleatoria" class="btn-secundario btn-grande" type="button">🎲 Fase aleatoria</button>
+        <button id="btn-reto-diario" class="btn-secundario btn-grande" type="button">📅 Reto del día</button>
         <button id="btn-abrir-personajes" class="btn-secundario btn-grande" type="button">👤 <span id="inicio-nombre-pj">Brincón · Mascota</span></button>
         <button id="btn-abrir-logros" class="btn-secundario btn-grande" type="button">🏅 Logros</button>
       </div>
@@ -37,6 +38,13 @@
             <option value="baja">Móvil / Ligera</option>
             <option value="media">Equilibrada</option>
             <option value="alta">Alta</option>
+          </select>
+        </label>
+        <label class="ctrl-compacto">
+          <span class="etiqueta">FPS</span>
+          <select id="sel-fps-inicio">
+            <option value="60">60 FPS</option>
+            <option value="30">30 FPS</option>
           </select>
         </label>
         <button id="btn-ayuda-inicio" class="btn-hud" type="button" title="Más tiempo para saltar en bordes y planeo suave">✨ Ayuda: No</button>
@@ -171,6 +179,7 @@
       </div>
 
       <div class="acciones-aleatoria">
+        <button id="btn-rand-copiar-enlace" class="btn-hud" type="button">🔗 Copiar enlace</button>
         <button id="btn-rand-sorpresa" class="btn-secundario" type="button">⚡ ¡Sorpréndeme!</button>
         <button id="btn-rand-jugar" class="btn-primario" type="button">▶ Generar y jugar</button>
       </div>
@@ -261,6 +270,16 @@
     <button id="btn-salto-movil" class="btn-salto-movil" type="button">SALTAR</button>
   </div>
 
+  <!-- HUD discreto de Modo Foto -->
+  <div id="hud-foto" class="hud-foto" hidden>
+    <span class="foto-ayuda">📷 Arrastra para orbitar · Rueda para zoom</span>
+    <div class="foto-acciones">
+      <button id="btn-foto-capturar" class="btn-primario" type="button">📸 Capturar PNG</button>
+      <button id="btn-foto-centrar" class="btn-hud" type="button">🎯 Centrar</button>
+      <button id="btn-foto-salir" class="btn-hud" type="button">✕ Salir</button>
+    </div>
+  </div>
+
   <!-- Aviso de girar móvil a horizontal -->
   <div id="aviso-orientacion" class="overlay-orientacion" hidden>
     <div class="tarjeta-orientacion">
@@ -307,6 +326,8 @@
       </div>
       <div id="logros-resumen" class="tesoros-modal">🏅 0 / 8 logros · 💎 0 gemas · 👻 0 récords</div>
       <div id="lista-logros" class="rejilla-logros"></div>
+      <h3 class="subtitulo-seccion-modal">Estadísticas de aventura</h3>
+      <div id="lista-estadisticas" class="rejilla-estadisticas"></div>
     </div>
   </div>
 
@@ -324,8 +345,18 @@
             <option value="alta">Alta</option>
           </select>
         </label>
+        <label class="ctrl-compacto">
+          <span class="etiqueta">FPS</span>
+          <select id="sel-fps-pausa">
+            <option value="60">60 FPS</option>
+            <option value="30">30 FPS</option>
+          </select>
+        </label>
         <button id="btn-pausa-ayuda" class="btn-hud" type="button">✨ Modo ayuda: No</button>
         <button id="btn-pausa-personaje" class="btn-hud" type="button">👤 Personaje y ropa</button>
+        <button id="btn-pausa-foto" class="btn-hud" type="button">📷 Modo foto</button>
+        <button id="btn-pausa-mano" class="btn-hud" type="button">🖐 Mano móvil: Der.</button>
+        <button id="btn-pausa-tam-movil" class="btn-hud" type="button">🔍 Botones: Normal</button>
         <button id="btn-pausa-fullscreen" class="btn-hud" type="button">⛶ Pantalla completa</button>
       </div>
       <div class="acciones-modal">
@@ -351,10 +382,12 @@
         <div><span>Monedas</span><strong id="meta-monedas">0 / 0</strong></div>
         <div><span>Caídas</span><strong id="meta-caidas">0</strong></div>
       </div>
+      <div id="meta-top-tiempos" class="meta-top-tiempos" hidden></div>
       <div class="acciones-modal">
         <button id="btn-siguiente-fase" class="btn-primario" type="button">Siguiente fase ▶</button>
         <button id="btn-repetir" class="btn-secundario" type="button">Repetir</button>
         <button id="btn-meta-config-aleatoria" class="btn-secundario" type="button" hidden>⚙ Cambiar tipo</button>
+        <button id="btn-meta-copiar-enlace" class="btn-hud" type="button">🔗 Enlace</button>
         <button id="btn-meta-mundos" class="btn-secundario" type="button">Mundos</button>
       </div>
     </div>
