@@ -125,6 +125,9 @@ function simularTramoHacia(estado, esc, colisiones, destino, opts = {}) {
     const dz = objZ - estado.z;
     const dist = Math.hypot(dx, dz);
 
+    if (opts.aceptarCanon && estado.enCanon) {
+      return { ok: true, pasos: i };
+    }
     if (dist <= (opts.tolerancia || 1.15) && estado.y >= yMin && estado.y <= yMax && (!opts.exigirSuelo || estado.enSuelo || (opts.aceptarImpulso && estado.enImpulso))) {
       return { ok: true, pasos: i };
     }
@@ -858,6 +861,23 @@ test('Simulación física real supera todos los obstáculos en 10 fases (2 por m
           saltarInmediato: true, tolerancia: 1.5, exigirSuelo: true, maxPasos: 200
         });
         assert.ok(rFin.ok, `Fase ${fase.id}: falló subida final muro: ${rFin.motivo}`);
+      }
+
+      if (tr.tipo === 'salto_canon') {
+        const est = crearEstadoJugador(col);
+        const pIniC = aMundo(eje, tr.s0 - 1.5, 0);
+        est.x = pIniC.x; est.z = pIniC.z;
+        est.y = Escenario.alturaEn(esc, pIniC.x, pIniC.z); est.ultimoSueloY = est.y;
+        const pCan = aMundo(eje, tr.s0 + 2.5, 0);
+        const rCan = simularTramoHacia(est, esc, col, { x: pCan.x, z: pCan.z, yMin: tr.h0 - 0.5 }, {
+          saltarEnBorde: false, aceptarCanon: true, tolerancia: 1.5, exigirSuelo: false, maxPasos: 120
+        });
+        assert.ok(rCan.ok, `Fase ${fase.id}: el bot no alcanzó la boca de salto_canon: ${rCan.motivo}`);
+        const pFinC = aMundo(eje, tr.s1 + 2.0, 0);
+        const rFinC = simularTramoHacia(est, esc, col, { x: pFinC.x, z: pFinC.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: false, tolerancia: 1.8, exigirSuelo: true, maxPasos: 280
+        });
+        assert.ok(rFinC.ok, `Fase ${fase.id}: falló aterrizaje tras salto_canon: ${rFinC.motivo}`);
       }
 
       if (tr.tipo === 'aldea') {
@@ -1947,26 +1967,49 @@ test('16. Bloque 7: reto del día determinista, URLs compartibles, top 3 tiempos
   assert.equal(prog.datos.limiteFps, 30);
 });
 
-test('17. Bloque 8: cañón lanzador, portal atajo, viento lateral, puente colgante y plataformas volteo', () => {
+test('17. Bloque 8: cañón de largo alcance e isla secreta lejana, portal atajo, viento lateral, puente colgante y volteo', () => {
   const fasesTodas = todasLasFases();
-  let tieneCanon = false;
+  let tieneCanonLargo = false;
+  let tieneIslaCanon = false;
   let tienePortal = false;
   let tieneViento = false;
   let tieneColgante = false;
   let tieneVolteo = false;
   for (const { mundo, fase } of fasesTodas) {
     const esc = obtenerEscenarioFase(mundo, fase);
-    if (esc.elementos.some(e => e.tipo === 'canon_lanzador')) tieneCanon = true;
+    const canonesEsc = esc.elementos.filter(e => e.tipo === 'canon_lanzador');
+    for (const c of canonesEsc) {
+      const distC = Math.hypot(c.props?.dx || 0, c.props?.dz || 0);
+      if (c.props?.enRutaPrincipal && distC >= 44) tieneCanonLargo = true;
+      if (c.props?.esIslaSecreta && distC >= 44) {
+        const destX = c.x + c.props.dx;
+        const destZ = c.z + c.props.dz;
+        const minDistEje = esc.juego.eje.reduce((m, q) => Math.min(m, Math.hypot(destX - q.x, destZ - q.z)), Infinity);
+        if (minDistEje >= 30 && canonesEsc.some(r => r.props?.esRetornoIsla)) tieneIslaCanon = true;
+      }
+    }
     if (esc.elementos.some(e => e.tipo === 'portal_atajo')) tienePortal = true;
     if (esc.elementos.some(e => e.tipo === 'zona_viento')) tieneViento = true;
     if (esc.elementos.some(e => e.props?.estilo === 'puente_colgante')) tieneColgante = true;
     if (esc.elementos.some(e => e.props?.volteo)) tieneVolteo = true;
   }
-  assert.equal(tieneCanon, true, 'Debe haber al menos una fase oficial con canon_lanzador');
+  assert.equal(tieneCanonLargo, true, 'Debe haber cañón principal de largo alcance (>= 44 m) sobre abismo infranqueable');
+  assert.equal(tieneIslaCanon, true, 'Debe haber isla secreta lejana (>= 30 m de la ruta) con cañón de ida y retorno');
   assert.equal(tienePortal, true, 'Debe haber al menos una fase oficial con portal_atajo');
   assert.equal(tieneViento, true, 'Debe haber al menos una fase oficial con zona_viento');
   assert.equal(tieneColgante, true, 'Debe haber al menos una fase oficial con puente_colgante');
   assert.equal(tieneVolteo, true, 'Debe haber al menos una fase oficial con plataforma volteo');
+
+  // Fantasma guía resuelve el tramo salto_canon en 4-3
+  const esc43 = obtenerEscenarioFase(MUNDOS[3], MUNDOS[3].fases[2]); // 4-3
+  const trCanon43 = esc43.juego.tramos.find(t => t.tipo === 'salto_canon');
+  assert.ok(trCanon43 && (trCanon43.s1 - trCanon43.s0) >= 48, '4-3 debe incluir salto_canon largo');
+  const col43 = prepararColisionesNivel(esc43, Escenario);
+  const pIni43 = aMundo(esc43.juego.eje, trCanon43.s0 - 1.5, 0);
+  const estFantC = crearEstadoJugador(col43);
+  estFantC.x = pIni43.x; estFantC.z = pIni43.z; estFantC.y = Escenario.alturaEn(esc43, pIni43.x, pIni43.z);
+  const rutaFantC = calcularRutaFantasma(esc43, estFantC, col43, Escenario);
+  assert.ok(rutaFantC.ok && rutaFantC.tramoTipo === 'salto_canon', 'Fantasma guía debe cruzar salto_canon');
 
   const EscPlano = Object.assign({}, Escenario, { alturaEn: () => 0, materialEn: () => 1 });
   const escPlano = { terreno: { tam: 640, res: 32, bioma: 'templado', alturas: new Float32Array(1024), materiales: new Uint8Array(1024), agua: { activa: false } } };
@@ -1992,22 +2035,24 @@ test('17. Bloque 8: cañón lanzador, portal atajo, viento lateral, puente colga
   }
   assert.ok(estV.enViento && estV.vx > 1.2, `El viento debe empujar en +X (vx=${estV.vx.toFixed(2)})`);
 
-  // 2) Cañón lanzador parabólico
+  // 2) Cañón lanzador parabólico de largo alcance + recogida de moneda aérea
   const colC = baseCol();
   colC.canones.push({
-    id: 'c1', x0: 0, y0: 0, z0: 0, dx: 18, dy: 4, dz: 0,
-    x1: 18, y1: 4, z1: 0, duracion: 0.9, alturaArco: 6
+    id: 'c1', x0: 0, y0: 0, z0: 0, dx: 48, dy: 6, dz: 0,
+    x1: 48, y1: 6, z1: 0, duracion: 1.5, alturaArco: 14, enRutaPrincipal: true
   });
+  colC.monedas.push({ id: 'm_aire', x: 24, y: 17.8, z: 0, radio: 0.75, recogida: false });
   const estC = crearEstadoJugador(colC);
   estC.x = 0; estC.y = 0; estC.z = 0;
   const evC = [];
-  for (let i = 0; i < 40 && (i === 0 || estC.enCanon); i++) {
+  for (let i = 0; i < 65 && (i === 0 || estC.enCanon); i++) {
     evC.push(...actualizarJugador(estC, { moverX: 0, moverZ: 0, saltar: false }, 1 / 30, escPlano, colC, EscPlano));
   }
   assert.ok(evC.some(e => e && e.tipo === 'canon_disparo'), 'Debe emitir canon_disparo');
   assert.ok(evC.some(e => e && e.tipo === 'canon_fin'), 'Debe emitir canon_fin');
   assert.equal(estC.enCanon, null, 'Al terminar el arco debe liberar al jugador');
-  assert.ok(Math.hypot(estC.x - 18, estC.z) < 1.5 && estC.y >= 3.5, `Debe llegar cerca del destino (x=${estC.x.toFixed(2)}, y=${estC.y.toFixed(2)})`);
+  assert.equal(estC.monedasRecogidas, 1, 'Debe recoger monedas aéreas durante el vuelo del cañón');
+  assert.ok(Math.hypot(estC.x - 48, estC.z) < 1.5 && estC.y >= 5.5, `Debe llegar cerca del destino (x=${estC.x.toFixed(2)}, y=${estC.y.toFixed(2)})`);
 
   // 3) Portal de atajo (+3 monedas y teletransporte)
   const colP = baseCol();

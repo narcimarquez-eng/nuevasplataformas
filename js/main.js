@@ -2172,6 +2172,10 @@ async function iniciar() {
         particulas.destello(ev.x, ev.y, ev.z, '#fb923c', 22);
         camara.sacudir(0.22, 0.22);
         vibrar([18, 12, 22]);
+        const msgCan = ev.esIslaSecreta
+          ? '🚀 ¡Rumbo a la isla secreta!'
+          : (ev.esRetornoIsla ? '🚀 ¡De vuelta a la ruta!' : '🚀 ¡Cañón de largo alcance!');
+        mostrarAviso(msgCan, 1750);
       } else if (ev && ev.tipo === 'portal_atajo') {
         statsAcum.portalesUsados++;
         sonido.portalAtajo();
@@ -2646,8 +2650,8 @@ async function iniciar() {
       procesarEventos(eventos);
       sincronizarPlataformasDinamicas(dt);
 
-      if (estado.tImpulsoDash > 0) {
-        particulas.destello(estado.x, estado.y + 0.4, estado.z, '#22d3ee', 2);
+      if (estado.tImpulsoDash > 0 || estado.enCanon) {
+        particulas.destello(estado.x, estado.y + 0.4, estado.z, estado.enCanon ? '#fb923c' : '#22d3ee', 2);
       }
 
       // Estela desbloqueable con gemas secretas y salpicaduras en tobogán de agua

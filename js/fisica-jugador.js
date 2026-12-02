@@ -677,7 +677,10 @@ export function prepararColisionesNivel(esc, Escenario) {
         y1: yBase + dyC,
         z1: el.z + dzC,
         duracion: Math.max(0.55, p.duracion || 1.45),
-        alturaArco: p.alturaArco != null ? p.alturaArco : 7.2
+        alturaArco: p.alturaArco != null ? p.alturaArco : 7.2,
+        enRutaPrincipal: !!p.enRutaPrincipal,
+        esIslaSecreta: !!p.esIslaSecreta,
+        esRetornoIsla: !!p.esRetornoIsla
       });
     } else if (el.tipo === 'portal_atajo') {
       const destX = p.destX != null ? p.destX : (el.x + (p.dx || 0));
@@ -1156,6 +1159,23 @@ export function reaparecerJugador(estado, colisiones = null) {
  * Avanza la física del jugador un intervalo dt (segundos).
  * entrada = { moverX, moverZ, saltar } donde moverX/moverZ están en espacio mundo.
  */
+function recogerMonedasEnRadio(estado, colisiones, eventos, radioExtra = 0, toleranciaY = 1.35) {
+  for (const m of colisiones.monedas || []) {
+    if (m.recogida) continue;
+    const dx = estado.x - m.x;
+    const dz = estado.z - m.z;
+    const dy = (estado.y + PARAMETROS_FISICA.altura * 0.5) - m.y;
+    const rad = m.radio + PARAMETROS_FISICA.radio + radioExtra;
+    if (dx * dx + dz * dz <= rad * rad && Math.abs(dy) <= toleranciaY) {
+      m.recogida = true;
+      estado.monedasRecogidas++;
+      estado.comboMonedas = (estado.comboMonedas || 0) + 1;
+      estado.tCombo = 2.8;
+      eventos.push({ tipo: 'moneda', id: m.id, combo: estado.comboMonedas });
+    }
+  }
+}
+
 export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escenario) {
   const eventos = [];
   if (dt <= 0) return eventos;
@@ -1448,10 +1468,11 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
     }
 
     // 0c. Cañones lanzadores parabólicos
-    if (!estado.enCanon && !estado.derrota && !estado.esSimulacionBot && (estado.tCooldownCanon || 0) <= 0) {
+    if (!estado.enCanon && !estado.derrota && (estado.tCooldownCanon || 0) <= 0) {
       for (const can of colisiones.canones || []) {
+        if (estado.esSimulacionBot && !can.enRutaPrincipal) continue;
         const dCan = Math.hypot(estado.x - can.x0, estado.y - can.y0, estado.z - can.z0);
-        if (dCan <= 1.55) {
+        if (dCan <= 1.65) {
           estado.enCanon = can;
           estado.progCanon = 0;
           estado.enAgarre = false;
@@ -1459,7 +1480,16 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
           estado.enSuelo = false;
           estado.enPlataforma = null;
           estado.yaw = Math.atan2(can.dx, can.dz);
-          eventos.push({ tipo: 'canon_disparo', id: can.id, x: can.x0, y: can.y0 + 1.0, z: can.z0 });
+          eventos.push({
+            tipo: 'canon_disparo',
+            id: can.id,
+            x: can.x0,
+            y: can.y0 + 1.0,
+            z: can.z0,
+            enRutaPrincipal: !!can.enRutaPrincipal,
+            esIslaSecreta: !!can.esIslaSecreta,
+            esRetornoIsla: !!can.esRetornoIsla
+          });
           break;
         }
       }
@@ -1469,9 +1499,12 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       estado.progCanon = Math.min(1, estado.progCanon + hDt / can.duracion);
       const tC = estado.progCanon;
       const arcY = Math.sin(tC * Math.PI) * can.alturaArco;
+      const prevCX = estado.x;
+      const prevCZ = estado.z;
       const newX = can.x0 + can.dx * tC;
       const newY = can.y0 + 0.8 + can.dy * tC + arcY;
       const newZ = can.z0 + can.dz * tC;
+      estado.distanciaRecorrida = (estado.distanciaRecorrida || 0) + Math.hypot(newX - prevCX, newZ - prevCZ);
       estado.vx = can.dx / can.duracion;
       estado.vy = (can.dy + Math.cos(tC * Math.PI) * Math.PI * can.alturaArco) / can.duracion;
       estado.vz = can.dz / can.duracion;
@@ -1479,12 +1512,24 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       estado.y = newY;
       estado.z = newZ;
       estado.yaw = Math.atan2(can.dx, can.dz);
+      recogerMonedasEnRadio(estado, colisiones, eventos, 1.5, 2.5);
+      if (estado.modoContrarreloj) {
+        for (const aro of colisiones.arosTiempo || []) {
+          if (aro.usado) continue;
+          const dA = Math.hypot(estado.x - aro.x, (estado.y + 0.85) - aro.y, estado.z - aro.z);
+          if (dA <= aro.radio + 0.8) {
+            aro.usado = true;
+            estado.tiempoRestante += aro.segundos;
+            eventos.push({ tipo: 'aro_tiempo', id: aro.id, segundos: aro.segundos });
+          }
+        }
+      }
       if (estado.progCanon >= 1) {
         estado.enCanon = null;
         estado.tCooldownCanon = 1.1;
-        estado.vx *= 0.35;
-        estado.vz *= 0.35;
-        estado.vy = 2.0;
+        estado.vx *= 0.22;
+        estado.vz *= 0.22;
+        estado.vy = 1.6;
         estado.dobleSaltoDisp = true;
         estado.saltosAereosRestantes = (estado.poderes?.supersalto || 0) > 0 ? 2 : 1;
         eventos.push({ tipo: 'canon_fin', id: can.id, x: can.x1, y: can.y1, z: can.z1 });
@@ -3164,7 +3209,8 @@ export function calcularHitosBarraAvance(colisiones) {
     aldea: 'Aldea',
     muralla: 'Muralla',
     cueva: 'Cueva',
-    tobogan_agua: 'Tobogán de agua'
+    tobogan_agua: 'Tobogán de agua',
+    salto_canon: 'Cañón lejano'
   };
   (colisiones.tramos || []).forEach((tr, idx) => {
     const etiq = nombresTramo[tr.tipo];
@@ -3251,6 +3297,7 @@ function avanzarBotHacia(est, esc, colSim, Escenario, destino, opts, grabar) {
     const dz = objZ - est.z;
     const dist = Math.hypot(dx, dz);
 
+    if (opts.aceptarCanon && est.enCanon) return true;
     if (dist <= (opts.tolerancia || 1.2) && est.y >= yMin && est.y <= yMax
       && (!opts.exigirSuelo || est.enSuelo || (opts.aceptarImpulso && est.enImpulso))) {
       return true;
@@ -3592,6 +3639,18 @@ export function calcularRutaFantasma(esc, estadoJugador, colisionesLive, Escenar
         const pFin = aMundoRuta(eje, tr.s1 + 2.0, 0);
         ok = avanzarBotHacia(est, esc, colSim, Escenario, { x: pFin.x, z: pFin.z, yMin: tr.h1 - 0.5 }, {
           saltarEnBorde: true, tolerancia: 1.6, exigirSuelo: true, maxPasos: 220
+        }, grabar);
+      }
+    } else if (tr.tipo === 'salto_canon') {
+      colocarInicio(tr.s0 - 1.5, 0);
+      const pCan = aMundoRuta(eje, tr.s0 + 2.5, 0);
+      ok = avanzarBotHacia(est, esc, colSim, Escenario, { x: pCan.x, z: pCan.z, yMin: tr.h0 - 0.5 }, {
+        saltarEnBorde: false, aceptarCanon: true, tolerancia: 1.5, exigirSuelo: false, maxPasos: 120
+      }, grabar);
+      if (ok) {
+        const pFin = aMundoRuta(eje, tr.s1 + 2.0, 0);
+        ok = avanzarBotHacia(est, esc, colSim, Escenario, { x: pFin.x, z: pFin.z, yMin: tr.h1 - 0.5 }, {
+          saltarEnBorde: false, tolerancia: 1.8, exigirSuelo: true, maxPasos: 280
         }, grabar);
       }
     } else if (tr.tipo === 'molinos') {

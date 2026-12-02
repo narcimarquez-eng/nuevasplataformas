@@ -112,10 +112,15 @@ export class CamaraTercera {
       while (dY > Math.PI) dY -= Math.PI * 2;
       while (dY < -Math.PI) dY += Math.PI * 2;
       this.yaw += dY * Math.min(1, dt * 4.5);
+    } else if (estado.enCanon && !entradaCam.rotandoManual) {
+      let dY = estado.yaw - this.yaw;
+      while (dY > Math.PI) dY -= Math.PI * 2;
+      while (dY < -Math.PI) dY += Math.PI * 2;
+      this.yaw += dY * Math.min(1, dt * 3.8);
     }
 
     const pitchBaseEf = THREE.MathUtils.clamp(
-      this.pitch + (enDerrota ? 0.06 : (estado.enSuelo ? 0 : 0.11)),
+      this.pitch + (enDerrota ? 0.06 : (estado.enCanon ? 0.14 : (estado.enSuelo ? 0 : 0.11))),
       0.14,
       1.12
     );
@@ -126,7 +131,7 @@ export class CamaraTercera {
     const dirAtrasY = sinP;
     const dirAtrasZ = -Math.cos(this.yaw) * cosP;
 
-    const distDeseada = enDerrota ? 4.15 : (estado.enCueva ? Math.min(this.distBase, 5.8) : this.distBase);
+    const distDeseada = enDerrota ? 4.15 : (estado.enCanon ? (this.distBase + 2.6) : (estado.enCueva ? Math.min(this.distBase, 5.8) : this.distBase));
     // Anticolisión: caminar por el rayo desde el objetivo hacia la cámara contra terreno, muros, torres y rocas
     const distSegura = calcularDistanciaSeguraCamara(
       this.objetivo.x,
@@ -167,10 +172,10 @@ export class CamaraTercera {
     this.camera.position.set(posX + offX, posY + offY, posZ + offZ);
     this.camera.lookAt(this.objetivo.x + offX * 0.35, this.objetivo.y + 0.15 + offY * 0.45, this.objetivo.z + offZ * 0.35);
 
-    // Zoom de lente en K.O. cómico (FOV 46°) o sensación de velocidad progresiva en tobogán/turbo
+    // Zoom de lente en K.O. cómico (FOV 46°), cañón (FOV 72°) o sensación de velocidad progresiva
     const extraVel = Math.max(0, Math.min(1, (velH - 8.6) / 6.5));
     const rapido = !!(estado.enTobogan || estado.tTurboPad > 0 || estado.tImpulsoDash > 0 || (estado.poderes && estado.poderes.turbo > 0));
-    const fovObj = enDerrota ? 46 : (rapido ? (66 + extraVel * 3.5) : (60 + extraVel * 2.0));
+    const fovObj = enDerrota ? 46 : (estado.enCanon ? 72 : (rapido ? (66 + extraVel * 3.5) : (60 + extraVel * 2.0)));
     const nuevoFov = this.camera.fov + (fovObj - this.camera.fov) * Math.min(1, dt * (enDerrota ? 14 : 6.5));
     if (Math.abs(nuevoFov - this.camera.fov) > 0.05) {
       this.camera.fov = nuevoFov;

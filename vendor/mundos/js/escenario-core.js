@@ -2006,6 +2006,7 @@
     const escalones = (n) => { const alto = rng.range(1.4, 1.65 + dif * 0.45), huella = rng.range(5.5, 7.5); T.push({ tipo: 'escalones', largo: n * huella + 2, n, alto, huella }); };
     const descenso = (n) => { const k = n || rng.int(3, 4); const alto = rng.range(1.45, 1.85), huella = rng.range(5.8, 7.2); T.push({ tipo: 'descenso', largo: k * huella + 2, n: k, alto, huella, sube: -k * alto }); };
     const grieta = () => T.push({ tipo: 'grieta', largo: rng.range(3.0 * fS + 0.4, 4.55 * fS) });
+    const saltoCanon = (largo = 52, sube = 7.5) => T.push({ tipo: 'salto_canon', largo, sube });
     const abismo = (n, sube) => { // plataformas flotantes sobre un tajo
       const pl = [];
       let s = 0, y = 0;
@@ -2502,7 +2503,8 @@
       cascada: () => { cascada(4, rng.range(0.4, 1.2)); llano(12, { control: true }); },
       cornisa: () => { cornisa(4, rng.range(0.8, 1.8)); llano(12, { control: true }); },
       muralla: () => { muralla(4, rng.range(0.8, 2.0)); llano(12, { control: true }); },
-      castillo: () => { castillo(); llano(12, { control: true }); }
+      castillo: () => { castillo(); llano(12, { control: true }); },
+      salto_canon: () => { saltoCanon(varB ? rng.int(48, 56) : 52, varB ? Math.round(rng.range(6.0, 9.5) * 10) / 10 : 7.5); llano(12, { control: true }); }
     };
 
     if (Array.isArray(opts.bloques) && opts.bloques.length) {
@@ -2529,6 +2531,7 @@
         { req: 'cornisa', fn: mapaBloques.cornisa },
         { req: 'muralla', fn: mapaBloques.muralla },
         { req: 'castillo', fn: mapaBloques.castillo },
+        { req: 'salto_canon', fn: mapaBloques.salto_canon },
         { req: 'rio', fn: mapaBloques.rio },
         { req: 'lago', fn: mapaBloques.lago }
       ];
@@ -2690,7 +2693,7 @@
         || tr.tipo === 'pasarela' || tr.tipo === 'moviles' || tr.tipo === 'fragiles'
         || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan' || tr.tipo === 'tobogan_agua' || tr.tipo === 'aldea'
         || tr.tipo === 'cueva' || tr.tipo === 'cascada' || tr.tipo === 'cornisa'
-        || tr.tipo === 'muralla' || tr.tipo === 'castillo') {
+        || tr.tipo === 'muralla' || tr.tipo === 'castillo' || tr.tipo === 'salto_canon') {
         Hrel += (tr.sube || 0);
       } else if (tr.tipo === 'escalones') Hrel += tr.n * tr.alto;
       else if (tr.tipo === 'descenso') Hrel -= tr.n * tr.alto;
@@ -2709,7 +2712,7 @@
         || tr.tipo === 'pasarela' || tr.tipo === 'moviles' || tr.tipo === 'fragiles'
         || tr.tipo === 'bifurcacion' || tr.tipo === 'trampolines' || tr.tipo === 'tobogan' || tr.tipo === 'tobogan_agua' || tr.tipo === 'aldea'
         || tr.tipo === 'cueva' || tr.tipo === 'cascada' || tr.tipo === 'cornisa'
-        || tr.tipo === 'muralla' || tr.tipo === 'castillo') {
+        || tr.tipo === 'muralla' || tr.tipo === 'castillo' || tr.tipo === 'salto_canon') {
         H += (tr.sube || 0);
       } else if (tr.tipo === 'escalones') H += tr.n * tr.alto;
       else if (tr.tipo === 'descenso') H -= tr.n * tr.alto;
@@ -2775,6 +2778,8 @@
         case 'descenso': { const k = Math.min(tr.n, Math.max(0, Math.floor((u - 1) / tr.huella) + 1)); return { h: tr.h0 - k * tr.alto }; }
         case 'grieta': case 'abismo': case 'pasarela': case 'moviles': case 'fragiles': case 'bifurcacion': case 'cornisa': case 'muralla':
           return u < p * 0.8 ? { h: tr.h0 } : u > tr.largo - p * 0.8 ? { h: tr.h1 } : { h: tr.h0, hueco: true };
+        case 'salto_canon':
+          return u < 4.6 ? { h: tr.h0 } : u > tr.largo - 4.6 ? { h: tr.h1 } : { h: tr.h0, hueco: true, canonHueco: true };
         case 'castillo': {
           if (u < 2.4) return { h: tr.h0 };
           if (u < 16.4) {
@@ -2861,7 +2866,7 @@
         if (pf.pilar) { t.alturas[k] = pf.h; continue; }
         // tajo: un barranco que corta el macizo de lado a lado, con el fondo bien por debajo de la ruta
         const fondo = Math.min(b, pf.h - 14) - 4;
-        const lado = ancho + margen + 10;
+        const lado = ancho + margen + (pf.canonHueco ? 44 : 10);
         t.alturas[k] = dl < lado ? lerp(fondo, mz, suaveEntre(lado - 8, lado, dl)) : mz;
         if (dl < lado - 6 && busca(Math.max(0, Math.min(total - 0.01, s))).tipo === 'rio') t.materiales[k] = 9; // lecho del río: grava, sin hierba
         continue;
@@ -2964,20 +2969,101 @@
       el.rotY = rotEn(s);
       return el;
     };
-    const ponerCanon = (s0, lat0, h0, s1, lat1, h1, duracion = 1.45, alturaArco = 7.2) => {
+    const ponerCanonCoords = (x0, h0, z0, x1, h1, z1, duracion = 2.35, alturaArco = 18.0, extraProps = {}, numMonedasArco = 0) => {
+      const xr0 = Math.round(x0 * 10) / 10, zr0 = Math.round(z0 * 10) / 10;
+      const xr1 = Math.round(x1 * 10) / 10, zr1 = Math.round(z1 * 10) / 10;
+      const dx = Math.round((xr1 - xr0) * 10) / 10;
+      const dy = Math.round((h1 - h0) * 10) / 10;
+      const dz = Math.round((zr1 - zr0) * 10) / 10;
+      const el = ponerY(crearElemento(esc, 'canon_lanzador', xr0, zr0, Object.assign({
+        dx, dy, dz, duracion, alturaArco
+      }, extraProps || {})), h0);
+      el.rotY = Math.round(Math.atan2(dx, dz) * 180 / Math.PI);
+      for (let k = 1; k <= numMonedasArco; k++) {
+        const fA = k / (numMonedasArco + 1);
+        const mx = Math.round((xr0 + dx * fA) * 10) / 10;
+        const mz = Math.round((zr0 + dz * fA) * 10) / 10;
+        const my = h0 + 0.4 + dy * fA + Math.sin(fA * Math.PI) * alturaArco;
+        ponerY(crearElemento(esc, 'moneda', mx, mz), my);
+      }
+      return el;
+    };
+    const ponerCanon = (s0, lat0, h0, s1, lat1, h1, duracion = 2.35, alturaArco = 18.0, extraProps = {}, numMonedasArco = 0) => {
       const q0 = aMundo(s0, lat0);
       const q1 = aMundo(s1, lat1);
-      const x0 = Math.round(q0.x * 10) / 10, z0 = Math.round(q0.z * 10) / 10;
-      const x1 = Math.round(q1.x * 10) / 10, z1 = Math.round(q1.z * 10) / 10;
-      const el = ponerY(crearElemento(esc, 'canon_lanzador', x0, z0, {
-        dx: Math.round((x1 - x0) * 10) / 10,
-        dy: Math.round((h1 - h0) * 10) / 10,
-        dz: Math.round((z1 - z0) * 10) / 10,
-        duracion,
-        alturaArco
-      }), h0);
-      el.rotY = Math.round(Math.atan2(x1 - x0, z1 - z0) * 180 / Math.PI);
-      return el;
+      return ponerCanonCoords(q0.x, h0, q0.z, q1.x, h1, q1.z, duracion, alturaArco, extraProps, numMonedasArco);
+    };
+    const ponerIslaCanon = (tr, sigTr, finTr, plataformasArr) => {
+      const sMid = tr.s1 + sigTr.largo * 0.45;
+      const qMid = en(sMid);
+      const limBorde = Tm / 2 - 26;
+      for (const distLat of [62, 54, 48]) {
+        for (const lado of [1, -1]) {
+          const ix = Math.round((qMid.x - qMid.tz * lado * distLat) * 10) / 10;
+          const iz = Math.round((qMid.z + qMid.tx * lado * distLat) * 10) / 10;
+          if (Math.abs(ix) > limBorde || Math.abs(iz) > limBorde) continue;
+          let lejosDeRuta = true;
+          for (let qi = 0; qi < eje.length; qi += 3) {
+            const q = eje[qi];
+            if (Math.hypot(ix - q.x, iz - q.z) < 34) { lejosDeRuta = false; break; }
+          }
+          if (!lejosDeRuta) continue;
+          const hIsla = Math.round((Math.max(tr.h1, finTr.h0, baseEn(ix, iz) + 6) + 9.5) * 10) / 10;
+          const grosorIsla = 2.6;
+          const elIsla = crearElemento(esc, 'plataforma', ix, iz, {
+            ancho: 13.0,
+            fondo: 13.0,
+            grosor: grosorIsla,
+            color: '#8c7a6b',
+            borde: '#f59e0b',
+            estilo: t.bioma === 'nevado' ? 'hielo' : 'islote',
+            piedra: piedraPared(esc, ix, iz) || 'granito',
+            textura: 'piedra/t02'
+          });
+          elIsla.rotY = rotEn(sMid);
+          ponerY(elIsla, hIsla - grosorIsla);
+          plataformasArr.push({
+            el: elIsla, h: hIsla, tam: 13.0, ancho: 13.0, largoS: 13.0,
+            s: sMid, lat: lado * distLat, ruta: 'bonus', tramo: tr
+          });
+
+          const qSalida = aMundo(tr.s1 - 2.4, lado * 3.8);
+          const dirX = ix - qSalida.x, dirZ = iz - qSalida.z;
+          const magIda = Math.max(1, Math.hypot(dirX, dirZ));
+          const xDestIsla = ix - (dirX / magIda) * 2.6;
+          const zDestIsla = iz - (dirZ / magIda) * 2.6;
+          ponerCanonCoords(qSalida.x, tr.h1, qSalida.z, xDestIsla, hIsla + 0.35, zDestIsla, 2.45, 19.0, {
+            esIslaSecreta: true
+          }, 5);
+
+          for (let kc = 0; kc < 6; kc++) {
+            const angC = (kc / 6) * Math.PI * 2;
+            ponerY(crearElemento(esc, 'moneda', Math.round((ix + Math.cos(angC) * 4.0) * 10) / 10, Math.round((iz + Math.sin(angC) * 4.0) * 10) / 10), hIsla + 1.5);
+          }
+          ponerY(crearElemento(esc, 'potenciador', ix, iz, {
+            poder: poderesCiclo[idxPoder++ % poderesCiclo.length], duracion: 11
+          }), hIsla + 1.4);
+          totalPotenciadores++;
+
+          for (const angF of [Math.PI * 0.25, -Math.PI * 0.25]) {
+            const fx = Math.round((ix + Math.cos(angF) * 4.8) * 10) / 10;
+            const fz = Math.round((iz + Math.sin(angF) * 4.8) * 10) / 10;
+            const fEl = ponerY(crearElemento(esc, 'pieza_pueblo', fx, fz, { pieza: 'farol', escala: 1.05 }), hIsla);
+            fEl.rotY = rotEn(sMid);
+          }
+
+          const qReg = aMundo(finTr.s0 + 3.0, 0);
+          const rDx = qReg.x - ix, rDz = qReg.z - iz;
+          const magReg = Math.max(1, Math.hypot(rDx, rDz));
+          const xCanonRet = ix + (rDx / magReg) * 3.2;
+          const zCanonRet = iz + (rDz / magReg) * 3.2;
+          ponerCanonCoords(xCanonRet, hIsla, zCanonRet, qReg.x, finTr.h0 + 0.35, qReg.z, 2.35, 18.0, {
+            esRetornoIsla: true
+          }, 4);
+          return true;
+        }
+      }
+      return false;
     };
     const ponerPortalAtajo = (s0, lat0, h0, s1, lat1, h1, color = '#a855f7') => {
       const q0 = aMundo(s0, lat0);
@@ -3021,12 +3107,21 @@
         const sigTr = tramos[idxTr + 1];
         const finTr = tramos[idxTr + 2];
         if (sigTr && finTr && finTr.tipo === 'llano') {
-          if (totalCanones < 1 && ((sigTr.tipo === 'lago_salto' && difNivel >= 0.65) || (sigTr.tipo === 'molinos' && difNivel >= 0.80) || (sigTr.tipo === 'abismo' && difNivel >= 0.50))) {
-            ponerCanon(tr.s1 - 2.2, 2.8, tr.h1, finTr.s0 + 2.8, 0, finTr.h0 + 0.35, 1.45, 7.2);
-            totalCanones++;
+          if (totalCanones < 1 && ((sigTr.tipo === 'lago_salto' && difNivel >= 0.55) || (sigTr.tipo === 'molinos' && difNivel >= 0.72) || (sigTr.tipo === 'abismo' && difNivel >= 0.45) || (sigTr.tipo === 'pasarela' && difNivel >= 0.65))) {
+            if (ponerIslaCanon(tr, sigTr, finTr, plataformas)) totalCanones++;
           } else if (totalPortales < 1 && tr.s0 > 24 && (sigTr.tipo === 'bifurcacion' || sigTr.tipo === 'muro' || sigTr.tipo === 'cascada')) {
             ponerPortalAtajo(tr.s1 - 2.6, -3.1, tr.h1, finTr.s0 + 2.6, 0, finTr.h0 + 0.35, t.bioma === 'volcanico' ? '#f97316' : '#a855f7');
             totalPortales++;
+          }
+        }
+      }
+      if (tr.tipo === 'salto_canon') {
+        ponerCanon(tr.s0 + 2.5, 0, tr.h0, tr.s1 - 2.3, 0, tr.h1 + 0.35, 2.35, 18.0, { enRutaPrincipal: true }, 6);
+        for (const sgF of [-4.2, 4.2]) {
+          const qF = aMundo(tr.s1 - 2.3, sgF);
+          if (dentro(esc, qF.x, qF.z)) {
+            const fEl = ponerY(crearElemento(esc, 'pieza_pueblo', Math.round(qF.x * 10) / 10, Math.round(qF.z * 10) / 10, { pieza: 'farol', escala: 1.05 }), tr.h1);
+            fEl.rotY = rotEn(tr.s1 - 2.3);
           }
         }
       }
@@ -4051,7 +4146,8 @@
       }
       const esHuecoAbierto = tr.tipo === 'grieta' || tr.tipo === 'abismo' || tr.tipo === 'rio'
         || tr.tipo === 'pasarela' || tr.tipo === 'moviles' || tr.tipo === 'fragiles'
-        || tr.tipo === 'bifurcacion' || tr.tipo === 'cornisa' || tr.tipo === 'muralla' || (tr.tipo === 'trampolines' && tr.modo === 'canon');
+        || tr.tipo === 'bifurcacion' || tr.tipo === 'cornisa' || tr.tipo === 'muralla'
+        || tr.tipo === 'salto_canon' || (tr.tipo === 'trampolines' && tr.modo === 'canon');
       if (esHuecoAbierto) {
         const sm = tr.tipo === 'rio' ? tr.s0 + (tr.pi[0].s + tr.pi[1].s) / 2 : (tr.s0 + tr.s1) / 2;
         const libre = lat => tr.tipo !== 'rio' || !tr.pi.some(pi => Math.hypot(sm - tr.s0 - pi.s, lat - pi.lat) < pi.r + 1.5);
@@ -4136,6 +4232,19 @@
           sP = tr.s0 + pi.s + pi.r; hP = tr.h0 + pi.y;
         }
         if (tr.s1 - sP > salto.largo || tr.h1 - hP > salto.alto) mal.push('pilares: el otro borde fuera de alcance');
+      }
+      if (tr.tipo === 'salto_canon') {
+        if (tr.largo < 44) mal.push('salto_canon: abismo demasiado corto');
+        const qIniC = aM(tr.s0 + 2.5, 0);
+        const canPrincipal = (esc.elementos || []).find(e => e.tipo === 'canon_lanzador'
+          && e.props?.enRutaPrincipal && Math.hypot(e.x - qIniC.x, e.z - qIniC.z) < 3.0);
+        if (!canPrincipal) {
+          mal.push('salto_canon: falta cañón lanzador principal');
+        } else {
+          const qFinC = aM(tr.s1 - 2.3, 0);
+          const distAterr = Math.hypot((canPrincipal.x + canPrincipal.props.dx) - qFinC.x, (canPrincipal.z + canPrincipal.props.dz) - qFinC.z);
+          if (distAterr > 3.5) mal.push('salto_canon: destino del cañón desalineado');
+        }
       }
       if (tr.tipo === 'muro' && tr.repisas) {
         let h = tr.h0, latPrev = null;
@@ -4885,7 +4994,7 @@
     const dR = (x, z) => { const g = aRejilla(esc, x, z), i = Math.max(0, Math.min(r - 1, Math.round(g.gi))), j = Math.max(0, Math.min(r - 1, Math.round(g.gj))); const d = nivel.distRuta[j * r + i]; return d === Infinity ? 999 : Math.sqrt(d); };
     const enEje = s => nivel.eje[Math.max(0, Math.min(nivel.eje.length - 1, Math.round(s)))];
     const hEje = s => nivel.hSuave ? nivel.hSuave[Math.max(0, Math.min(nivel.hSuave.length - 1, Math.round(s)))] : alturaEn(esc, enEje(s).x, enEje(s).z);
-    const tiposHueco = new Set(['grieta', 'abismo', 'rio', 'lago', 'lago_salto', 'cascada', 'tobogan_agua', 'pasarela', 'moviles', 'fragiles', 'bifurcacion', 'cornisa', 'muralla', 'castillo']);
+    const tiposHueco = new Set(['grieta', 'abismo', 'rio', 'lago', 'lago_salto', 'cascada', 'tobogan_agua', 'pasarela', 'moviles', 'fragiles', 'bifurcacion', 'cornisa', 'muralla', 'castillo', 'salto_canon']);
     const esHuecoEje = new Uint8Array(nivel.eje.length);
     for (const tr of nivel.tramos) {
       if (tiposHueco.has(tr.tipo) || (tr.tipo === 'trampolines' && tr.modo === 'canon')) {

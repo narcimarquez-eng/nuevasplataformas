@@ -1438,48 +1438,61 @@ async function main() {
       throw new Error(`Faltan Top 3 o Estadísticas: ${JSON.stringify(b7Meta)}`);
     }
 
-    // Bloque 8: cañón lanzador, portal de atajo, viento lateral, puente colgante y plataformas volteo
+    // Bloque 8: cañón lanzador de largo alcance (abismo/isla secreta), portal de atajo, viento lateral, puente colgante y volteo
     const b8Buscar = await page.evaluate(() => {
       const j = window.__JUEGO__;
-      let faseCanonPortal = null;
+      let faseCanonLargo = null;
+      let faseIslaCanon = null;
+      let fasePortal = null;
       let faseVientoColgante = null;
       for (const m of j.MUNDOS) {
         for (const f of m.fases) {
           j.cargarFasePorId(f.id, { contrarreloj: false });
           const els = j.esc.elementos || [];
-          if (!faseCanonPortal && els.some(e => e.tipo === 'canon_lanzador') && els.some(e => e.tipo === 'portal_atajo')) {
-            faseCanonPortal = f.id;
+          const cans = els.filter(e => e.tipo === 'canon_lanzador');
+          if (!faseCanonLargo && cans.some(e => e.props?.enRutaPrincipal && Math.hypot(e.props.dx || 0, e.props.dz || 0) >= 44)) {
+            faseCanonLargo = f.id;
+          }
+          if (!faseIslaCanon && cans.some(e => e.props?.esIslaSecreta && Math.hypot(e.props.dx || 0, e.props.dz || 0) >= 44)
+            && cans.some(e => e.props?.esRetornoIsla)) {
+            faseIslaCanon = f.id;
+          }
+          if (!fasePortal && els.some(e => e.tipo === 'portal_atajo')) {
+            fasePortal = f.id;
           }
           if (!faseVientoColgante && els.some(e => e.tipo === 'zona_viento') && els.some(e => e.props?.estilo === 'puente_colgante')) {
             faseVientoColgante = f.id;
           }
         }
       }
-      return { faseCanonPortal, faseVientoColgante };
+      return { faseCanonLargo, faseIslaCanon, fasePortal, faseVientoColgante };
     });
     console.log('Fases Bloque 8 detectadas:', b8Buscar);
-    if (!b8Buscar.faseCanonPortal || !b8Buscar.faseVientoColgante) {
+    if (!b8Buscar.faseCanonLargo || !b8Buscar.faseIslaCanon || !b8Buscar.fasePortal || !b8Buscar.faseVientoColgante) {
       throw new Error(`No se encontraron fases con mecánicas Bloque 8: ${JSON.stringify(b8Buscar)}`);
     }
 
     await page.evaluate(fId => {
       const j = window.__JUEGO__;
       j.cargarFasePorId(fId, { contrarreloj: false });
-    }, b8Buscar.faseCanonPortal);
+    }, b8Buscar.faseCanonLargo);
     await esperarEscenaLista(page);
     const infoCP = await page.evaluate(() => {
       const j = window.__JUEGO__;
-      const can = j.colisiones.canones[0];
-      const port = j.colisiones.portalesAtajo[0];
-      const objCan = can ? j.escena3d.objetos.get(can.id) : null;
-      const objPort = port ? j.escena3d.objetos.get(port.id) : null;
-      j.estado.x = can.x0;
-      j.estado.z = can.z0 - 2.6;
-      j.estado.y = can.y0 + 0.5;
+      const can = j.colisiones.canones.find(c => c.enRutaPrincipal) || j.colisiones.canones[0];
+      const distCan = can ? Math.hypot(can.dx, can.dz) : 0;
+      const dirX = distCan > 0 ? can.dx / distCan : 0;
+      const dirZ = distCan > 0 ? can.dz / distCan : 1;
+      j.estado.x = can.x0 - dirX * 2.6;
+      j.estado.z = can.z0 - dirZ * 2.6;
+      j.estado.y = can.y0 + 0.3;
+      j.estado.yaw = Math.atan2(dirX, dirZ);
       j.camara.reiniciarA(j.estado);
-      return { tieneCan: !!objCan, tienePort: !!objPort };
+      j.camara.ajustarAngulo(0.28, -0.06);
+      return { tieneCan: !!(can && j.escena3d.objetos.get(can.id)), distCan: Math.round(distCan * 10) / 10 };
     });
-    if (!infoCP.tieneCan || !infoCP.tienePort) throw new Error(`Objetos cañón/portal no creados: ${JSON.stringify(infoCP)}`);
+    console.log('Bloque 8 Cañón Largo:', infoCP);
+    if (!infoCP.tieneCan || infoCP.distCan < 44) throw new Error(`Cañón largo inválido: ${JSON.stringify(infoCP)}`);
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque8_canon_y_portal.png') });
     console.log('Captura: bloque8_canon_y_portal.png');

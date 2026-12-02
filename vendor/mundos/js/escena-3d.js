@@ -3274,10 +3274,11 @@ registrarDibujo('zona_viento', (el) => {
 registrarDibujo('canon_lanzador', (el) => {
   const g = new THREE.Group();
   const p = el.props || {};
+  const colAcento = p.esIslaSecreta ? '#f59e0b' : (p.esRetornoIsla ? '#22c55e' : '#38bdf8');
   const matMadera = matPolyHaven('madera', '#7c4a26');
   const matHierro = mat('#1e293b', { roughness: 0.28, metalness: 0.88 });
   const matOro = mat('#f59e0b', { roughness: 0.25, metalness: 0.82 });
-  const matBrillo = mat('#22d3ee', { emissive: '#06b6d4', emissiveIntensity: 1.0, roughness: 0.2 });
+  const matBrillo = mat(colAcento, { emissive: colAcento, emissiveIntensity: 1.05, roughness: 0.2 });
 
   const base = malla(uvEnMetros(new THREE.BoxGeometry(2.1, 0.45, 2.4), 1.4), matMadera);
   base.position.y = 0.225;
@@ -3288,10 +3289,14 @@ registrarDibujo('canon_lanzador', (el) => {
     g.add(soporte);
   }
 
+  const distH = Math.max(8, Math.hypot(p.dx || 0, p.dz || 20));
+  const dy = p.dy != null ? p.dy : 2;
+  const alturaArco = p.alturaArco != null ? p.alturaArco : 7.2;
+
   const tuberia = new THREE.Group();
   tuberia.position.y = 1.15;
-  const elev = Math.atan2((p.dy || 2) + (p.alturaArco || 7.2) * 0.55, Math.hypot(p.dx || 0, p.dz || 20));
-  tuberia.rotation.x = -(Math.max(0.28, Math.min(0.85, elev)));
+  const elev = Math.atan2(dy + alturaArco * 0.55, distH);
+  tuberia.rotation.x = -(Math.max(0.28, Math.min(0.88, elev)));
   const cano = malla(new THREE.CylinderGeometry(0.58, 0.72, 2.35, 16).rotateX(Math.PI / 2), matHierro);
   const anilloMid = malla(new THREE.TorusGeometry(0.68, 0.08, 8, 20), matOro);
   anilloMid.position.z = 0.25;
@@ -3304,14 +3309,46 @@ registrarDibujo('canon_lanzador', (el) => {
 
   const aroEntrada = new THREE.Mesh(
     new THREE.TorusGeometry(1.45, 0.075, 8, 24).rotateX(Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.65 })
+    new THREE.MeshBasicMaterial({ color: colAcento, transparent: true, opacity: 0.72 })
   );
   aroEntrada.position.y = 0.14;
   g.add(aroEntrada);
 
+  // Guía luminosa del arco parabólico + diana en el aterrizaje lejano
+  const cuentasArco = [];
+  const geoCuenta = new THREE.SphereGeometry(0.22, 10, 8);
+  const matCuenta = new THREE.MeshBasicMaterial({ color: colAcento, transparent: true, opacity: 0.78 });
+  for (let k = 1; k <= 7; k++) {
+    const f = k / 8;
+    const mC = new THREE.Mesh(geoCuenta, matCuenta);
+    mC.position.set(0, 1.15 + dy * f + Math.sin(f * Math.PI) * alturaArco, distH * f);
+    mC.userData.fase = f;
+    cuentasArco.push(mC);
+    g.add(mC);
+  }
+
+  const diana = new THREE.Group();
+  diana.position.set(0, dy - 0.18, distH);
+  const anilloExt = new THREE.Mesh(
+    new THREE.RingGeometry(1.55, 1.95, 24).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: colAcento, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+  );
+  const anilloInt = new THREE.Mesh(
+    new THREE.RingGeometry(0.65, 1.05, 24).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+  );
+  anilloInt.position.y = 0.02;
+  diana.add(anilloExt, anilloInt);
+  g.add(diana);
+
   g.userData.animar = (t) => {
     const s = 1 + Math.sin(t * 4.2) * 0.07;
     aroEntrada.scale.set(s, 1, s);
+    diana.scale.setScalar(1 + Math.sin(t * 3.6) * 0.06);
+    for (const mC of cuentasArco) {
+      const pAnim = 0.75 + Math.max(0, Math.sin(t * 5.0 - mC.userData.fase * 6.5)) * 0.7;
+      mC.scale.setScalar(pAnim);
+    }
   };
   return g;
 });
