@@ -181,12 +181,25 @@ export class VisualizadorFantasmaRecord {
     this.muestras = [];
     this.tiempoRecord = 0;
     this.activo = false;
+    this.estilo = 'record';
+    this.etiqueta = 'Tu récord';
   }
 
-  iniciar(registro) {
+  iniciar(registro, opts = {}) {
     if (!registro || !Array.isArray(registro.muestras) || registro.muestras.length < 2) {
       return false;
     }
+    const estilo = opts.estilo || (registro.esRival ? 'plata' : 'record');
+    this.estilo = estilo;
+    this.etiqueta = opts.etiqueta || (estilo === 'oro' ? 'Rival Oro' : (estilo === 'plata' ? 'Rival Plata' : 'Tu récord'));
+    const pal = estilo === 'plata'
+      ? { holo: '#38bdf8', brillo: '#e0f2fe' }
+      : estilo === 'oro'
+        ? { holo: '#eab308', brillo: '#fef08a' }
+        : { holo: '#f59e0b', brillo: '#fef08a' };
+    this.personaje.matHolo.color.set(pal.holo);
+    this.personaje.matBrillo.color.set(pal.brillo);
+
     this.muestras = registro.muestras;
     const ult = this.muestras[this.muestras.length - 1];
     this.tiempoRecord = Number.isFinite(registro.tiempo) ? registro.tiempo : (ult[0] || 0);
@@ -201,12 +214,14 @@ export class VisualizadorFantasmaRecord {
     this.personaje.grupo.visible = false;
   }
 
-  actualizar(tiempoNivel = 0) {
-    if (!this.activo || this.muestras.length < 2) return;
+  get duracion() {
+    return this.tiempoRecord || 0;
+  }
+
+  _interpolarMuestra(tiempoNivel = 0) {
+    if (!this.activo || this.muestras.length < 2) return null;
     const ms = this.muestras;
     const tClamp = Math.max(0, Math.min(tiempoNivel, ms[ms.length - 1][0]));
-
-    // Búsqueda binaria de los dos instantes adyacentes
     let lo = 0;
     let hi = ms.length - 1;
     while (lo + 1 < hi) {
@@ -218,19 +233,31 @@ export class VisualizadorFantasmaRecord {
     const b = ms[hi];
     const dtM = Math.max(0.0001, b[0] - a[0]);
     const frac = Math.max(0, Math.min(1, (tClamp - a[0]) / dtM));
-
-    const x = a[1] + (b[1] - a[1]) * frac;
-    const y = a[2] + (b[2] - a[2]) * frac;
-    const z = a[3] + (b[3] - a[3]) * frac;
-
     let dYaw = b[4] - a[4];
     while (dYaw > Math.PI) dYaw -= Math.PI * 2;
     while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-    const yaw = a[4] + dYaw * frac;
+    return {
+      x: a[1] + (b[1] - a[1]) * frac,
+      y: a[2] + (b[2] - a[2]) * frac,
+      z: a[3] + (b[3] - a[3]) * frac,
+      yaw: a[4] + dYaw * frac,
+      vx: (b[1] - a[1]) / dtM,
+      vy: (b[2] - a[2]) / dtM,
+      vz: (b[3] - a[3]) / dtM
+    };
+  }
+
+  muestraEn(tiempoNivel = 0) {
+    return this._interpolarMuestra(tiempoNivel);
+  }
+
+  actualizar(tiempoNivel = 0) {
+    const m = this._interpolarMuestra(tiempoNivel);
+    if (!m) return;
 
     const g = this.personaje;
-    g.grupo.position.set(x, y, z);
-    g.grupo.rotation.y = yaw;
+    g.grupo.position.set(m.x, m.y, m.z);
+    g.grupo.rotation.y = m.yaw;
     g.aroPie.scale.setScalar(1 + Math.sin(tiempoNivel * 8) * 0.12);
     this.corona.position.y = 1.66 + Math.sin(tiempoNivel * 4.5) * 0.04;
     this.corona.rotation.y = tiempoNivel * 1.6;
@@ -240,9 +267,7 @@ export class VisualizadorFantasmaRecord {
     g.matHolo.opacity = (terminado ? 0.30 : 0.54) + Math.sin(tiempoNivel * 6) * 0.08;
     g.matBrillo.opacity = terminado ? 0.45 : 0.88;
 
-    const vx = (b[1] - a[1]) / dtM;
-    const vy = (b[2] - a[2]) / dtM;
-    const vz = (b[3] - a[3]) / dtM;
+    const { vx, vy, vz } = m;
     const velH = Math.hypot(vx, vz);
 
     if (terminado) {

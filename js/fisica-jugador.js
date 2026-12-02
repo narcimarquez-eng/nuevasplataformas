@@ -83,6 +83,7 @@ export function prepararColisionesNivel(esc, Escenario) {
   const arosTiempo = [];
   const estrellasAldea = [];
   const gemasSecretas = [];
+  const medallonesEstrella = [];
   const corrientesTermicas = [];
   const tirolinas = [];
   const llavesCofre = [];
@@ -596,6 +597,16 @@ export function prepararColisionesNivel(esc, Escenario) {
         radio: 1.45 * (p.tam || 1),
         recogida: false
       });
+    } else if (el.tipo === 'medallon_estrella') {
+      medallonesEstrella.push({
+        id: el.id,
+        indice: Number(p.indice) || (medallonesEstrella.length + 1),
+        x: el.x,
+        y: yBase + 1.15,
+        z: el.z,
+        radio: 1.55 * (p.tam || 1),
+        recogida: false
+      });
     } else if (el.tipo === 'corriente_termica') {
       corrientesTermicas.push({
         id: el.id,
@@ -800,6 +811,7 @@ export function prepararColisionesNivel(esc, Escenario) {
     arosTiempo,
     estrellasAldea,
     gemasSecretas,
+    medallonesEstrella,
     corrientesTermicas,
     tirolinas,
     llavesCofre,
@@ -918,6 +930,7 @@ export function crearEstadoJugador(colisiones, opts = {}) {
     tCombo: 0,
     monedasRecogidas: 0,
     gemasSecretas: 0,
+    medallonesRecogidos: 0,
     criaturasAplastadas: 0,
     estrellasAldeaPorId: {},
     aldeasCompletadas: 0,
@@ -1513,6 +1526,25 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       estado.z = newZ;
       estado.yaw = Math.atan2(can.dx, can.dz);
       recogerMonedasEnRadio(estado, colisiones, eventos, 1.5, 2.5);
+      for (const med of colisiones.medallonesEstrella || []) {
+        if (med.recogida) continue;
+        const dM = Math.hypot(estado.x - med.x, (estado.y + 0.9) - med.y, estado.z - med.z);
+        if (dM <= med.radio + 0.75) {
+          med.recogida = true;
+          estado.medallonesRecogidos = (estado.medallonesRecogidos || 0) + 1;
+          estado.monedasRecogidas += 5;
+          if (estado.modoContrarreloj) estado.tiempoRestante += 4;
+          eventos.push({
+            tipo: 'medallon_estrella',
+            id: med.id,
+            indice: med.indice,
+            totalRecogidos: estado.medallonesRecogidos,
+            x: med.x,
+            y: med.y,
+            z: med.z
+          });
+        }
+      }
       if (estado.modoContrarreloj) {
         for (const aro of colisiones.arosTiempo || []) {
           if (aro.usado) continue;
@@ -2161,6 +2193,27 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
         estado.poderes.turbo = Math.max(estado.poderes.turbo || 0, 6.0);
         if (estado.modoContrarreloj) estado.tiempoRestante += 4;
         eventos.push({ tipo: 'gema_secreta', id: gema.id, x: gema.x, y: gema.y, z: gema.z });
+      }
+    }
+
+    // 7c-quater. Medallones Estrella (3 por fase -> +5 monedas y +4 s en Contrarreloj)
+    for (const med of colisiones.medallonesEstrella || []) {
+      if (med.recogida) continue;
+      const d = Math.hypot(estado.x - med.x, (estado.y + 0.9) - med.y, estado.z - med.z);
+      if (d <= med.radio) {
+        med.recogida = true;
+        estado.medallonesRecogidos = (estado.medallonesRecogidos || 0) + 1;
+        estado.monedasRecogidas += 5;
+        if (estado.modoContrarreloj) estado.tiempoRestante += 4;
+        eventos.push({
+          tipo: 'medallon_estrella',
+          id: med.id,
+          indice: med.indice,
+          totalRecogidos: estado.medallonesRecogidos,
+          x: med.x,
+          y: med.y,
+          z: med.z
+        });
       }
     }
 
@@ -3681,4 +3734,68 @@ export function calcularRutaFantasma(esc, estadoJugador, colisionesLive, Escenar
   }
 
   return { ok: false, tramoTipo: tr.tipo, frames: [] };
+}
+
+/**
+ * Genera una trayectoria fantasma IA precalculada a lo largo del eje del nivel para competir en Contrarreloj.
+ */
+export function generarRutaRivalContrarreloj(esc, colisiones, Escenario, tiempoObjetivo = 46) {
+  const eje = esc?.juego?.eje;
+  if (!eje || eje.length < 2 || !colisiones) return null;
+
+  const sMaxEje = eje[eje.length - 1].s || 100;
+  const sMeta = colisiones.meta
+    ? Math.max(24, proyectarSEnEje(eje, colisiones.meta.x, colisiones.meta.z))
+    : sMaxEje;
+  const inicio = colisiones.inicio || { x: eje[0].x, z: eje[0].z, y: 0 };
+  const sInicio = Math.max(0, Math.min(sMeta * 0.25, proyectarSEnEje(eje, inicio.x, inicio.z)));
+  const duracion = Math.max(16, Number(tiempoObjetivo) || 46);
+  const pasos = Math.max(60, Math.min(480, Math.round(duracion / 0.14)));
+
+  const canones = (colisiones.canones || []).filter(c => c.enRutaPrincipal).map(c => ({
+    s0: proyectarSEnEje(eje, c.x0, c.z0),
+    s1: proyectarSEnEje(eje, c.x1, c.z1),
+    c
+  })).filter(it => it.s1 > it.s0 + 3);
+
+  const muestras = [];
+  for (let i = 0; i <= pasos; i++) {
+    const f = i / pasos;
+    const t = Math.round(f * duracion * 100) / 100;
+    const fSuave = Math.min(1, Math.max(0, f * 0.96 + (0.5 - 0.5 * Math.cos(f * Math.PI)) * 0.04));
+    const s = sInicio + (sMeta - sInicio) * fSuave;
+
+    let x, y, z, yaw;
+    const enCan = canones.find(it => s >= it.s0 && s <= it.s1);
+    if (enCan) {
+      const u = Math.max(0, Math.min(1, (s - enCan.s0) / (enCan.s1 - enCan.s0)));
+      const c = enCan.c;
+      x = c.x0 + c.dx * u;
+      z = c.z0 + c.dz * u;
+      y = c.y0 + 0.5 + c.dy * u + Math.sin(u * Math.PI) * (c.alturaArco || 7);
+      yaw = Math.atan2(c.dx, c.dz);
+    } else {
+      const q = interpolarEjeRuta(eje, s);
+      const zig = Math.sin(f * Math.PI * 5) * 0.85 * (1 - Math.abs(2 * f - 1) * 0.5);
+      x = q.x - q.tz * zig;
+      z = q.z + q.tx * zig;
+      let h = Escenario.alturaEn(esc, x, z);
+      for (const pl of colisiones.plataformas || []) {
+        const { lx, lz } = aLocalObb(x, z, pl);
+        if (Math.abs(lx) <= pl.semiancho + 0.3 && Math.abs(lz) <= pl.semifondo + 0.3 && pl.yTop > h) {
+          h = pl.yTop;
+        }
+      }
+      y = h + Math.abs(Math.sin(f * Math.PI * 16)) * 0.25;
+      yaw = Math.atan2(q.tx, q.tz);
+    }
+    muestras.push([
+      t,
+      Math.round(x * 100) / 100,
+      Math.round(y * 100) / 100,
+      Math.round(z * 100) / 100,
+      Math.round(yaw * 1000) / 1000
+    ]);
+  }
+  return { tiempo: Math.round(duracion * 100) / 100, muestras };
 }

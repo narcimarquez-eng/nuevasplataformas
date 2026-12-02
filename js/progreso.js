@@ -133,6 +133,9 @@ function crearEstadoInicial() {
       tiempoJugadoSeg: 0
     },
     logrosExtras: {},
+    medallonesPorFase: {},
+    rivalContra: 'oro',
+    guiasVistas: {},
     cofresAbiertos: 0,
     monedasAcumuladas: 0,
     estrellasAldeaTotales: 0,
@@ -185,6 +188,9 @@ export class GestorProgreso {
         topTiempos: (parsed.topTiempos && typeof parsed.topTiempos === 'object') ? parsed.topTiempos : {},
         estadisticas: Object.assign(base.estadisticas, (parsed.estadisticas && typeof parsed.estadisticas === 'object') ? parsed.estadisticas : {}),
         logrosExtras: (parsed.logrosExtras && typeof parsed.logrosExtras === 'object') ? parsed.logrosExtras : {},
+        medallonesPorFase: (parsed.medallonesPorFase && typeof parsed.medallonesPorFase === 'object') ? parsed.medallonesPorFase : {},
+        rivalContra: ['plata', 'oro', 'record'].includes(parsed.rivalContra) ? parsed.rivalContra : 'oro',
+        guiasVistas: (parsed.guiasVistas && typeof parsed.guiasVistas === 'object') ? parsed.guiasVistas : {},
         cofresAbiertos: Math.max(0, Number(parsed.cofresAbiertos) || 0),
         monedasAcumuladas: Math.max(0, Number(parsed.monedasAcumuladas) || 0),
         estrellasAldeaTotales: Math.max(0, Number(parsed.estrellasAldeaTotales) || 0),
@@ -526,6 +532,48 @@ export class GestorProgreso {
   gemasFase(faseId) {
     const lista = this.datos.gemasSecretas && this.datos.gemasSecretas[faseId];
     return Array.isArray(lista) ? lista.length : 0;
+  }
+
+  registrarMedallonEstrella(faseId, indice = 1) {
+    if (!faseId) return false;
+    if (!this.datos.medallonesPorFase) this.datos.medallonesPorFase = {};
+    const lista = Array.isArray(this.datos.medallonesPorFase[faseId])
+      ? this.datos.medallonesPorFase[faseId]
+      : [];
+    const idx = Math.max(1, Math.min(3, Math.round(Number(indice) || 1)));
+    if (lista.includes(idx)) return false;
+    lista.push(idx);
+    lista.sort((a, b) => a - b);
+    this.datos.medallonesPorFase[faseId] = lista;
+    this._guardar();
+    return true;
+  }
+
+  medallonesFase(faseId) {
+    const lista = this.datos.medallonesPorFase && this.datos.medallonesPorFase[faseId];
+    return Array.isArray(lista) ? lista.slice() : [];
+  }
+
+  totalMedallonesEstrella() {
+    if (!this.datos.medallonesPorFase) return 0;
+    let total = 0;
+    for (const lista of Object.values(this.datos.medallonesPorFase)) {
+      if (Array.isArray(lista)) total += lista.length;
+    }
+    return total;
+  }
+
+  guiaVista(clave) {
+    return !!(this.datos.guiasVistas && this.datos.guiasVistas[clave]);
+  }
+
+  marcarGuiaVista(clave) {
+    if (!clave) return false;
+    if (!this.datos.guiasVistas) this.datos.guiasVistas = {};
+    if (this.datos.guiasVistas[clave]) return false;
+    this.datos.guiasVistas[clave] = true;
+    this._guardar();
+    return true;
   }
 
   totalFantasmasRecord() {

@@ -85,6 +85,59 @@ const TEMAS_MUSICA = {
     melodia: [69, null, 72, 74, 76, 77, 76, 72, 74, null, 76, 79, 76, null, 75, 76],
     armonia: [57, 60, 64, 60, 53, 57, 60, 57, 50, 53, 57, 53, 52, 56, 59, 56],
     bajo:    [45, 45, 52, 45, 41, 41, 48, 41, 38, 38, 45, 38, 40, 40, 47, 44]
+  },
+  aurora: {
+    bpm: 104,
+    ondaMel: 'sine',
+    ondaArm: 'triangle',
+    ondaBajo: 'sine',
+    volMel: 0.072,
+    volArm: 0.045,
+    volBajo: 0.058,
+    percusion: 'suave',
+    // Escala cristalina nocturna con saltos amplios de campana
+    melodia: [81, null, 84, 88, 86, null, 83, 81, 79, 83, 86, 91, 88, null, 84, null],
+    armonia: [69, 72, 76, 79, 67, 71, 74, 79, 65, 69, 72, 76, 67, 71, 74, 79],
+    bajo:    [45, null, null, 52, 43, null, null, 50, 41, null, null, 48, 43, null, 50, null]
+  },
+  tropical: {
+    bpm: 118,
+    ondaMel: 'triangle',
+    ondaArm: 'sine',
+    ondaBajo: 'triangle',
+    volMel: 0.072,
+    volArm: 0.044,
+    volBajo: 0.060,
+    percusion: 'suave',
+    melodia: [76, 79, 83, null, 84, 83, 79, null, 74, 79, 81, 83, 79, null, 76, null],
+    armonia: [64, 67, 71, 74, 65, 69, 72, 76, 67, 71, 74, 79, 64, 67, 71, 74],
+    bajo:    [48, null, 55, 48, 41, null, 48, 41, 43, null, 50, 43, 48, null, 55, 43]
+  },
+  medieval: {
+    bpm: 114,
+    ondaMel: 'triangle',
+    ondaArm: 'sawtooth',
+    ondaBajo: 'triangle',
+    volMel: 0.070,
+    volArm: 0.036,
+    volBajo: 0.068,
+    percusion: 'epica',
+    melodia: [74, null, 77, 81, 79, null, 77, 76, 74, 76, 79, 81, 86, null, 81, null],
+    armonia: [62, 65, 69, 65, 60, 64, 67, 64, 58, 62, 65, 62, 57, 61, 64, 61],
+    bajo:    [38, 38, 45, 38, 36, 36, 43, 36, 34, 34, 41, 34, 33, 33, 40, 38]
+  },
+  jefe: {
+    bpm: 136,
+    ondaMel: 'square',
+    ondaArm: 'sawtooth',
+    ondaBajo: 'sawtooth',
+    volMel: 0.048,
+    volArm: 0.036,
+    volBajo: 0.072,
+    percusion: 'epica',
+    melodia: [72, 75, 72, 79, 78, 75, 74, 72, 70, 72, 75, 79, 80, 79, 75, 74],
+    armonia: [60, 63, 67, 63, 58, 62, 65, 62, 56, 60, 63, 60, 55, 59, 62, 59],
+    bajo:    [36, 36, 48, 36, 34, 34, 46, 34, 32, 32, 44, 32, 31, 31, 43, 39]
   }
 };
 
@@ -99,6 +152,7 @@ export class SistemaSonido {
     this.filtroAmbiente = null;
     this.fuenteAmbiente = null;
     this.temaActual = 'menu';
+    this.temaBase = 'menu';
     this.factorTempo = 1.0;
     this.atenuado = false;
     this.enCueva = false;
@@ -180,20 +234,39 @@ export class SistemaSonido {
     this._actualizarVolumenMusica();
   }
 
-  setTemaMusical(temaId) {
+  setTemaMusical(temaId, esTemporal = false) {
     const clave = TEMAS_MUSICA[temaId] ? temaId : 'templado';
+    if (!esTemporal && clave !== 'menu' && clave !== 'jefe') {
+      this.temaBase = clave;
+    }
     if (this.temaActual !== clave) {
       this.temaActual = clave;
       this.pasoSeq = 0;
     }
   }
 
-  actualizarEstadoJuego({ enMenu = false, pausado = false, contrarreloj = false, tiempoRestante = 30, turbo = false } = {}) {
+  actualizarEstadoJuego({
+    enMenu = false,
+    pausado = false,
+    contrarreloj = false,
+    tiempoRestante = 30,
+    turbo = false,
+    enJefe = false,
+    enAldea = false,
+    enRectaFinal = false
+  } = {}) {
     if (enMenu) {
-      this.setTemaMusical('menu');
+      this.setTemaMusical('menu', true);
       this.factorTempo = 1.0;
     } else {
+      if (enJefe) {
+        this.setTemaMusical('jefe', true);
+      } else if (this.temaActual === 'jefe' || this.temaActual === 'menu') {
+        this.setTemaMusical(this.temaBase || 'templado', true);
+      }
       let ft = contrarreloj ? (tiempoRestante <= 12 ? 1.24 : 1.13) : 1.0;
+      if (enAldea) ft *= 0.94;
+      else if (enRectaFinal && !contrarreloj) ft *= 1.08;
       if (turbo) ft *= 1.07;
       this.factorTempo = ft;
     }
@@ -615,5 +688,10 @@ export class SistemaSonido {
   portalAtajo() {
     this._tono(440, 880, 0.16, 'sine', 0.12, 0);
     this._tono(660, 1320, 0.22, 'triangle', 0.11, 0.05);
+  }
+
+  medallonEstrella() {
+    const notas = [659.25, 783.99, 1046.5, 1318.5, 1567.98];
+    notas.forEach((f, i) => this._tono(f, f * 1.015, 0.22, 'triangle', 0.15, i * 0.055));
   }
 }

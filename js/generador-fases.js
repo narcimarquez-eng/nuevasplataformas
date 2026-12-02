@@ -460,8 +460,11 @@ export function generarDesafioDelDia(fecha = new Date()) {
 }
 
 export function construirUrlFaseCompartida(baseUrl, mundo, fase, modoContrarreloj = false) {
+  if (fase?.esCustom && fase?.configCustom) {
+    return construirUrlFaseCustom(baseUrl, fase.configCustom, modoContrarreloj);
+  }
   const u = new URL(baseUrl || 'http://localhost/');
-  for (const k of ['diario', 'fase', 'aleatoria', 'recorrido', 'mundo', 'dificultad', 'longitud', 'semilla', 'modo', 'directo']) {
+  for (const k of ['diario', 'fase', 'aleatoria', 'recorrido', 'mundo', 'dificultad', 'longitud', 'semilla', 'modo', 'directo', 'custom', 'hora', 'entorno', 'trazado', 'bloques']) {
     u.searchParams.delete(k);
   }
   if (fase?.esDiario) {
@@ -480,4 +483,128 @@ export function construirUrlFaseCompartida(baseUrl, mundo, fase, modoContrarrelo
     if (modoContrarreloj) u.searchParams.set('modo', 'contrarreloj');
   }
   return u.toString();
+}
+
+export const HORAS_CONSTRUCTOR = [
+  { id: 'amanecer', nombre: 'Amanecer', hora: 7.4 },
+  { id: 'dia', nombre: 'Mediodía', hora: 12.2 },
+  { id: 'atardecer', nombre: 'Atardecer', hora: 18.1 },
+  { id: 'noche', nombre: 'Noche estrellada', hora: 22.8 }
+];
+
+export const BLOQUES_CONSTRUCTOR = [
+  { id: 'aldea', icono: '🏘', nombre: 'Aldea' },
+  { id: 'tobogan_agua', icono: '🌊', nombre: 'Tobogán agua' },
+  { id: 'salto_canon', icono: '💥', nombre: 'Cañón lejano' },
+  { id: 'zigzag_islas', icono: '🏝', nombre: 'Zigzag islas' },
+  { id: 'doble_puente', icono: '🌉', nombre: 'Doble puente' },
+  { id: 'molinos', icono: '🌀', nombre: 'Molinos' },
+  { id: 'cueva', icono: '🦇', nombre: 'Cueva' },
+  { id: 'castillo', icono: '🏰', nombre: 'Castillo' },
+  { id: 'muralla', icono: '🧱', nombre: 'Muralla' },
+  { id: 'trampolines_escalada', icono: '🍄', nombre: 'Escalada' }
+];
+
+const ENTORNOS_VALIDOS_CUSTOM = ['valle', 'islas', 'canon', 'descenso'];
+const TRAZADOS_VALIDOS_CUSTOM = ['herradura', 'zigzag', 'ese', 'espiral', 'cresta_azar'];
+
+export function generarFaseCustom({
+  mundoId = 'aurora',
+  horaId = null,
+  entorno = 'islas',
+  trazado = 'herradura',
+  bloques = ['aldea', 'salto_canon', 'castillo'],
+  dificultadId = 'media',
+  semilla = null,
+  nombre = null
+} = {}) {
+  const mundo = obtenerMundo(mundoId);
+  const difCfg = DIFICULTADES_ALEATORIAS.find(d => d.id === dificultadId) || DIFICULTADES_ALEATORIAS[1];
+  const semillaNum = Number.isFinite(Number(semilla)) && Number(semilla) > 0
+    ? Math.floor(Number(semilla))
+    : crearSemillaAleatoria();
+  const entornoOk = ENTORNOS_VALIDOS_CUSTOM.includes(entorno) ? entorno : 'valle';
+  const trazadoOk = TRAZADOS_VALIDOS_CUSTOM.includes(trazado) ? trazado : 'herradura';
+  const horaCfg = HORAS_CONSTRUCTOR.find(h => h.id === horaId) || null;
+  const hora = horaCfg ? horaCfg.hora : (mundo.bioma === 'aurora' ? 22.8 : mundo.hora);
+
+  const bloquesLimpios = (Array.isArray(bloques) ? bloques : String(bloques || '').split(','))
+    .map(b => String(b || '').trim())
+    .filter(b => b && Object.prototype.hasOwnProperty.call(NOMBRES_BLOQUE, b))
+    .slice(0, 5);
+  const bloquesFinal = bloquesLimpios.length >= 2 ? bloquesLimpios : ['aldea', 'salto_canon', 'castillo'];
+
+  const metaTiempo = 56 + bloquesFinal.length * 19 + Math.round(difCfg.valor * 18);
+  const tiempoContra = Math.max(44, Math.round(metaTiempo * 0.68));
+  const resumenBloques = bloquesFinal.map(b => NOMBRES_BLOQUE[b] || b).join(' → ');
+  const configCustom = {
+    mundoId: mundo.id,
+    horaId: horaCfg ? horaCfg.id : (mundo.bioma === 'aurora' ? 'noche' : 'dia'),
+    entorno: entornoOk,
+    trazado: trazadoOk,
+    bloques: bloquesFinal.slice(),
+    dificultadId: difCfg.id,
+    semilla: semillaNum
+  };
+
+  const fase = {
+    id: `custom-${semillaNum}`,
+    numero: 1,
+    esCustom: true,
+    aleatoria: true,
+    tipoId: 'constructor',
+    tipoNombre: 'Constructor',
+    tipoCorto: 'Custom',
+    entorno: entornoOk,
+    trazado: trazadoOk,
+    inicioCorto: true,
+    variarBloques: false,
+    hora,
+    semilla: semillaNum,
+    nombre: nombre || `Mi Fase · ${mundo.nombre}`,
+    dificultad: difCfg.valor,
+    ancho: difCfg.ancho,
+    factorSalto: difCfg.factorSalto,
+    intro: bloquesFinal[0] === 'tobogan_agua' ? 'tobogan_entrada' : 'directo',
+    bloques: bloquesFinal,
+    final: difCfg.valor > 0.72 ? 'moviles' : 'pasarela',
+    metaTiempo,
+    tiempoContra,
+    resumen: `${mundo.nombre} · ${NOMBRES_ENTORNO[entornoOk] || entornoOk} (${NOMBRES_TRAZADO[trazadoOk] || trazadoOk}) · ${resumenBloques}`,
+    configCustom
+  };
+
+  return { mundo, fase, config: configCustom };
+}
+
+export function construirUrlFaseCustom(baseUrl, configCustom = {}, modoContrarreloj = false) {
+  const u = new URL(baseUrl || 'http://localhost/');
+  for (const k of ['diario', 'fase', 'aleatoria', 'recorrido', 'mundo', 'dificultad', 'longitud', 'semilla', 'modo', 'directo', 'custom', 'hora', 'entorno', 'trazado', 'bloques']) {
+    u.searchParams.delete(k);
+  }
+  u.searchParams.set('custom', '1');
+  u.searchParams.set('mundo', configCustom.mundoId || 'aurora');
+  u.searchParams.set('hora', configCustom.horaId || 'dia');
+  u.searchParams.set('entorno', configCustom.entorno || 'islas');
+  u.searchParams.set('trazado', configCustom.trazado || 'herradura');
+  u.searchParams.set('dificultad', configCustom.dificultadId || 'media');
+  u.searchParams.set('semilla', String(configCustom.semilla || 4242));
+  const bl = Array.isArray(configCustom.bloques) ? configCustom.bloques : ['aldea', 'salto_canon', 'castillo'];
+  u.searchParams.set('bloques', bl.join(','));
+  if (modoContrarreloj) u.searchParams.set('modo', 'contrarreloj');
+  return u.toString();
+}
+
+export function parsearFaseCustomUrl(searchParams) {
+  if (!searchParams || searchParams.get('custom') !== '1') return null;
+  const bloquesRaw = (searchParams.get('bloques') || '').split(',').map(s => s.trim()).filter(Boolean);
+  return generarFaseCustom({
+    mundoId: searchParams.get('mundo') || 'aurora',
+    horaId: searchParams.get('hora') || null,
+    entorno: searchParams.get('entorno') || 'islas',
+    trazado: searchParams.get('trazado') || 'herradura',
+    dificultadId: searchParams.get('dificultad') || 'media',
+    semilla: searchParams.get('semilla') || 4242,
+    bloques: bloquesRaw
+  });
 }

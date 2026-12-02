@@ -1520,6 +1520,182 @@ async function main() {
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque8_puente_viento.png') });
     console.log('Captura: bloque8_puente_viento.png');
 
+    // Bloque 9: 6º Mundo Aurora (cielo estrellado + auroras + Centinela de la Aurora),
+    // 3 Medallones Estrella + Rival IA Contrarreloj y Constructor rápido compartible (?custom=1)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('6-5', { contrarreloj: false }); });
+    await esperarEscenaLista(page);
+    const infoAurora = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const jf = j.colisiones.jefe;
+      if (jf) {
+        j.estado.x = jf.x;
+        j.estado.z = jf.z - 6.8;
+        j.estado.y = jf.y + 0.5;
+        j.estado.yaw = 0;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.18, -0.05);
+      }
+      return {
+        bioma: j.esc?.terreno?.bioma,
+        cieloNocturno: !!j.escena3d.grupoCieloNocturno?.visible,
+        auroras: !!j.escena3d.grupoAuroras?.visible,
+        jefeEspecie: jf?.especie || null,
+        jefeNombre: jf?.nombre || null,
+        nMedallones: j.colisiones.medallonesEstrella?.length || 0
+      };
+    });
+    console.log('Bloque 9 Aurora:', infoAurora);
+    if (infoAurora.bioma !== 'aurora' || !infoAurora.cieloNocturno || !infoAurora.auroras
+      || infoAurora.jefeEspecie !== 'espectro_aurora' || infoAurora.nMedallones !== 3) {
+      throw new Error(`Fallo en Mundo 6 Aurora: ${JSON.stringify(infoAurora)}`);
+    }
+    await page.waitForTimeout(320);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque9_mundo_aurora.png') });
+    console.log('Captura: bloque9_mundo_aurora.png');
+
+    // Rival IA activo en Contrarreloj sin récord previo + recogida de Medallón Estrella
+    await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      localStorage.removeItem('nuevas_plataformas_progreso_v1');
+      j.cargarFasePorId('1-1', { contrarreloj: true });
+      const med1 = j.colisiones.medallonesEstrella[0];
+      if (med1) {
+        j.estado.x = med1.x;
+        j.estado.y = med1.y - 0.85;
+        j.estado.z = med1.z;
+      }
+    });
+    await page.waitForTimeout(350);
+    const infoRM = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      return {
+        nMed: j.colisiones.medallonesEstrella.length,
+        recogidos: j.estado.medallonesRecogidos,
+        slot1Ok: document.getElementById('hud-med-1').classList.contains('ok'),
+        rivalActivo: !!j.fantasmaRecord?.activo,
+        rivalEtiqueta: j.fantasmaRecord?.etiqueta || null,
+        hudRivalVisible: !document.getElementById('hud-rival').hidden
+      };
+    });
+    console.log('Bloque 9 Rival y Medallones:', infoRM);
+    if (infoRM.nMed !== 3 || infoRM.recogidos < 1 || !infoRM.slot1Ok || !infoRM.rivalActivo || !infoRM.hudRivalVisible) {
+      throw new Error(`Fallo en Rival IA / Medallones: ${JSON.stringify(infoRM)}`);
+    }
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque9_rival_y_medallones.png') });
+    console.log('Captura: bloque9_rival_y_medallones.png');
+
+    // Constructor rápido de fases + recarga por URL ?custom=1
+    await page.evaluate(() => { window.__JUEGO__.abrirConstructor('aurora'); });
+    await page.waitForSelector('#pantalla-constructor:not([hidden])');
+    await page.waitForTimeout(260);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'bloque9_constructor.png') });
+    console.log('Captura: bloque9_constructor.png');
+
+    await page.click('#btn-const-jugar');
+    await esperarEscenaLista(page);
+    const infoCustom = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      return {
+        esCustom: !!j.faseActual?.esCustom,
+        bioma: j.esc?.terreno?.bioma,
+        urlCustom: j.construirUrlActual()
+      };
+    });
+    console.log('Bloque 9 Custom URL:', infoCustom);
+    if (!infoCustom.esCustom || infoCustom.bioma !== 'aurora' || !infoCustom.urlCustom.includes('custom=1')) {
+      throw new Error(`Fallo en Constructor rápido: ${JSON.stringify(infoCustom)}`);
+    }
+    await page.goto(infoCustom.urlCustom, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await esperarEscenaLista(page);
+    const reloadCustom = await page.evaluate(() => ({
+      esCustom: !!window.__JUEGO__.faseActual?.esCustom,
+      nMed: window.__JUEGO__.colisiones?.medallonesEstrella?.length || 0
+    }));
+    if (!reloadCustom.esCustom || reloadCustom.nMed !== 3) {
+      throw new Error(`Fallo al recargar URL custom=1: ${JSON.stringify(reloadCustom)}`);
+    }
+
+    // 7º Mundo: Archipiélago Cascada (islas rodeadas de agua turquesa, cascadas y Coloso del Arrecife)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('7-1', { contrarreloj: false }); });
+    await esperarEscenaLista(page);
+    await situarEnTramo(page, 'cascada', -0.15, 0.35);
+    const infoMundo7 = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const tieneCortina = (j.esc?.elementos || []).some(e => e.tipo === 'cortina_cascada');
+      return {
+        bioma: j.esc?.terreno?.bioma,
+        entorno: j.esc?.juego?.entorno,
+        aguaActiva: !!j.esc?.terreno?.agua?.activa,
+        tieneCortina,
+        temaMusical: j.sonido?.temaActual
+      };
+    });
+    console.log('Mundo 7 Archipiélago (7-1):', infoMundo7);
+    if (infoMundo7.bioma !== 'tropical' || infoMundo7.entorno !== 'islas' || !infoMundo7.aguaActiva || !infoMundo7.tieneCortina) {
+      throw new Error(`Fallo en Mundo 7 (7-1): ${JSON.stringify(infoMundo7)}`);
+    }
+    await page.waitForTimeout(320);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mundo7_islas_cascadas.png') });
+    console.log('Captura: mundo7_islas_cascadas.png');
+
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('7-5', { contrarreloj: false }); });
+    await esperarEscenaLista(page);
+    const jefe75 = await page.evaluate(() => {
+      const jf = window.__JUEGO__.colisiones?.jefe;
+      return { especie: jf?.especie || null, nombre: jf?.nombre || null, nMed: window.__JUEGO__.colisiones?.medallonesEstrella?.length || 0 };
+    });
+    console.log('Mundo 7 Desafío (7-5):', jefe75);
+    if (jefe75.especie !== 'coloso_coral' || jefe75.nMed !== 3) {
+      throw new Error(`Fallo en jefe Mundo 7 (7-5): ${JSON.stringify(jefe75)}`);
+    }
+
+    // 8º Mundo: Gran Muralla Imperial (medieval con plataformas de muralla, torreones y montañas)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('8-1', { contrarreloj: false }); });
+    await esperarEscenaLista(page);
+    const infoMundo8 = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const platM = j.colisiones.plataformas.find(p => p.estilo === 'muralla_adarve');
+      if (platM) {
+        j.estado.x = platM.x;
+        j.estado.z = platM.z;
+        j.estado.y = platM.yTop + 0.05;
+        j.estado.vx = 0; j.estado.vy = 0; j.estado.vz = 0;
+        j.estado.enSuelo = true;
+        j.estado.enPlataforma = platM;
+        j.estado.ultimoSueloY = platM.yTop;
+        j.camara.distBase = 8.4;
+        j.camara.distActual = 8.4;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.24, 0.08);
+      }
+      const els = j.esc?.elementos || [];
+      return {
+        bioma: j.esc?.terreno?.bioma,
+        numTorres: els.filter(e => e.tipo === 'torre_castillo').length,
+        numAlmenas: els.filter(e => e.tipo === 'tramo_almena').length,
+        tienePlatMuralla: els.some(e => e.tipo === 'plataforma' && e.props?.estilo === 'muralla_adarve'),
+        temaMusical: j.sonido?.temaActual
+      };
+    });
+    console.log('Mundo 8 Gran Muralla (8-1):', infoMundo8);
+    if (infoMundo8.bioma !== 'medieval' || infoMundo8.numTorres < 6 || infoMundo8.numAlmenas < 8 || !infoMundo8.tienePlatMuralla) {
+      throw new Error(`Fallo en Mundo 8 (8-1): ${JSON.stringify(infoMundo8)}`);
+    }
+    await page.waitForTimeout(320);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mundo8_gran_muralla.png') });
+    console.log('Captura: mundo8_gran_muralla.png');
+
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('8-5', { contrarreloj: false }); });
+    await esperarEscenaLista(page);
+    const jefe85 = await page.evaluate(() => {
+      const jf = window.__JUEGO__.colisiones?.jefe;
+      return { especie: jf?.especie || null, nombre: jf?.nombre || null, nMed: window.__JUEGO__.colisiones?.medallonesEstrella?.length || 0 };
+    });
+    console.log('Mundo 8 Desafío (8-5):', jefe85);
+    if (jefe85.especie !== 'dragon_hierro' || jefe85.nMed !== 3) {
+      throw new Error(`Fallo en jefe Mundo 8 (8-5): ${JSON.stringify(jefe85)}`);
+    }
+
     await ctxPc.close();
 
     // 2. Móvil horizontal (844x390, táctil) en Fase 1-1 Contrarreloj comprobando HUD + botón impulso + salto
@@ -1597,6 +1773,24 @@ async function main() {
     }
     await pageMovil.screenshot({ path: path.join(DIR_CAPTURAS, 'mejora_generador_movil.png') });
     console.log('Captura: mejora_generador_movil.png');
+
+    await pageMovil.evaluate(() => { window.__JUEGO__.abrirConstructor(); });
+    await pageMovil.waitForSelector('#pantalla-constructor:not([hidden])');
+    await pageMovil.waitForTimeout(260);
+    const uiConstMovil = await pageMovil.evaluate(() => {
+      const panel = document.querySelector('#pantalla-constructor .panel-constructor').getBoundingClientRect();
+      const btnJugar = document.getElementById('btn-const-jugar').getBoundingClientRect();
+      return {
+        panelTop: Math.round(panel.top),
+        panelBottom: Math.round(panel.bottom),
+        jugarBottom: Math.round(btnJugar.bottom),
+        vh: window.innerHeight
+      };
+    });
+    console.log('UI Constructor Móvil:', uiConstMovil);
+    if (uiConstMovil.panelTop < -1 || uiConstMovil.panelBottom > uiConstMovil.vh + 1 || uiConstMovil.jugarBottom > uiConstMovil.vh + 1) {
+      throw new Error(`Constructor desbordado en móvil: ${JSON.stringify(uiConstMovil)}`);
+    }
 
     // Comprobar todos los demás menús y modales en móvil horizontal (844x390)
     const verificarEncajeMovil = async (nombre, selCaja, selClave) => {

@@ -12,7 +12,8 @@ import {
   calcularRumboGuia,
   calcularProgresoRuta,
   calcularHitosBarraAvance,
-  calcularRutaFantasma
+  calcularRutaFantasma,
+  generarRutaRivalContrarreloj
 } from './fisica-jugador.js';
 import { GestorPersonaje, CATALOGO_PERSONAJES, CATALOGO_TRAJES } from './personaje-visual.js';
 import { VisualizadorFantasma, VisualizadorFantasmaRecord } from './fantasma-guia.js';
@@ -24,12 +25,17 @@ import { GestorProgreso, evaluarVictoria, CATALOGO_ESTELAS, CATALOGO_LOGROS } fr
 import {
   TIPOS_FASE_ALEATORIA,
   ESTILOS_RECORRIDO_ALEATORIO,
+  BLOQUES_CONSTRUCTOR,
+  HORAS_CONSTRUCTOR,
   crearSemillaAleatoria,
   generarFaseAleatoria,
+  generarFaseCustom,
   generarFaseSorpresa,
   claveDiaActual,
   generarDesafioDelDia,
-  construirUrlFaseCompartida
+  construirUrlFaseCompartida,
+  construirUrlFaseCustom,
+  parsearFaseCustomUrl
 } from './generador-fases.js';
 import { SistemaSonido } from './sonido.js';
 import { SistemaParticulas } from './particulas.js';
@@ -78,7 +84,7 @@ function etiquetaDificultad(d) {
 
 function colorPolvo(superficie, bioma) {
   if (superficie === 'nieve') return '#e2e8f0';
-  if (superficie === 'arena' || bioma === 'desierto') return '#e7c488';
+  if (superficie === 'arena' || bioma === 'desierto' || bioma === 'tropical') return '#e7c488';
   if (bioma === 'volcanico') return '#57534e';
   if (superficie === 'hierba') return '#74a14d';
   return '#cbb597';
@@ -179,7 +185,10 @@ async function iniciar() {
     otono:     { colores: ['#f59e0b', '#ea580c', '#f9a8d4'], vx: 0.72, vz: 0.34, vy: -0.70, escala: 1.08, opacidad: 0.88 },
     nevado:    { colores: ['#ffffff', '#e0f2fe', '#f8fafc'], vx: 0.30, vz: 0.16, vy: -0.95, escala: 0.84, opacidad: 0.92 },
     desierto:  { colores: ['#fde68a', '#fcd34d', '#fed7aa'], vx: 2.35, vz: 0.85, vy: -0.18, escala: 0.62, opacidad: 0.68 },
-    volcanico: { colores: ['#ff6a00', '#fbbf24', '#ef4444'], vx: 0.35, vz: 0.22, vy: 1.15,  escala: 0.72, opacidad: 0.94 }
+    volcanico: { colores: ['#ff6a00', '#fbbf24', '#ef4444'], vx: 0.35, vz: 0.22, vy: 1.15,  escala: 0.72, opacidad: 0.94 },
+    aurora:    { colores: ['#67e8f9', '#34d399', '#c4b5fd'], vx: 0.42, vz: 0.24, vy: -0.22, escala: 0.72, opacidad: 0.85 },
+    tropical:  { colores: ['#e0f2fe', '#67e8f9', '#fef08a'], vx: 0.78, vz: 0.42, vy: -0.34, escala: 0.76, opacidad: 0.80 },
+    medieval:  { colores: ['#fde68a', '#fb923c', '#f8fafc'], vx: 0.64, vz: 0.32, vy: -0.46, escala: 0.82, opacidad: 0.82 }
   };
   const geoClima = new THREE.PlaneGeometry(0.18, 0.16);
   const matClima = new THREE.MeshBasicMaterial({
@@ -311,6 +320,7 @@ async function iniciar() {
   const pantallaMundos = document.getElementById('pantalla-mundos');
   const pantallaFases = document.getElementById('pantalla-fases');
   const pantallaAleatoria = document.getElementById('pantalla-aleatoria');
+  const pantallaConstructor = document.getElementById('pantalla-constructor');
   const hud = document.getElementById('hud');
   const ayudaPc = document.getElementById('ayuda-pc');
   const controlesMovil = document.getElementById('controles-movil');
@@ -340,9 +350,17 @@ async function iniciar() {
   const btnPausaOtraAleatoria = document.getElementById('btn-pausa-otra-aleatoria');
   const btnMetaConfigAleatoria = document.getElementById('btn-meta-config-aleatoria');
   const btnContraOtraAleatoria = document.getElementById('btn-contra-otra-aleatoria');
+  const btnFasesRival = document.getElementById('btn-fases-rival');
+  const btnPausaRival = document.getElementById('btn-pausa-rival');
   const pillTiempo = document.getElementById('pill-tiempo');
   const elTiempo = document.getElementById('hud-tiempo');
   const elMonedas = document.getElementById('hud-monedas');
+  const elMedSlots = [
+    document.getElementById('hud-med-1'),
+    document.getElementById('hud-med-2'),
+    document.getElementById('hud-med-3')
+  ];
+  const elRivalHud = document.getElementById('hud-rival');
   const elCombo = document.getElementById('hud-combo');
   const elControl = document.getElementById('hud-control');
   const elBrujula = document.getElementById('hud-brujula');
@@ -849,6 +867,7 @@ async function iniciar() {
     pantallaMundos.hidden = pantalla !== 'mundos';
     pantallaFases.hidden = pantalla !== 'fases';
     if (pantallaAleatoria) pantallaAleatoria.hidden = pantalla !== 'aleatoria';
+    if (pantallaConstructor) pantallaConstructor.hidden = pantalla !== 'constructor';
     const enJuego = pantalla === 'juego';
     modoActual = enJuego ? 'jugando' : 'menu';
     hud.hidden = !enJuego;
@@ -877,6 +896,7 @@ async function iniciar() {
     if (pantalla === 'mundos') renderizarMundos();
     if (pantalla === 'fases') renderizarFases(mundoActual.id);
     if (pantalla === 'aleatoria') renderizarPantallaAleatoria();
+    if (pantalla === 'constructor') renderizarConstructor();
     actualizarVisibilidadMovil();
   }
 
@@ -1187,10 +1207,12 @@ async function iniciar() {
           : `Objetivo: ${formatearTiempo(f.metaTiempo)}`;
       }
       const nGemasF = progreso.gemasFase(f.id);
+      const nMedF = progreso.medallonesFase(f.id).length;
       const tieneFantRec = !!progreso.obtenerFantasmaRecord(f.id);
       const medallaC = res && (res.contraMedalla || res.medallaContra);
       const iconoMed = medallaC === 'oro' ? '🥇' : medallaC === 'plata' ? '🥈' : (medallaC === 'bronce' ? '🥉' : '');
       const badges = [];
+      if (nMedF > 0) badges.push(`<span class="badge-fase medallon">🌟 ${nMedF}/3</span>`);
       if (nGemasF > 0) badges.push(`<span class="badge-fase gema">💎 ${nGemasF}</span>`);
       if (tieneFantRec) badges.push('<span class="badge-fase fantasma">👻 Récord</span>');
       if (iconoMed) badges.push(`<span class="badge-fase medalla">${iconoMed} ${medallaC}</span>`);
@@ -1293,6 +1315,176 @@ async function iniciar() {
     sonido.clic();
     abrirGeneradorAleatoria();
   });
+  const ETIQUETAS_RIVAL = { plata: 'Plata', oro: 'Oro', record: 'Tu récord' };
+  const ORDEN_RIVAL = ['plata', 'oro', 'record'];
+  function rivalTipoActual() {
+    const r = progreso.datos.rivalContra;
+    return ORDEN_RIVAL.includes(r) ? r : 'oro';
+  }
+  function actualizarBotonesRival() {
+    const txt = `👻 Rival: ${ETIQUETAS_RIVAL[rivalTipoActual()]}`;
+    if (btnFasesRival) btnFasesRival.textContent = txt;
+    if (btnPausaRival) btnPausaRival.textContent = txt;
+  }
+  function ciclarRivalContra() {
+    const idx = ORDEN_RIVAL.indexOf(rivalTipoActual());
+    const sig = ORDEN_RIVAL[(idx + 1) % ORDEN_RIVAL.length];
+    progreso.setPreferencias({ rivalContra: sig });
+    actualizarBotonesRival();
+    mostrarAviso(`👻 Rival de Contrarreloj: ${ETIQUETAS_RIVAL[sig]}`, 1500);
+    return sig;
+  }
+  actualizarBotonesRival();
+  btnFasesRival?.addEventListener('click', () => {
+    sonido.clic();
+    ciclarRivalContra();
+  });
+  btnPausaRival?.addEventListener('click', () => {
+    sonido.clic();
+    ciclarRivalContra();
+  });
+
+  const configConstructor = {
+    mundoId: 'aurora',
+    horaId: 'noche',
+    entorno: 'islas',
+    trazado: 'herradura',
+    bloques: ['aldea', 'salto_canon', 'castillo'],
+    dificultadId: 'media',
+    semilla: 6101
+  };
+  const listaBloquesConst = document.getElementById('lista-bloques-constructor');
+  const cadenaConst = document.getElementById('cadena-constructor');
+  const elConstCuentaBloques = document.getElementById('const-cuenta-bloques');
+  const selConstMundo = document.getElementById('sel-const-mundo');
+  const selConstHora = document.getElementById('sel-const-hora');
+  const selConstEntorno = document.getElementById('sel-const-entorno');
+  const selConstTrazado = document.getElementById('sel-const-trazado');
+  const selConstDif = document.getElementById('sel-const-dificultad');
+  const inpConstSemilla = document.getElementById('inp-const-semilla');
+  const btnConstNormal = document.getElementById('btn-const-normal');
+  const btnConstContra = document.getElementById('btn-const-contra');
+
+  function renderizarConstructor() {
+    if (!listaBloquesConst || !cadenaConst) return;
+    if (btnConstNormal) btnConstNormal.classList.toggle('activo', !modoContrarreloj);
+    if (btnConstContra) btnConstContra.classList.toggle('activo', modoContrarreloj);
+    if (selConstMundo) selConstMundo.value = configConstructor.mundoId;
+    if (selConstHora) selConstHora.value = configConstructor.horaId;
+    if (selConstEntorno) selConstEntorno.value = configConstructor.entorno;
+    if (selConstTrazado) selConstTrazado.value = configConstructor.trazado;
+    if (selConstDif) selConstDif.value = configConstructor.dificultadId;
+    if (inpConstSemilla) inpConstSemilla.value = String(configConstructor.semilla || 6101);
+    if (elConstCuentaBloques) elConstCuentaBloques.textContent = String(configConstructor.bloques.length);
+
+    listaBloquesConst.innerHTML = '';
+    const lleno = configConstructor.bloques.length >= 5;
+    for (const b of BLOQUES_CONSTRUCTOR) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip-bloque-const';
+      chip.disabled = lleno;
+      chip.dataset.bloqueId = b.id;
+      chip.innerHTML = `<span>${b.icono}</span><span>${b.nombre}</span>`;
+      chip.addEventListener('click', () => {
+        if (configConstructor.bloques.length >= 5) return;
+        sonido.clic();
+        configConstructor.bloques.push(b.id);
+        renderizarConstructor();
+      });
+      listaBloquesConst.appendChild(chip);
+    }
+
+    cadenaConst.innerHTML = '';
+    configConstructor.bloques.forEach((bId, idx) => {
+      const meta = BLOQUES_CONSTRUCTOR.find(x => x.id === bId) || { icono: '🧩', nombre: bId };
+      const tag = document.createElement('span');
+      tag.className = 'paso-cadena';
+      tag.innerHTML = `<span>${idx + 1}. ${meta.icono} ${meta.nombre}</span>`;
+      if (configConstructor.bloques.length > 2) {
+        const q = document.createElement('button');
+        q.type = 'button';
+        q.className = 'paso-cadena-quitar';
+        q.title = 'Quitar tramo';
+        q.textContent = '✕';
+        q.addEventListener('click', () => {
+          sonido.clic();
+          configConstructor.bloques.splice(idx, 1);
+          renderizarConstructor();
+        });
+        tag.appendChild(q);
+      }
+      cadenaConst.appendChild(tag);
+    });
+  }
+
+  function abrirConstructor(mundoId) {
+    if (mundoId) configConstructor.mundoId = mundoId;
+    mostrarPantalla('constructor');
+  }
+
+  function construirYJugarCustom(opts = {}) {
+    sonido.desbloquear();
+    const cfg = Object.assign({}, configConstructor, opts);
+    Object.assign(configConstructor, {
+      mundoId: cfg.mundoId,
+      horaId: cfg.horaId,
+      entorno: cfg.entorno,
+      trazado: cfg.trazado,
+      bloques: Array.isArray(cfg.bloques) ? cfg.bloques.slice() : configConstructor.bloques,
+      dificultadId: cfg.dificultadId,
+      semilla: Number(cfg.semilla) || configConstructor.semilla
+    });
+    const req = generarFaseCustom(configConstructor);
+    cargarFase(req.mundo, req.fase, true, {
+      contrarreloj: opts.contrarreloj != null ? !!opts.contrarreloj : modoContrarreloj
+    });
+    return req;
+  }
+
+  document.getElementById('btn-abrir-constructor')?.addEventListener('click', () => { sonido.clic(); abrirConstructor(); });
+  document.getElementById('btn-mundos-constructor')?.addEventListener('click', () => { sonido.clic(); abrirConstructor(); });
+  document.getElementById('btn-rand-constructor')?.addEventListener('click', () => { sonido.clic(); abrirConstructor(); });
+  document.getElementById('btn-constructor-volver')?.addEventListener('click', () => { sonido.clic(); mostrarPantalla('inicio'); });
+  document.getElementById('btn-const-limpiar')?.addEventListener('click', () => {
+    sonido.clic();
+    configConstructor.bloques = ['aldea', 'castillo'];
+    renderizarConstructor();
+  });
+  document.getElementById('btn-const-aleatorio')?.addEventListener('click', () => {
+    sonido.clic();
+    configConstructor.semilla = crearSemillaAleatoria();
+    const pool = BLOQUES_CONSTRUCTOR.map(b => b.id);
+    const n = 3 + Math.floor(Math.random() * 3);
+    configConstructor.bloques = Array.from({ length: n }, () => pool[Math.floor(Math.random() * pool.length)]);
+    renderizarConstructor();
+  });
+  document.getElementById('btn-const-tirar-semilla')?.addEventListener('click', () => {
+    sonido.clic();
+    configConstructor.semilla = crearSemillaAleatoria();
+    renderizarConstructor();
+  });
+  selConstMundo?.addEventListener('change', () => { sonido.clic(); configConstructor.mundoId = selConstMundo.value; });
+  selConstHora?.addEventListener('change', () => { sonido.clic(); configConstructor.horaId = selConstHora.value; });
+  selConstEntorno?.addEventListener('change', () => { sonido.clic(); configConstructor.entorno = selConstEntorno.value; });
+  selConstTrazado?.addEventListener('change', () => { sonido.clic(); configConstructor.trazado = selConstTrazado.value; });
+  selConstDif?.addEventListener('change', () => { sonido.clic(); configConstructor.dificultadId = selConstDif.value; });
+  inpConstSemilla?.addEventListener('input', () => {
+    const v = Number(inpConstSemilla.value);
+    if (Number.isFinite(v) && v > 0) configConstructor.semilla = Math.floor(v);
+  });
+  btnConstNormal?.addEventListener('click', () => { sonido.clic(); modoContrarreloj = false; actualizarBotonesModo(); renderizarConstructor(); });
+  btnConstContra?.addEventListener('click', () => { sonido.clic(); modoContrarreloj = true; actualizarBotonesModo(); renderizarConstructor(); });
+  document.getElementById('btn-const-copiar-enlace')?.addEventListener('click', () => {
+    sonido.clic();
+    const url = construirUrlFaseCustom(location.href.split('?')[0], configConstructor, modoContrarreloj);
+    copiarEnlaceUrl(url);
+  });
+  document.getElementById('btn-const-jugar')?.addEventListener('click', () => {
+    sonido.clic();
+    construirYJugarCustom();
+  });
+
   document.getElementById('btn-fases-aleatoria')?.addEventListener('click', () => {
     sonido.clic();
     abrirGeneradorAleatoria(mundoActual.id);
@@ -1425,9 +1617,34 @@ async function iniciar() {
     cascadasNivel = (esc.elementos || [])
       .filter(el => el.tipo === 'cortina_cascada')
       .map(el => ({ x: el.x, z: el.z }));
-    if (modoContrarreloj && !fase.aleatoria) {
-      const regFant = progreso.obtenerFantasmaRecord(fase.id);
-      if (regFant) visualizadorFantasmaRecord.iniciar(regFant);
+    if (modoContrarreloj) {
+      const modoRival = rivalTipoActual();
+      const regFant = (!fase.aleatoria || fase.esCustom) ? progreso.obtenerFantasmaRecord(fase.id) : null;
+      if (modoRival === 'record' && regFant) {
+        visualizadorFantasmaRecord.iniciar(regFant, { estilo: 'record', etiqueta: 'Tu récord' });
+      } else {
+        const baseT = fase.tiempoContra || Math.round((fase.metaTiempo || 100) * 0.72);
+        const factorRival = modoRival === 'plata' ? 0.92 : 0.76;
+        const tRival = Math.max(18, Math.round(baseT * factorRival));
+        const rutaIA = generarRutaRivalContrarreloj(esc, colisiones, E, tRival);
+        if (rutaIA) {
+          visualizadorFantasmaRecord.iniciar(rutaIA, {
+            estilo: modoRival === 'plata' ? 'plata' : 'oro',
+            etiqueta: modoRival === 'plata' ? 'Rival Plata' : 'Rival Oro'
+          });
+        }
+      }
+    }
+    if (elRivalHud) {
+      elRivalHud.hidden = !visualizadorFantasmaRecord.activo;
+      elRivalHud.classList.remove('delante', 'detras');
+      if (visualizadorFantasmaRecord.activo) {
+        elRivalHud.textContent = `👻 ${visualizadorFantasmaRecord.etiqueta || 'Rival'}`;
+      }
+    }
+    for (const med of colisiones.medallonesEstrella || []) {
+      const objM = escena3d.objetos.get(med.id);
+      if (objM) objM.visible = !med.recogida;
     }
     while (grupoAtaquesEnemigos.children.length) {
       grupoAtaquesEnemigos.remove(grupoAtaquesEnemigos.children[0]);
@@ -1447,11 +1664,13 @@ async function iniciar() {
     if (hudJefe) hudJefe.hidden = true;
     camara.reiniciarA(estado);
     const prefijoContra = modoContrarreloj ? '⏱ ' : '';
-    elFase.textContent = fase.aleatoria
-      ? `${prefijoContra}🎲 ${fase.nombre}`
-      : `${prefijoContra}${fase.id} · ${fase.nombre}`;
-    if (btnPausaOtraAleatoria) btnPausaOtraAleatoria.hidden = !fase.aleatoria;
-    if (btnContraOtraAleatoria) btnContraOtraAleatoria.hidden = !fase.aleatoria;
+    elFase.textContent = fase.esCustom
+      ? `${prefijoContra}🧱 ${fase.nombre}`
+      : fase.aleatoria
+        ? `${prefijoContra}🎲 ${fase.nombre}`
+        : `${prefijoContra}${fase.id} · ${fase.nombre}`;
+    if (btnPausaOtraAleatoria) btnPausaOtraAleatoria.hidden = !fase.aleatoria || !!fase.esCustom;
+    if (btnContraOtraAleatoria) btnContraOtraAleatoria.hidden = !fase.aleatoria || !!fase.esCustom;
     modalPausa.hidden = true;
     modalMeta.hidden = true;
     if (modalTiempoAgotado) modalTiempoAgotado.hidden = true;
@@ -1711,6 +1930,10 @@ async function iniciar() {
       const obj = escena3d.objetos.get(est.id);
       if (obj) obj.visible = !est.recogida;
     }
+    for (const med of colisiones.medallonesEstrella || []) {
+      const obj = escena3d.objetos.get(med.id);
+      if (obj) obj.visible = !med.recogida;
+    }
     for (const tir of colisiones.tirolinas || []) {
       const obj = escena3d.objetos.get(tir.id);
       const ud = obj?.children[0]?.userData || obj?.userData;
@@ -1958,6 +2181,33 @@ async function iniciar() {
       pillTiempo.classList.toggle('alerta-tiempo', enAlerta);
     }
     elMonedas.textContent = `${estado.monedasRecogidas} / ${colisiones.monedas.length}`;
+    for (let i = 0; i < 3; i++) {
+      const slot = elMedSlots[i];
+      if (!slot) continue;
+      const medObj = (colisiones.medallonesEstrella || []).find(m => m.indice === i + 1);
+      const ok = medObj ? !!medObj.recogida : i < (estado.medallonesRecogidos || 0);
+      slot.textContent = ok ? '★' : '☆';
+      slot.classList.toggle('ok', ok);
+    }
+    if (elRivalHud) {
+      if (visualizadorFantasmaRecord.activo) {
+        elRivalHud.hidden = false;
+        const posRiv = visualizadorFantasmaRecord.muestraEn(estado.tiempoNivel);
+        const pctJug = calcularProgresoRuta(estado, colisiones);
+        let pctRiv = Math.min(1, estado.tiempoNivel / Math.max(1, visualizadorFantasmaRecord.duracion));
+        if (posRiv && colisiones.eje) {
+          const fakeEst = { x: posRiv.x, z: posRiv.z };
+          pctRiv = calcularProgresoRuta(fakeEst, colisiones);
+        }
+        const delante = pctJug >= pctRiv - 0.01;
+        elRivalHud.classList.toggle('delante', delante);
+        elRivalHud.classList.toggle('detras', !delante);
+        const etq = visualizadorFantasmaRecord.etiqueta || 'Rival';
+        elRivalHud.textContent = `👻 ${etq} · ${delante ? 'Delante' : 'Detrás'}`;
+      } else {
+        elRivalHud.hidden = true;
+      }
+    }
     elControl.textContent = estado.puntoControl.orden > 0 ? `Control ${estado.puntoControl.orden}` : 'Salida';
     if (elBrujula && ultimoInfoGuia) {
       const dAng = ultimoInfoGuia.yawObjetivo - camara.yaw;
@@ -2132,6 +2382,23 @@ async function iniciar() {
           estado.modoContrarreloj
             ? '💎 ¡Gema secreta! +5 monedas, +4 s y Turbo'
             : '💎 ¡Gema secreta! +5 monedas y Turbo',
+          2200
+        );
+      } else if (ev && ev.tipo === 'medallon_estrella') {
+        const obj = escena3d.objetos.get(ev.id);
+        if (obj) obj.visible = false;
+        sonido.medallonEstrella();
+        particulas.destello(ev.x, ev.y, ev.z, '#fde047', 20);
+        particulas.ondaAerea(ev.x, ev.y - 0.2, ev.z, '#38bdf8');
+        vibrar([16, 22, 26]);
+        if (faseActual && !faseActual.aleatoria) {
+          progreso.registrarMedallonEstrella(faseActual.id, ev.indice);
+        }
+        const totalMed = (colisiones.medallonesEstrella || []).filter(m => m.recogida).length || ev.totalRecogidos || 1;
+        mostrarAviso(
+          estado.modoContrarreloj
+            ? `🌟 ¡Medallón Estrella (${totalMed}/3)! +5 monedas y +4 s`
+            : `🌟 ¡Medallón Estrella (${totalMed}/3)! +5 monedas`,
           2200
         );
       } else if (ev && ev.tipo === 'llave_cofre') {
@@ -2369,8 +2636,18 @@ async function iniciar() {
             }
           }
           const avisoFant = fantasmaGuardado ? '<div class="criterio-ok">👻 ¡Nuevo fantasma de récord guardado!</div>' : '';
-          bloqueContra = `<div class="criterio-ok">⏱ Contrarreloj superado · Medalla ${medalla} (+${formatearTiempo(estado.tiempoRestante)} sobrantes)</div>${avisoFant}`;
+          const rivalDur = visualizadorFantasmaRecord.activo ? visualizadorFantasmaRecord.duracion : null;
+          const etqRiv = visualizadorFantasmaRecord.etiqueta || 'Rival';
+          const avisoRival = rivalDur != null
+            ? (estado.tiempoNivel <= rivalDur
+              ? `<div class="criterio-ok">🏁 Superaste a ${etqRiv} (${formatearTiempo(rivalDur)})</div>`
+              : `<div class="criterio-no">👻 ${etqRiv} marcó ${formatearTiempo(rivalDur)}</div>`)
+            : '';
+          bloqueContra = `<div class="criterio-ok">⏱ Contrarreloj superado · Medalla ${medalla} (+${formatearTiempo(estado.tiempoRestante)} sobrantes)</div>${avisoRival}${avisoFant}`;
         }
+        const nMedMeta = (colisiones.medallonesEstrella || []).filter(m => m.recogida).length;
+        const totMedMeta = Math.max(3, (colisiones.medallonesEstrella || []).length || 3);
+        const lineaMedallones = `<div class="${nMedMeta >= totMedMeta ? 'criterio-ok' : 'criterio-no'}">${nMedMeta >= totMedMeta ? '✔' : '☆'} 🌟 Medallones Estrella (${nMedMeta} / ${totMedMeta})</div>`;
         document.getElementById('meta-estrellas-fila').innerHTML = textoEstrellas(res.estrellas);
         document.getElementById('meta-titulo').textContent = estado.modoContrarreloj
           ? `¡Contrarreloj: ${faseActual.nombre}!`
@@ -2390,6 +2667,7 @@ async function iniciar() {
         }
         document.getElementById('meta-criterios').innerHTML = `
           ${bloqueContra}
+          ${lineaMedallones}
           <div class="${res.estrellaMeta ? 'criterio-ok' : 'criterio-no'}">${res.estrellaMeta ? '✔' : '○'} ★ Alcanzar la cumbre</div>
           <div class="${res.estrellaMonedas ? 'criterio-ok' : 'criterio-no'}">${res.estrellaMonedas ? '✔' : '○'} ★ Monedas (${estado.monedasRecogidas} / ${res.reqMonedas} requeridas)</div>
           <div class="${res.estrellaTiempo ? 'criterio-ok' : 'criterio-no'}">${res.estrellaTiempo ? '✔' : '○'} ★ Tiempo objetivo (≤ ${formatearTiempo(faseActual.metaTiempo)})</div>
@@ -2433,6 +2711,15 @@ async function iniciar() {
   await gestorPersonaje.seleccionar(pjIniSeguro, trIniSeguro);
   if (params.get('diario') === '1') {
     iniciarDesafioDiario();
+  } else if (params.get('custom') === '1') {
+    const reqC = parsearFaseCustomUrl(params);
+    if (reqC) {
+      Object.assign(configConstructor, reqC.config);
+      cargarFase(reqC.mundo, reqC.fase, true, { contrarreloj: params.get('modo') === 'contrarreloj' });
+    } else {
+      cargarFase(MUNDOS[0], MUNDOS[0].fases[0], false);
+      mostrarPantalla('inicio');
+    }
   } else if (params.get('aleatoria')) {
     generarYJugarAleatoria({
       tipoId: params.get('aleatoria'),
@@ -2509,6 +2796,11 @@ async function iniciar() {
     cambiarLimiteFps,
     generarYJugarAleatoria,
     abrirGeneradorAleatoria,
+    abrirConstructor,
+    construirYJugarCustom,
+    generarFaseCustom,
+    parsearFaseCustomUrl,
+    ciclarRivalContra,
     cambiarPersonaje: id => {
       progreso.setPreferencias({ personajeId: id });
       return gestorPersonaje.seleccionar(id);
@@ -2733,13 +3025,44 @@ async function iniciar() {
 
       particulas.actualizar(dt);
       actualizarClimaAmbiental(dt, estado.x, estado.y, estado.z);
+      const jfAct = colisiones.jefe;
+      const enJefeAct = !!(jfAct && jfAct.despierto && jfAct.estado !== 'derrotado');
+      const enAldeaAct = !enJefeAct && (colisiones.estrellasAldea || []).some(
+        ea => !ea.recogida && Math.hypot(estado.x - ea.x, estado.z - ea.z) < 22
+      );
+      const pctAvanceMus = calcularProgresoRuta(estado, colisiones);
+      const enRectaFinalAct = !enJefeAct && pctAvanceMus >= 0.82;
       sonido.actualizarEstadoJuego({
         enMenu: false,
         pausado: finEnCurso,
         contrarreloj: estado.modoContrarreloj,
         tiempoRestante: estado.tiempoRestante,
-        turbo: estado.poderes.turbo > 0 || estado.enTobogan || estado.tTurboPad > 0
+        turbo: estado.poderes.turbo > 0 || estado.enTobogan || estado.tTurboPad > 0,
+        enJefe: enJefeAct,
+        enAldea: enAldeaAct,
+        enRectaFinal: enRectaFinalAct
       });
+      if (estado.tiempoNivel > 1.2 && (!elAviso || elAviso.hidden)) {
+        const guias = [
+          { arr: colisiones.canones, clave: 'canon', r: 9.0, msg: '💡 Cañón lejano: entra en la boca luminosa para cruzar al otro lado' },
+          { arr: colisiones.tirolinas, clave: 'tirolina', r: 7.0, msg: '💡 Tirolina: acércate al poste para deslizarte sobre el vacío' },
+          { arr: colisiones.corrientesTermicas, clave: 'termica', r: 7.0, msg: '💡 Corriente térmica: salta encima para subir planeando' },
+          { arr: colisiones.medallonesEstrella, clave: 'medallon', r: 10.5, msg: '🌟 Medallón Estrella: reúne los 3 de la fase para completarla al 100%' }
+        ];
+        for (const g of guias) {
+          if (!g.arr || !g.arr.length || progreso.guiaVista(g.clave)) continue;
+          const cerca = g.arr.some(it => {
+            const x = it.x != null ? it.x : it.x0;
+            const z = it.z != null ? it.z : it.z0;
+            return !it.recogida && Math.hypot(estado.x - x, estado.z - z) <= g.r;
+          });
+          if (cerca) {
+            progreso.marcarGuiaVista(g.clave);
+            mostrarAviso(g.msg, 2400);
+            break;
+          }
+        }
+      }
 
       escena3d.actualizarSombrasJugador(estado.x, estado.y, estado.z);
       escena3d.actualizar(dt, camera);

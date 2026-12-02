@@ -455,7 +455,9 @@ function plataformaNatural(el, ctx) {
           ? { clave: 'piedra', muro: '#cbd5e1', remate: '#f1f5f9', tela: '#0284c7' }
           : bioma === 'otono'
             ? { clave: 'piedra', muro: '#d6c7b2', remate: '#a8a29e', tela: '#d97706' }
-            : { clave: 'piedra', muro: '#e7e5e4', remate: '#cbd5e1', tela: '#b91c1c' };
+            : bioma === 'medieval'
+              ? { clave: 'piedra', muro: '#ded8ce', remate: '#a8a29e', tela: '#991b1b' }
+              : { clave: 'piedra', muro: '#e7e5e4', remate: '#cbd5e1', tela: '#b91c1c' };
     const matMuro = matPolyHaven(pal.clave, pal.muro);
     const matRemate = matPolyHaven('piedra', pal.remate);
     const matEstandarte = matPolyHaven('ropa_algodon', pal.tela, { side: THREE.DoubleSide, roughness: 0.78 });
@@ -614,6 +616,7 @@ function plataformaNatural(el, ctx) {
     const paletasToldo = bioma === 'nevado' ? [['#0284c7', '#f8fafc'], ['#0f766e', '#f1f5f9']]
       : bioma === 'desierto' ? [['#c2410c', '#fef3c7'], ['#b45309', '#fde68a']]
       : bioma === 'volcanico' ? [['#b91c1c', '#fcd34d'], ['#9a3412', '#fed7aa']]
+      : bioma === 'tropical' ? [['#06b6d4', '#fef3c7'], ['#f97316', '#ecfeff']]
       : [['#dc2626', '#fef9c3'], ['#2563eb', '#f8fafc'], ['#15803d', '#fef3c7']];
     const [colA, colB] = paletasToldo[h % paletasToldo.length];
     const texToldo = texturaRayas(colA, colB, 5);
@@ -1839,6 +1842,58 @@ registrarDibujo('gema_secreta', (el) => {
   return g;
 });
 
+registrarDibujo('medallon_estrella', (el) => {
+  const g = new THREE.Group();
+  const p = el.props || {};
+  const tam = p.tam || 1.15;
+  const col = p.color || '#facc15';
+  const piv = new THREE.Group();
+
+  const matOroEst = mat(col, {
+    emissive: '#d97706',
+    emissiveIntensity: 0.45,
+    metalness: 0.88,
+    roughness: 0.16
+  });
+  const matAura = new THREE.MeshBasicMaterial({
+    color: '#34d399',
+    transparent: true,
+    opacity: 0.72
+  });
+
+  const disco = malla(new THREE.CylinderGeometry(0.68 * tam, 0.68 * tam, 0.16 * tam, 24).rotateX(Math.PI / 2), matOroEst);
+  const bisel = malla(new THREE.TorusGeometry(0.68 * tam, 0.08 * tam, 10, 24), matOroEst);
+
+  // Estrella central en relieve por ambas caras
+  const sh = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? 0.44 * tam : 0.19 * tam;
+    const ang = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const x = Math.cos(ang) * r;
+    const y = Math.sin(ang) * r;
+    if (i === 0) sh.moveTo(x, y); else sh.lineTo(x, y);
+  }
+  sh.closePath();
+  const geoEstrella = new THREE.ExtrudeGeometry(sh, { depth: 0.24 * tam, bevelEnabled: false });
+  geoEstrella.translate(0, 0, -0.12 * tam);
+  const estrella = malla(geoEstrella, mat('#fef08a', { emissive: '#f59e0b', emissiveIntensity: 0.65, metalness: 0.72, roughness: 0.2 }));
+
+  const aroOrbita = new THREE.Mesh(new THREE.TorusGeometry(0.92 * tam, 0.045 * tam, 8, 28), matAura);
+  aroOrbita.rotation.x = Math.PI * 0.34;
+  aroOrbita.rotation.y = Math.PI * 0.22;
+
+  piv.add(disco, bisel, estrella, aroOrbita);
+  piv.position.y = 1.18;
+  piv.userData.girar = true;
+  piv.userData.flotar = true;
+  piv.userData.baseY = 1.18;
+  g.userData.animar = (t) => {
+    aroOrbita.rotation.z = t * 1.8;
+  };
+  g.add(piv);
+  return g;
+});
+
 registrarDibujo('aro_tiempo', (el) => {
   const g = new THREE.Group();
   const r = el.props.radio || 2.3;
@@ -2739,11 +2794,11 @@ registrarDibujo('torre_castillo', (el, ctx) => {
   const r = p.radio || 2.3;
   const alto = p.alto || 8.5;
   const clave = bioma === 'volcanico' ? 'islote_volcanico' : (bioma === 'desierto' ? 'islote_desierto' : 'piedra');
-  const tinte = bioma === 'volcanico' ? '#57534e' : (bioma === 'desierto' ? '#dfc198' : (bioma === 'nevado' ? '#cbd5e1' : '#e7e5e4'));
+  const tinte = bioma === 'volcanico' ? '#57534e' : (bioma === 'desierto' ? '#dfc198' : (bioma === 'nevado' ? '#cbd5e1' : (bioma === 'medieval' ? '#dfd8cc' : '#e7e5e4')));
   const matPiedra = matPolyHaven(clave, tinte);
   const matOscuro = matPolyHaven('piedra', bioma === 'volcanico' ? '#44403c' : '#94a3b8');
-  const matTeja = mat(bioma === 'volcanico' ? '#9a3412' : (bioma === 'nevado' ? '#334155' : (bioma === 'desierto' ? '#b45309' : '#b4532a')), { roughness: 0.58 });
-  const matTela = matPolyHaven('ropa_algodon', bioma === 'volcanico' ? '#ef4444' : (bioma === 'nevado' ? '#38bdf8' : '#dc2626'), { side: THREE.DoubleSide });
+  const matTeja = mat(bioma === 'volcanico' ? '#9a3412' : (bioma === 'nevado' ? '#334155' : (bioma === 'desierto' ? '#b45309' : (bioma === 'medieval' ? '#7f1d1d' : '#b4532a'))), { roughness: 0.58 });
+  const matTela = matPolyHaven('ropa_algodon', bioma === 'volcanico' ? '#ef4444' : (bioma === 'nevado' ? '#38bdf8' : (bioma === 'medieval' ? '#991b1b' : '#dc2626')), { side: THREE.DoubleSide });
   const matLuz = mat('#fde047', { emissive: '#f59e0b', emissiveIntensity: 1.4 });
   const matHierro = mat('#0f172a', { roughness: 0.4, metalness: 0.7 });
 
@@ -2818,12 +2873,59 @@ registrarDibujo('torre_castillo', (el, ctx) => {
     } else {
       const tejado = malla(new THREE.ConeGeometry(r * 1.24, 2.8, 14), esNieve ? matNieve : matTeja);
       tejado.position.y = alto + 1.85;
+      if (bioma === 'medieval') {
+        const alero = malla(new THREE.CylinderGeometry(r * 1.05, r * 1.48, 0.55, 8), matTeja);
+        alero.position.y = alto + 0.85;
+        g.add(alero);
+      }
       const mastil = malla(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6), matHierro);
       mastil.position.y = alto + 3.85;
       const band = malla(new THREE.PlaneGeometry(1.4, 0.78), matTela);
       band.position.set(0.7, alto + 4.15, 0);
       g.add(tejado, mastil, band);
     }
+  }
+  return g;
+});
+
+registrarDibujo('tramo_almena', (el) => {
+  const g = new THREE.Group();
+  const p = el.props || {};
+  const largo = p.largo || 6.4;
+  const alto = p.alto || 1.1;
+  const matMuro = matPolyHaven('piedra', '#ded8ce');
+  const matRemate = matPolyHaven('piedra', '#a8a29e');
+  const matMadera = matPolyHaven('madera', '#7c5333');
+  const matEstandarte = matPolyHaven('ropa_algodon', '#991b1b', { side: THREE.DoubleSide, roughness: 0.75 });
+  const matRibete = mat('#f59e0b', { roughness: 0.4, metalness: 0.6 });
+
+  // Zócalo que desciende por la ladera para que el lienzo de muralla asiente sólido
+  const baseM = malla(uvEnMetros(new THREE.BoxGeometry(0.68, 4.4, largo), 2.0), matMuro);
+  baseM.position.y = -2.0;
+  const peto = malla(uvEnMetros(new THREE.BoxGeometry(0.62, alto, largo), 1.8), matMuro);
+  peto.position.y = alto * 0.5;
+  const albardilla = malla(uvEnMetros(new THREE.BoxGeometry(0.74, 0.18, largo + 0.12), 1.6), matRemate);
+  albardilla.position.y = alto + 0.06;
+  g.add(baseM, peto, albardilla);
+
+  const nMer = Math.max(3, Math.floor(largo / 1.45));
+  for (let k = 0; k < nMer; k++) {
+    const zM = -largo * 0.41 + (k / Math.max(1, nMer - 1)) * (largo * 0.82);
+    const merlon = malla(uvEnMetros(new THREE.BoxGeometry(0.56, 0.58, 0.72), 1.2), matMuro);
+    merlon.position.set(0, alto + 0.42, zM);
+    const remM = malla(new THREE.BoxGeometry(0.64, 0.12, 0.78), matRemate);
+    remM.position.set(0, alto + 0.74, zM);
+    g.add(merlon, remM);
+  }
+  if (p.conEstandarte) {
+    const barra = malla(new THREE.CylinderGeometry(0.045, 0.045, 1.1, 6).rotateZ(Math.PI / 2), matMadera);
+    barra.position.set(0.35, alto * 0.6, 0);
+    const tela = malla(new THREE.PlaneGeometry(0.95, 1.8), matEstandarte);
+    tela.rotation.y = Math.PI * 0.5;
+    tela.position.set(0.55, alto * 0.6 - 0.95, 0);
+    const borde = malla(new THREE.BoxGeometry(0.05, 0.14, 0.98), matRibete);
+    borde.position.set(0.55, alto * 0.6 - 1.82, 0);
+    g.add(barra, tela, borde);
   }
   return g;
 });
@@ -2933,16 +3035,22 @@ registrarDibujo('jefe_bioma', (el) => {
   const esp = el.props.especie || 'golem';
   const clave = esp === 'titan_magma' ? 'islote_volcanico'
     : esp === 'escorpion' ? 'islote_desierto'
-    : esp === 'yeti' ? 'islote_nevado'
+    : (esp === 'yeti' || esp === 'espectro_aurora') ? 'islote_nevado'
     : 'piedra';
   const colorCuerpo = esp === 'caballero' ? '#475569'
     : esp === 'titan_magma' ? '#3f1d18'
     : esp === 'escorpion' ? '#d97706'
+    : esp === 'espectro_aurora' ? '#312e81'
+    : esp === 'coloso_coral' ? '#0d9488'
+    : esp === 'dragon_hierro' ? '#334155'
     : esp === 'yeti' ? '#e2e8f0'
     : '#65a30d';
   const colorNucleo = esp === 'caballero' ? '#ef4444'
     : esp === 'titan_magma' ? '#ff5400'
     : esp === 'escorpion' ? '#f59e0b'
+    : esp === 'espectro_aurora' ? '#34d399'
+    : esp === 'coloso_coral' ? '#fb7185'
+    : esp === 'dragon_hierro' ? '#f59e0b'
     : esp === 'yeti' ? '#38bdf8'
     : '#a3e635';
 
@@ -3849,30 +3957,48 @@ export class Escena3D {
     this.dirSol = sun.clone();
     const bioma = this.esc && this.esc.terreno && this.esc.terreno.bioma;
     const esVolcan = bioma === 'volcanico';
+    const esAurora = bioma === 'aurora';
     this.sol.intensity = (0.2 + 2.75 * dia + 0.22 * dorada) * (esVolcan ? 1.18 : 1);
     this.sol.color.set('#fff2dc')
       .lerp(new THREE.Color('#ffbe73'), dorada * 0.72)
       .lerp(new THREE.Color('#ff8e47'), ocaso * 0.85);
     if (esVolcan) this.sol.color.lerp(new THREE.Color('#ffdca8'), 0.35);
     if (dia < 0.05) this.sol.color.set('#8fa6d8');
+    if (esAurora && dia < 0.25) {
+      this.sol.intensity = 1.48;
+      this.sol.color.set('#bae6fd');
+    }
     if (this.contraLuz) {
       this.contraLuz.position.set(-sun.x * 80, Math.max(24, sun.y * 55 + 22), -sun.z * 80);
       this.contraLuz.intensity = (0.14 + 0.34 * dia) * (esVolcan ? 1.25 : 1);
       this.contraLuz.color.set(esVolcan ? '#ffb482' : '#9cc4ff').lerp(new THREE.Color('#ffd3a8'), dorada * 0.35);
+      if (esAurora && dia < 0.25) {
+        this.contraLuz.intensity = 0.65;
+        this.contraLuz.color.set('#34d399');
+      }
     }
     this.hemi.intensity = (0.24 + 0.84 * dia) * (esVolcan ? 1.42 : 1);
     this.vegetacion.setLuz(0.16 + 0.86 * dia);
-    if (this.pradera && this.pradera.setSol) this.pradera.setSol(sun, dia);
+    if (esAurora && dia < 0.25) {
+      this.hemi.intensity = 1.08;
+      this.vegetacion.setLuz(0.76);
+    }
+    if (this.pradera && this.pradera.setSol) this.pradera.setSol(sun, esAurora ? Math.max(dia, 0.55) : dia);
     this._entornoPendiente = true;
     const cieloDorado = new THREE.Color(esVolcan ? '#ffe4c4' : '#d6e6ff').lerp(new THREE.Color('#ffe0b5'), dorada * 0.65);
     this.hemi.color.copy(cieloDorado).lerp(new THREE.Color('#33406a'), 1 - dia);
-    const sueloHemi = bioma === 'nevado' ? '#8fa8c8' : bioma === 'desierto' ? '#9c7850' : bioma === 'otono' ? '#86623e' : esVolcan ? '#b86a42' : '#586c4c';
+    const sueloHemi = bioma === 'nevado' ? '#8fa8c8' : bioma === 'desierto' ? '#9c7850' : bioma === 'otono' ? '#86623e' : bioma === 'tropical' ? '#4ea898' : bioma === 'medieval' ? '#536b54' : esVolcan ? '#b86a42' : esAurora ? '#2e3b64' : '#586c4c';
     this.hemi.groundColor.set(sueloHemi).lerp(new THREE.Color('#161b26'), 1 - dia);
-    const nieblaDia = bioma === 'desierto' ? '#e7cfb0' : bioma === 'nevado' ? '#d8e3f0' : bioma === 'otono' ? '#e2cab0' : esVolcan ? '#e2baa0' : '#cddbe8';
+    if (esAurora && dia < 0.25) {
+      this.hemi.color.set('#7dd3fc');
+      this.hemi.groundColor.set('#283154');
+    }
+    const nieblaDia = bioma === 'desierto' ? '#e7cfb0' : bioma === 'nevado' ? '#d8e3f0' : bioma === 'otono' ? '#e2cab0' : bioma === 'tropical' ? '#bde8f2' : bioma === 'medieval' ? '#d4dde8' : esVolcan ? '#e2baa0' : esAurora ? '#1c2b4f' : '#cddbe8';
     const niebla = new THREE.Color(nieblaDia)
       .lerp(new THREE.Color('#f0c59b'), dorada * 0.52)
       .lerp(new THREE.Color('#e69f6e'), ocaso * 0.78)
       .lerp(new THREE.Color('#0c1220'), 1 - dia);
+    if (esAurora && dia < 0.25) niebla.set('#0e1936');
     this.scene.fog.color.copy(niebla);
     this.scene.background = niebla.clone();
     if (this.uDirSolAgua) this.uDirSolAgua.value.copy(sun).normalize();
@@ -3881,15 +4007,88 @@ export class Escena3D {
     if (this.matsAgua) {
       for (const m of this.matsAgua) {
         const esLv = m.userData?.u?.uEsLava?.value > 0.5;
-        m.envMapIntensity = esLv ? 0.22 : (0.48 + 0.78 * dia);
+        m.envMapIntensity = esLv ? 0.22 : (0.48 + 0.78 * (esAurora ? Math.max(dia, 0.55) : dia));
       }
     }
     this._dia = dia; this._ocaso = ocaso;
     if (this._ajustarLuzCielo) this._ajustarLuzCielo();
     this.cieloFoto.ajustar(dia, Math.max(ocaso, dorada * 0.55), sun, niebla);
     this._mostrarCielo();
-    this.renderer.toneMappingExposure = (0.32 + 0.26 * dia) * (esVolcan ? 1.2 : 1.04);
+    this.renderer.toneMappingExposure = (esAurora && dia < 0.25) ? 0.86 : ((0.32 + 0.26 * dia) * (esVolcan ? 1.2 : 1.04));
     this._colocarSol();
+  }
+  _asegurarCieloNocturno() {
+    if (this.grupoCieloNocturno) return this.grupoCieloNocturno;
+    const g = new THREE.Group();
+    g.name = 'CieloNocturno';
+    const nEst = 420;
+    const pos = new Float32Array(nEst * 3);
+    const col = new Float32Array(nEst * 3);
+    const palEst = [new THREE.Color('#ffffff'), new THREE.Color('#bae6fd'), new THREE.Color('#a7f3d0'), new THREE.Color('#ddd6fe')];
+    for (let i = 0; i < nEst; i++) {
+      const th = (i * 2.39996) % (Math.PI * 2);
+      const ph = Math.acos(0.06 + ((i * 0.61803) % 0.94));
+      const rad = 920;
+      pos[i * 3] = Math.sin(ph) * Math.cos(th) * rad;
+      pos[i * 3 + 1] = Math.cos(ph) * rad;
+      pos[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * rad;
+      const c = palEst[i % palEst.length];
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    const geoPts = new THREE.BufferGeometry();
+    geoPts.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geoPts.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const pts = new THREE.Points(geoPts, new THREE.PointsMaterial({
+      size: 5.5,
+      sizeAttenuation: true,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.92,
+      fog: false,
+      depthWrite: false
+    }));
+    g.add(pts);
+
+    const cv = document.createElement('canvas');
+    cv.width = 256; cv.height = 128;
+    const cx = cv.getContext('2d');
+    const gr = cx.createLinearGradient(0, 128, 0, 0);
+    gr.addColorStop(0.0, 'rgba(52, 211, 153, 0)');
+    gr.addColorStop(0.28, 'rgba(52, 211, 153, 0.72)');
+    gr.addColorStop(0.62, 'rgba(34, 211, 238, 0.48)');
+    gr.addColorStop(0.88, 'rgba(168, 85, 247, 0.28)');
+    gr.addColorStop(1.0, 'rgba(168, 85, 247, 0)');
+    cx.fillStyle = gr;
+    cx.fillRect(0, 0, 256, 128);
+    const texAur = new THREE.CanvasTexture(cv);
+    texAur.colorSpace = THREE.SRGBColorSpace;
+
+    const grupoAur = new THREE.Group();
+    const cortinas = [];
+    for (let k = 0; k < 3; k++) {
+      const matAur = new THREE.MeshBasicMaterial({
+        map: texAur,
+        transparent: true,
+        opacity: 0.56 - k * 0.1,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        fog: false
+      });
+      const angSpan = Math.PI * 1.15;
+      const geoAur = new THREE.CylinderGeometry(720 - k * 55, 760 - k * 55, 210 + k * 24, 36, 1, true, -angSpan * 0.5 + k * 0.65, angSpan);
+      const mallaAur = new THREE.Mesh(geoAur, matAur);
+      mallaAur.position.y = 260 + k * 28;
+      grupoAur.add(mallaAur);
+      cortinas.push({ malla: mallaAur, vel: 0.035 + k * 0.018, baseY: mallaAur.position.y });
+    }
+    this.grupoAuroras = grupoAur;
+    this._cortinasAurora = cortinas;
+    g.add(grupoAur);
+    g.visible = false;
+    this.grupoCieloNocturno = g;
+    this.scene.add(g);
+    return g;
   }
   // modo: 'foto' (fotos 360°, también 'auto' y por defecto) o 'procedural' (Sky de three.js con nubes calculadas)
   setCielo(modo) {
@@ -3900,8 +4099,17 @@ export class Escena3D {
   }
   _mostrarCielo() {
     const foto = this.modoCielo === 'foto';
-    this.cieloFoto.malla.visible = foto;
-    this.cielo.visible = !foto && (this._dia == null ? 1 : this._dia) > 0.02;
+    const bioma = this.esc && this.esc.terreno && this.esc.terreno.bioma;
+    const esNoche = (this._dia != null && this._dia < 0.14) || bioma === 'aurora';
+    this.cieloFoto.malla.visible = foto && !esNoche;
+    this.cielo.visible = !foto && !esNoche && (this._dia == null ? 1 : this._dia) > 0.02;
+    if (esNoche) {
+      const gn = this._asegurarCieloNocturno();
+      gn.visible = true;
+      if (this.grupoAuroras) this.grupoAuroras.visible = (bioma === 'aurora' || bioma === 'nevado');
+    } else if (this.grupoCieloNocturno) {
+      this.grupoCieloNocturno.visible = false;
+    }
   }
   // Fuerza de las sombras de nubes (0–1): con el cielo de fotos, siempre algo; con el calculado, según sus nubes; de
   // noche, nada. ambiente.sombrasNubes (0–1) la escala; false las quita.
@@ -4561,6 +4769,13 @@ export class Escena3D {
     const uT = this.terreno && this.terreno.material && this.terreno.material.userData.u;
     if (uT && uT.uTiempo) { uT.uTiempo.value = this.reloj; uT.uSombraNubes.value = this._sombraNubes(); }
     if (this.cielo.material.uniforms.time) this.cielo.material.uniforms.time.value = this.reloj;
+    if (this.grupoCieloNocturno && this.grupoCieloNocturno.visible) {
+      if (camara) this.grupoCieloNocturno.position.set(camara.position.x, 0, camara.position.z);
+      for (const ct of this._cortinasAurora || []) {
+        ct.malla.rotation.y = Math.sin(this.reloj * ct.vel) * 0.16;
+        ct.malla.position.y = ct.baseY + Math.sin(this.reloj * 0.25 + ct.baseY) * 14;
+      }
+    }
     for (const m of this.mezcladores) m.update(dt);
     if (this._monedasDatos && this._monedasDatos.length && this.monedasInst) {
       let hubo = false;

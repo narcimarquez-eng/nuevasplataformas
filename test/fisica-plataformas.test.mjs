@@ -10,17 +10,24 @@ import {
   calcularRumboGuia,
   calcularDistanciaSeguraCamara,
   calcularHitosBarraAvance,
-  calcularRutaFantasma
+  calcularRutaFantasma,
+  generarRutaRivalContrarreloj
 } from '../js/fisica-jugador.js';
 import { MUNDOS, todasLasFases, obtenerFase } from '../js/catalogo-mundos.js';
 import {
   TIPOS_FASE_ALEATORIA,
+  BLOQUES_CONSTRUCTOR,
+  HORAS_CONSTRUCTOR,
   generarFaseAleatoria,
+  generarFaseCustom,
   claveDiaActual,
   generarDesafioDelDia,
-  construirUrlFaseCompartida
+  construirUrlFaseCompartida,
+  construirUrlFaseCustom,
+  parsearFaseCustomUrl
 } from '../js/generador-fases.js';
 import { evaluarVictoria, GestorProgreso, CATALOGO_TRAJES, METADATOS_PERSONAJES, CATALOGO_ESTELAS, CATALOGO_LOGROS } from '../js/progreso.js';
+import { SistemaSonido } from '../js/sonido.js';
 
 function cargarEscenarioCore() {
   const codigo = fs.readFileSync(new URL('../vendor/mundos/js/escenario-core.js', import.meta.url), 'utf8');
@@ -176,10 +183,10 @@ function simularTramoHacia(estado, esc, colisiones, destino, opts = {}) {
   };
 }
 
-test('Las 25 fases oficiales (5 mundos × 5 fases, incluidos desafíos finales) son jugables y variadas', () => {
+test('Las 40 fases oficiales (8 mundos × 5 fases, incluidos desafíos finales) son jugables y variadas', () => {
   const todas = todasLasFases();
-  assert.equal(todas.length, 25);
-  assert.equal(todas.filter(x => x.fase.esDesafio).length, 5, 'Cada mundo debe tener exactamente 1 desafío final');
+  assert.equal(todas.length, 40);
+  assert.equal(todas.filter(x => x.fase.esDesafio).length, 8, 'Cada mundo debe tener exactamente 1 desafío final');
   const tiposUsados = new Set();
   const modosAldeaUsados = new Set();
   const firmas = new Set();
@@ -1662,7 +1669,7 @@ test('11. Bloque 1: salto en pared, agarre a cornisas, picado, mecanismos y jefe
     assert.ok(colD.jefe, `Desafío ${fDes.id} debe incluir jefe de bioma`);
     especiesJefe.add(colD.jefe.especie);
   }
-  assert.equal(especiesJefe.size, 5, 'Cada mundo debe tener su propio guardián en X-5');
+  assert.equal(especiesJefe.size, MUNDOS.length, 'Cada mundo debe tener su propio guardián en X-5');
 
   const esc15 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[4]);
   const col15 = prepararColisionesNivel(esc15, Escenario);
@@ -2096,4 +2103,139 @@ test('17. Bloque 8: cañón de largo alcance e isla secreta lejana, portal atajo
   }
   assert.equal(plVol.volteo.estadoVolteo, 'firme');
   assert.ok(plColg.colgante.angActual > 0.04, `El puente colgante debe balancearse al pisar fuera del centro (ang=${plColg.colgante.angActual.toFixed(3)})`);
+});
+
+test('Medallones Estrella (×3 por fase), 6º Mundo Aurora, Constructor URL, Rival IA Contrarreloj y Música adaptativa', () => {
+  const todas = todasLasFases();
+  for (const { mundo, fase } of todas) {
+    const esc = obtenerEscenarioFase(mundo, fase);
+    const meds = (esc.elementos || []).filter(e => e.tipo === 'medallon_estrella');
+    assert.equal(meds.length, 3, `La fase ${fase.id} debe incluir exactamente 3 Medallones Estrella`);
+    const indices = meds.map(m => m.props.indice).sort((a, b) => a - b);
+    assert.deepEqual(indices, [1, 2, 3], `Los índices de medallón en ${fase.id} deben ser 1, 2, 3`);
+  }
+
+  // Recogida física de medallón (+5 monedas y +4 s en Contrarreloj)
+  const escPlano = Escenario.crearVacio({ tam: 120, base: 0 });
+  const colMed = {
+    plataformas: [], aguas: [], lagos: [], monedas: [], potenciadores: [], obstaculos: [], criaturas: [],
+    rocasRodantes: [], trampasPinchos: [], proyectilesEnemigos: [], ondasEnemigas: [], pendulos: [],
+    geiseres: [], rastrillos: [], mecanismos: [], jefe: null, arosTiempo: [], estrellasAldea: [],
+    gemasSecretas: [], medallonesEstrella: [{ id: 'med_1', indice: 2, x: 0, y: 0.9, z: 0, radio: 1.6, recogida: false }],
+    corrientesTermicas: [], tirolinas: [], llavesCofre: [], cofresTesoro: [], zonasViento: [],
+    canones: [], portalesAtajo: [], checkpoints: [], toboganesPuntos: [], cuevas: [],
+    eje: [], tramos: [], ancho: 12, inicio: { x: 0, z: 0, y: 0, rotY: 0 }, meta: { x: 0, z: 60, y: 0, ancho: 8 }
+  };
+  const estMed = crearEstadoJugador(colMed, { contrarreloj: true, tiempoLimite: 30 });
+  const evMed = actualizarJugador(estMed, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, escPlano, colMed, Escenario);
+  assert.ok(evMed.some(e => e && e.tipo === 'medallon_estrella' && e.indice === 2), 'Debe emitir evento medallon_estrella');
+  assert.equal(estMed.medallonesRecogidos, 1);
+  assert.equal(estMed.monedasRecogidas, 5);
+  assert.ok(estMed.tiempoRestante > 33.8, `Debe sumar +4 s al recoger medallón en contrarreloj (${estMed.tiempoRestante})`);
+
+  // 6º Mundo Aurora + jefe Centinela de la Aurora
+  const mundo6 = MUNDOS.find(m => m.id === 'aurora');
+  assert.ok(mundo6, 'Debe existir el 6º mundo aurora');
+  assert.equal(mundo6.numero, 6);
+  assert.equal(mundo6.hora, 22.8);
+  assert.equal(mundo6.fases.length, 5);
+  const { mundo: m65, fase: f65 } = obtenerFase('6-5');
+  const esc65 = obtenerEscenarioFase(m65, f65);
+  assert.equal(esc65.juego.jefe?.especie, 'espectro_aurora', 'El desafío 6-5 debe invocar al Centinela de la Aurora');
+  assert.equal(esc65.juego.jefe?.nombre, 'Centinela de la Aurora');
+
+  // Constructor rápido + round-trip URL ?custom=1
+  assert.ok(BLOQUES_CONSTRUCTOR.length >= 8 && HORAS_CONSTRUCTOR.length === 4);
+  const custom = generarFaseCustom({
+    mundoId: 'aurora',
+    horaId: 'noche',
+    entorno: 'islas',
+    trazado: 'herradura',
+    bloques: ['aldea', 'salto_canon', 'castillo'],
+    dificultadId: 'media',
+    semilla: 6101
+  });
+  assert.equal(custom.fase.esCustom, true);
+  assert.equal(custom.mundo.bioma, 'aurora');
+  assert.equal(custom.fase.hora, 22.8);
+  assert.deepEqual(custom.fase.bloques, ['aldea', 'salto_canon', 'castillo']);
+  const urlC = construirUrlFaseCustom('http://localhost:4173/', custom.config, true);
+  assert.ok(urlC.includes('custom=1') && urlC.includes('modo=contrarreloj') && urlC.includes('bloques=aldea%2Csalto_canon%2Ccastillo'));
+  assert.equal(construirUrlFaseCompartida('http://localhost:4173/', custom.mundo, custom.fase, true), urlC);
+  const parsedC = parsearFaseCustomUrl(new URL(urlC).searchParams);
+  assert.ok(parsedC && parsedC.fase.esCustom);
+  assert.equal(parsedC.fase.semilla, 6101);
+  assert.deepEqual(parsedC.fase.bloques, ['aldea', 'salto_canon', 'castillo']);
+
+  // Rival IA precalculado en Contrarreloj
+  const esc11 = obtenerEscenarioFase(MUNDOS[0], MUNDOS[0].fases[0]);
+  const col11 = prepararColisionesNivel(esc11, Escenario);
+  const rivalIA = generarRutaRivalContrarreloj(esc11, col11, Escenario, 42);
+  assert.ok(rivalIA && rivalIA.tiempo > 0 && rivalIA.muestras.length >= 60);
+  assert.ok(rivalIA.muestras.every(m => m.length === 5 && m.every(Number.isFinite)));
+
+  // Música adaptativa (aurora, jefe, aldea, recta final)
+  const snd = new SistemaSonido(true, true);
+  snd.setTemaMusical('aurora');
+  assert.equal(snd.temaActual, 'aurora');
+  assert.equal(snd.temaBase, 'aurora');
+  snd.actualizarEstadoJuego({ enMenu: false, enJefe: true });
+  assert.equal(snd.temaActual, 'jefe');
+  snd.actualizarEstadoJuego({ enMenu: false, enJefe: false, enAldea: true });
+  assert.equal(snd.temaActual, 'aurora');
+  assert.ok(snd.factorTempo < 0.98, 'En aldea debe suavizar ligeramente el tempo');
+  snd.actualizarEstadoJuego({ enMenu: false, enJefe: false, enRectaFinal: true });
+  assert.ok(snd.factorTempo > 1.05, 'En la recta final debe impulsar el tempo');
+
+  // Persistencia de medallones y micro-guías en progreso
+  const prog = new GestorProgreso();
+  assert.equal(prog.registrarMedallonEstrella('1-1', 1), true);
+  assert.equal(prog.registrarMedallonEstrella('1-1', 1), false);
+  assert.equal(prog.registrarMedallonEstrella('1-1', 3), true);
+  assert.deepEqual(prog.medallonesFase('1-1'), [1, 3]);
+  assert.equal(prog.totalMedallonesEstrella(), 2);
+  assert.equal(prog.guiaVista('canon'), false);
+  assert.equal(prog.marcarGuiaVista('canon'), true);
+  assert.equal(prog.guiaVista('canon'), true);
+
+  // 7º Mundo: Archipiélago Cascada (islas, cascadas, agua turquesa y Coloso del Arrecife)
+  const mundo7 = MUNDOS.find(m => m.id === 'archipielago');
+  assert.ok(mundo7, 'Debe existir el 7º mundo archipielago');
+  assert.equal(mundo7.numero, 7);
+  assert.equal(mundo7.bioma, 'tropical');
+  assert.equal(mundo7.fases.length, 5);
+  for (const f7 of mundo7.fases) {
+    const esc7 = obtenerEscenarioFase(mundo7, f7);
+    assert.equal(esc7.terreno.bioma, 'tropical');
+    assert.equal(esc7.juego.entorno, 'islas', `La fase ${f7.id} debe tener entorno de islas`);
+    assert.equal(esc7.terreno.agua?.activa, true, `La fase ${f7.id} debe estar rodeada de agua activa`);
+  }
+  const { mundo: m71, fase: f71 } = obtenerFase('7-1');
+  const esc71 = obtenerEscenarioFase(m71, f71);
+  assert.ok(esc71.juego.tramos.some(t => t.tipo === 'cascada'), '7-1 debe incluir tramo de cascada');
+  assert.ok(esc71.elementos.some(e => e.tipo === 'cortina_cascada'), '7-1 debe generar cortina de cascada 3D');
+  const { mundo: m75, fase: f75 } = obtenerFase('7-5');
+  const esc75 = obtenerEscenarioFase(m75, f75);
+  assert.equal(esc75.juego.jefe?.especie, 'coloso_coral', '7-5 debe invocar al Coloso del Arrecife');
+  assert.equal(esc75.juego.jefe?.nombre, 'Coloso del Arrecife');
+  snd.setTemaMusical('tropical');
+  assert.equal(snd.temaActual, 'tropical');
+
+  // 8º Mundo: Gran Muralla Imperial (medieval con torres de muralla, almenas y montañas)
+  const mundo8 = MUNDOS.find(m => m.id === 'murallas');
+  assert.ok(mundo8, 'Debe existir el 8º mundo murallas');
+  assert.equal(mundo8.numero, 8);
+  assert.equal(mundo8.bioma, 'medieval');
+  assert.equal(mundo8.fases.length, 5);
+  const { mundo: m81, fase: f81 } = obtenerFase('8-1');
+  const esc81 = obtenerEscenarioFase(m81, f81);
+  assert.ok(esc81.elementos.filter(e => e.tipo === 'torre_castillo').length >= 6, '8-1 debe tener al menos 6 torreones vigía en la muralla');
+  assert.ok(esc81.elementos.filter(e => e.tipo === 'tramo_almena').length >= 8, '8-1 debe estar flanqueada por tramos almenados');
+  assert.ok(esc81.elementos.some(e => e.tipo === 'plataforma' && e.props.estilo === 'muralla_adarve'), '8-1 debe usar plataformas de adarve de muralla');
+  const { mundo: m85, fase: f85 } = obtenerFase('8-5');
+  const esc85 = obtenerEscenarioFase(m85, f85);
+  assert.equal(esc85.juego.jefe?.especie, 'dragon_hierro', '8-5 debe invocar al Guardián de la Gran Muralla');
+  assert.equal(esc85.juego.jefe?.nombre, 'Guardián de la Gran Muralla');
+  snd.setTemaMusical('medieval');
+  assert.equal(snd.temaActual, 'medieval');
 });

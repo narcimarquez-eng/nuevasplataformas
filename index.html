@@ -20,9 +20,9 @@
   <!-- Menú Principal -->
   <section id="pantalla-inicio" class="pantalla-menu">
     <div class="menu-caja inicio-caja">
-      <div class="badge-estrellas">★ <span id="inicio-estrellas">0 / 75</span></div>
+      <div class="badge-estrellas">★ <span id="inicio-estrellas">0 / 120</span></div>
       <h1>Nuevas Plataformas 3D</h1>
-      <p class="subtitulo">Sube de los valles a las cumbres por 5 mundos llenos de saltos, ríos, montañas y aldeanos.</p>
+      <p class="subtitulo">Sube de los valles a las cumbres por 8 mundos llenos de saltos, islas, cascadas, murallas y auroras.</p>
       <div class="acciones-inicio">
         <button id="btn-jugar-rapido" class="btn-primario btn-grande" type="button">▶ Jugar</button>
         <button id="btn-abrir-mundos" class="btn-secundario btn-grande" type="button">🌍 Mundos</button>
@@ -47,6 +47,7 @@
             <option value="30">30 FPS</option>
           </select>
         </label>
+        <button id="btn-abrir-constructor" class="btn-hud" type="button" title="Construye y comparte tu propia fase por bloques">🧱 Constructor</button>
         <button id="btn-ayuda-inicio" class="btn-hud" type="button" title="Más tiempo para saltar en bordes y planeo suave">✨ Ayuda: No</button>
         <button id="btn-musica-inicio" class="btn-hud" type="button">🎵 Música: Sí</button>
         <button id="btn-sonido-inicio" class="btn-hud" type="button">🔊 Sonido: Sí</button>
@@ -67,6 +68,7 @@
             <span>Probar todos los mundos</span>
           </label>
           <button id="btn-mundos-aleatoria" class="btn-hud" type="button">🎲 Aleatoria</button>
+          <button id="btn-mundos-constructor" class="btn-hud" type="button">🧱 Constructor</button>
           <button id="btn-mundos-personajes" class="btn-hud" type="button">👤 Personajes</button>
           <button id="btn-mundos-logros" class="btn-hud" type="button">🏅 Logros</button>
         </div>
@@ -89,6 +91,7 @@
             <button id="btn-modo-normal" class="btn-modo activo" type="button">Normal</button>
             <button id="btn-modo-contra" class="btn-modo" type="button">⏱ Contrarreloj</button>
           </div>
+          <button id="btn-fases-rival" class="btn-hud" type="button" title="Rival fantasma en Contrarreloj">👻 Rival: Oro</button>
           <button id="btn-fases-aleatoria" class="btn-hud" type="button">🎲 Aleatoria aquí</button>
           <button id="btn-fases-personajes" class="btn-hud" type="button">👤 Personajes</button>
         </div>
@@ -107,6 +110,7 @@
           <p class="subtitulo-compacto">Elige el estilo de recorrido, el bioma, la dificultad y genera un nivel al instante.</p>
         </div>
         <div class="cabecera-der">
+          <button id="btn-rand-constructor" class="btn-hud" type="button">🧱 Constructor</button>
           <button id="btn-aleatoria-sorpresa-top" class="btn-primario" type="button">⚡ ¡Sorpréndeme!</button>
         </div>
       </div>
@@ -137,6 +141,9 @@
               <option value="desierto">🏜 Cañones del Desierto</option>
               <option value="nieve">❄ Cumbres Nevadas</option>
               <option value="volcan">🌋 Caldera Volcánica</option>
+              <option value="aurora">🌌 Cumbres de Aurora</option>
+              <option value="archipielago">🏝 Archipiélago Cascada</option>
+              <option value="murallas">🏯 Gran Muralla Imperial</option>
             </select>
           </label>
 
@@ -186,6 +193,103 @@
     </div>
   </section>
 
+  <!-- Constructor Rápido de Fases Compartibles -->
+  <section id="pantalla-constructor" class="pantalla-menu" hidden>
+    <div class="panel-amplio panel-constructor">
+      <div class="cabecera-panel">
+        <button id="btn-constructor-volver" class="btn-hud" type="button">← Inicio</button>
+        <div>
+          <h2>Constructor rápido de fases</h2>
+          <p class="subtitulo-compacto">Encadena 2–5 bloques, elige bioma, luz y compártela con un enlace directo.</p>
+        </div>
+        <div class="cabecera-der">
+          <button id="btn-const-limpiar" class="btn-hud" type="button">↺ Limpiar</button>
+          <button id="btn-const-aleatorio" class="btn-hud" type="button">🎲 Azar</button>
+        </div>
+      </div>
+
+      <div class="cuerpo-constructor">
+        <div class="panel-bloques-const">
+          <div class="titulo-subpanel">1. Añade tramos (máx. 5)</div>
+          <div id="lista-bloques-constructor" class="rejilla-bloques-const"></div>
+          <div class="titulo-subpanel">Tu recorrido (<span id="const-cuenta-bloques">3</span> / 5)</div>
+          <div id="cadena-constructor" class="cadena-constructor"></div>
+        </div>
+
+        <div class="config-aleatoria config-constructor">
+          <label class="campo-rand">
+            <span>Mundo / Bioma</span>
+            <select id="sel-const-mundo">
+              <option value="aurora" selected>🌌 Cumbres de Aurora</option>
+              <option value="prado">🌿 Valle Verde</option>
+              <option value="otono">🍂 Bosques de Otoño</option>
+              <option value="desierto">🏜 Cañones del Desierto</option>
+              <option value="nieve">❄ Cumbres Nevadas</option>
+              <option value="volcan">🌋 Caldera Volcánica</option>
+              <option value="archipielago">🏝 Archipiélago Cascada</option>
+              <option value="murallas">🏯 Gran Muralla Imperial</option>
+            </select>
+          </label>
+          <label class="campo-rand">
+            <span>Momento del día</span>
+            <select id="sel-const-hora">
+              <option value="noche" selected>🌙 Noche / Aurora</option>
+              <option value="amanecer">🌅 Amanecer</option>
+              <option value="dia">☀ Mediodía</option>
+              <option value="atardecer">🌇 Atardecer</option>
+            </select>
+          </label>
+          <label class="campo-rand">
+            <span>Entorno</span>
+            <select id="sel-const-entorno">
+              <option value="islas" selected>🏝 Islas</option>
+              <option value="valle">🏔 Valle</option>
+              <option value="canon">🏜 Desfiladero</option>
+              <option value="descenso">⛷ Descenso</option>
+            </select>
+          </label>
+          <label class="campo-rand">
+            <span>Trazado</span>
+            <select id="sel-const-trazado">
+              <option value="herradura" selected>🧲 Herradura</option>
+              <option value="zigzag">🐍 Zigzag</option>
+              <option value="ese">〰 Curva en S</option>
+              <option value="espiral">🌀 Espiral</option>
+            </select>
+          </label>
+          <label class="campo-rand">
+            <span>Dificultad</span>
+            <select id="sel-const-dificultad">
+              <option value="facil">Fácil</option>
+              <option value="media" selected>Media</option>
+              <option value="dificil">Difícil</option>
+              <option value="extrema">Extrema</option>
+            </select>
+          </label>
+          <label class="campo-rand">
+            <span>Semilla</span>
+            <div class="fila-semilla">
+              <input id="inp-const-semilla" type="number" min="1" max="999999" value="6101">
+              <button id="btn-const-tirar-semilla" class="btn-hud" type="button" title="Nueva semilla">🎲</button>
+            </div>
+          </label>
+          <div class="campo-rand">
+            <span>Modo</span>
+            <div class="selector-modo-juego" role="group" aria-label="Modo constructor">
+              <button id="btn-const-normal" class="btn-modo activo" type="button">Normal</button>
+              <button id="btn-const-contra" class="btn-modo" type="button">⏱ Contrarreloj</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="acciones-aleatoria">
+        <button id="btn-const-copiar-enlace" class="btn-hud" type="button">🔗 Compartir enlace</button>
+        <button id="btn-const-jugar" class="btn-primario" type="button">▶ Construir y jugar</button>
+      </div>
+    </div>
+  </section>
+
   <!-- HUD superior en partida -->
   <header id="hud" class="hud" hidden>
     <div class="hud-izq">
@@ -198,7 +302,13 @@
         <span class="icono-moneda" aria-hidden="true"></span>
         <span id="hud-monedas">0 / 0</span>
       </div>
+      <div id="hud-medallones" class="pill pill-medallones" title="Medallones Estrella (3 por fase)">
+        <span id="hud-med-1" class="med-slot">☆</span>
+        <span id="hud-med-2" class="med-slot">☆</span>
+        <span id="hud-med-3" class="med-slot">☆</span>
+      </div>
       <div id="hud-combo" class="pill pill-combo" hidden>×2</div>
+      <div id="hud-rival" class="pill pill-rival" hidden>👻 Oro</div>
       <div class="pill pill-control" title="Último punto de control">
         <span class="icono">🚩</span>
         <span id="hud-control">Salida</span>
@@ -308,7 +418,7 @@
         <button id="btn-cerrar-personajes" class="btn-hud" type="button">✕</button>
       </div>
       <p class="subtitulo-compacto">Consigue ★ estrellas y 💰 monedas para desbloquear nuevos trajes y a Astro (teclas 1–6 en PC).</p>
-      <div id="personajes-tesoros" class="tesoros-modal">★ 0 / 75 · 💰 0 monedas · 💎 0 gemas · 🏆 0 desafíos</div>
+      <div id="personajes-tesoros" class="tesoros-modal">★ 0 / 120 · 💰 0 monedas · 💎 0 gemas · 🏆 0 desafíos</div>
       <div id="lista-personajes" class="rejilla-personajes"></div>
       <h3 class="subtitulo-seccion-modal">Ropa y accesorios</h3>
       <div id="lista-trajes" class="rejilla-trajes"></div>
@@ -354,6 +464,7 @@
         </label>
         <button id="btn-pausa-ayuda" class="btn-hud" type="button">✨ Modo ayuda: No</button>
         <button id="btn-pausa-personaje" class="btn-hud" type="button">👤 Personaje y ropa</button>
+        <button id="btn-pausa-rival" class="btn-hud" type="button">👻 Rival: Oro</button>
         <button id="btn-pausa-foto" class="btn-hud" type="button">📷 Modo foto</button>
         <button id="btn-pausa-mano" class="btn-hud" type="button">🖐 Mano móvil: Der.</button>
         <button id="btn-pausa-tam-movil" class="btn-hud" type="button">🔍 Botones: Normal</button>
