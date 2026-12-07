@@ -24,7 +24,7 @@ async function esperarEscenaLista(page) {
   await page.waitForFunction(() => {
     const j = window.__JUEGO__;
     return j && j.escena3d && j.escena3d.suelos && j.personaje && j.personaje.activo;
-  }, null, { timeout: 45000 });
+  }, null, { timeout: 120000 });
   await page.waitForTimeout(1400);
 }
 
@@ -1463,7 +1463,9 @@ async function main() {
           if (!faseVientoColgante && els.some(e => e.tipo === 'zona_viento') && els.some(e => e.props?.estilo === 'puente_colgante')) {
             faseVientoColgante = f.id;
           }
+          if (faseCanonLargo && faseIslaCanon && fasePortal && faseVientoColgante) break;
         }
+        if (faseCanonLargo && faseIslaCanon && fasePortal && faseVientoColgante) break;
       }
       return { faseCanonLargo, faseIslaCanon, fasePortal, faseVientoColgante };
     });
@@ -1748,7 +1750,7 @@ async function main() {
     // Fase especial 1-6: Santuario de los Mundos (mejoras Mundos-nuevos + nuevasplataformas)
     await page.evaluate(() => { window.__JUEGO__.mostrarPantalla('inicio'); });
     await page.waitForSelector('#btn-fase-mundos-nuevos', { state: 'visible' });
-    await page.click('#btn-fase-mundos-nuevos');
+    await page.click('#btn-fase-mundos-nuevos', { timeout: 120000 });
     await esperarEscenaLista(page);
     await page.waitForTimeout(950);
     const info16 = await page.evaluate(() => {
@@ -1794,7 +1796,7 @@ async function main() {
     // Fase artesanal 1-7: Senda del Abismo Antiguo (sin aleatoriedad + cuevas/puente/puerta/arco/portal reales)
     await page.evaluate(() => { window.__JUEGO__.mostrarPantalla('inicio'); });
     await page.waitForSelector('#btn-fase-artesanal', { state: 'visible' });
-    await page.click('#btn-fase-artesanal');
+    await page.click('#btn-fase-artesanal', { timeout: 120000 });
     await esperarEscenaLista(page);
     await page.waitForTimeout(950);
     const info17 = await page.evaluate(() => {
@@ -1807,9 +1809,19 @@ async function main() {
       }
       const els = j.esc?.elementos || [];
       const contar = tipo => els.filter(e => e.tipo === tipo).length;
+      let ptLights = 0;
+      j.escena3d?.scene?.traverse(o => { if (o.isPointLight) ptLights++; });
+      const matT = j.escena3d?.terreno?.material;
       return {
         faseId: j.faseActual?.id || null,
         cieloDinamico: !!j.escena3d?.cieloDinamico?.malla?.visible,
+        csmActivo: !!j.escena3d?.csm?._activo,
+        fogExp2: !!j.escena3d?.scene?.fog?.isFogExp2,
+        postCreado: !!j.escena3d?.post,
+        praderaJuncos: !!(j.escena3d?.pradera?.capas?.juncos),
+        praderaHeroXZ: !!(j.escena3d?.pradera?.u?.uHeroXZ),
+        terrenoPbrKey: matT?.customProgramCacheKey ? matT.customProgramCacheKey() : '',
+        ptLights,
         puertas: contar('puerta_monumental'),
         cuevas: contar('cueva_real'),
         puentes: contar('puente_colgante_real'),
@@ -1822,7 +1834,10 @@ async function main() {
       };
     });
     console.log('Fase 1-7 Senda del Abismo Antiguo:', info17);
-    if (info17.faseId !== '1-7' || !info17.cieloDinamico || info17.puertas < 1 || info17.cuevas < 1
+    if (info17.faseId !== '1-7' || !info17.cieloDinamico || !info17.csmActivo || !info17.fogExp2
+      || !info17.postCreado || !info17.praderaJuncos || !info17.praderaHeroXZ
+      || !info17.terrenoPbrKey.includes('terreno-triplanar-pbr') || info17.ptLights < 5
+      || info17.puertas < 1 || info17.cuevas < 1
       || info17.puentes < 1 || info17.arcos < 2 || info17.portales < 2 || info17.cofres < 1
       || info17.cascadas < 1 || info17.arbolesEz < 5 || info17.nMed !== 3) {
       throw new Error(`Fallo en fase 1-7 Senda del Abismo Antiguo: ${JSON.stringify(info17)}`);

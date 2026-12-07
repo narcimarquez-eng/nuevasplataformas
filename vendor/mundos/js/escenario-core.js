@@ -4626,11 +4626,11 @@
 
       // 1) Plaza de Salida + Puerta Monumental de Durin + Cueva Real Abovedada (z = -107 .. -54)
       ponerAbs('inicio', 0, -107, 14.0, {}, 0);
-      ponerAbs('hoguera', -5.4, -102, 14.0, { estilo: 'campamento', tam: 1.25, intensidad: 0, semilla: 11 }, 0);
-      ponerAbs('hoguera', 5.4, -102, 14.0, { estilo: 'campamento', tam: 1.25, intensidad: 0, semilla: 12 }, 0);
+      ponerAbs('hoguera', -5.4, -102, 14.0, { estilo: 'campamento', tam: 1.25, intensidad: 12, semilla: 11 }, 0);
+      ponerAbs('hoguera', 5.4, -102, 14.0, { estilo: 'campamento', tam: 1.25, intensidad: 12, semilla: 12 }, 0);
       ponerAbs('puerta_monumental', 0, -90, 14.0, {
         estilo: 'durin', ancho: 8.6, alto: 9.8, grosor: 2.2,
-        modoApertura: 'cercania', abierta: false, velocidad: 1.5, runasBrillo: 1.85, antorchas: false, semilla: 17
+        modoApertura: 'cercania', abierta: false, velocidad: 1.5, runasBrillo: 1.85, antorchas: true, semilla: 17
       }, 180, 'Puerta de Durin');
       ponerAbs('cueva_real', 0, -86, 14.0, {
         ancho: 10.4, alto: 7.8, fondo: 32, tunel: true,
@@ -4657,7 +4657,7 @@
       }, -90);
       ponerAbs('puente_colgante_real', 0, -32, 14.0, {
         estilo: 'cuerda', ancho: 4.4, largo: 24, flecha: 1.5,
-        antorchas: false, balanceo: true, semilla: 37
+        antorchas: true, balanceo: true, semilla: 37
       }, 0);
       // Monedas y aro siguiendo la curva parabólica de puente_colgante_real (y = 14 - 4*1.5*u*(1-u))
       for (const zP of [-40, -36, -32, -28, -24]) {
@@ -4729,9 +4729,9 @@
       ponerAbs('medallon_estrella', -6.6, 95.0, 22.6, { indice: 3, tam: 1.0 }, 0);
       ponerAbs('cristal_magico', -8.8, 97.5, 22.0, { color: 'esmeralda', tam: 1.65, cantidad: 8, brillo: 1.7, alcance: 20, semilla: 71 }, 25);
       ponerAbs('ruina', 13.0, 96.0, 22.0, { estilo: 'arco_roto', ancho: 11, alto: 8.5, musgo: 0.95, hiedra: true, escombros: true, semilla: 73 }, -42);
-      ponerAbs('monolito', -6.5, 100.5, 22.0, { estilo: 'obelisco_runico', tam: 1.4, colorRunas: '#4ae6ff', musgo: 0.8, luz: false, semilla: 75 }, 22);
-      ponerAbs('monolito', 6.5, 100.5, 22.0, { estilo: 'obelisco_runico', tam: 1.4, colorRunas: '#a78bfa', musgo: 0.8, luz: false, semilla: 76 }, -22);
-      ponerAbs('hoguera', 5.8, 98.5, 22.0, { estilo: 'brasero_piedra', tam: 1.3, intensidad: 0, semilla: 77 }, 0);
+      ponerAbs('monolito', -6.5, 100.5, 22.0, { estilo: 'obelisco_runico', tam: 1.4, colorRunas: '#4ae6ff', musgo: 0.8, luz: true, semilla: 75 }, 22);
+      ponerAbs('monolito', 6.5, 100.5, 22.0, { estilo: 'obelisco_runico', tam: 1.4, colorRunas: '#a78bfa', musgo: 0.8, luz: true, semilla: 76 }, -22);
+      ponerAbs('hoguera', 5.8, 98.5, 22.0, { estilo: 'brasero_piedra', tam: 1.3, intensidad: 12, semilla: 77 }, 0);
       ponerAbs('aro_tiempo', 0, 95.0, 23.1, { radio: 2.3, segundos: 5 }, 0);
       for (const zFin of [91.5, 94.5, 97.5, 100.5]) {
         ponerAbs('moneda', 0, zFin, 22.2, {}, 0);
@@ -5542,7 +5542,7 @@
       ponerElementoSantuario('arco_roca', Math.round(sMax * 0.62), 0, { vano: 26, alto: 14.5, grosor: 3.6, espesor: 2.4, semilla: 62 }, 0, alturaRutaEn(sMax * 0.62) - 1.2);
 
       // Puerta monumental y ruinas antiguas en terrazas laterales visibles desde inicio y ruta
-      ponerElementoSantuario('puerta_monumental', 15, -(ANCHO + 7.4), { estilo: 'durin', ancho: 7.4, alto: 9.2, grosor: 2.2, modoApertura: 'cercania', runasBrillo: 1.75, antorchas: false, semilla: 71 }, 58, alturaRutaEn(15) - 0.6);
+      ponerElementoSantuario('puerta_monumental', 15, -(ANCHO + 7.4), { estilo: 'durin', ancho: 7.4, alto: 9.2, grosor: 2.2, modoApertura: 'cercania', runasBrillo: 1.75, antorchas: true, semilla: 71 }, 58, alturaRutaEn(15) - 0.6);
       ponerElementoSantuario('ruina', 36, ANCHO + 8.5, { estilo: 'arco_roto', ancho: 11, alto: 8.2, musgo: 0.95, hiedra: true, escombros: true, semilla: 81 }, -35, alturaRutaEn(36) - 1.0);
       ponerElementoSantuario('ruina', Math.round(sMax * 0.45), -(ANCHO + 9.2), { estilo: 'columnata', ancho: 12, alto: 8.8, musgo: 0.85, hiedra: true, escombros: true, semilla: 82 }, 35, alturaRutaEn(sMax * 0.45) - 1.0);
 

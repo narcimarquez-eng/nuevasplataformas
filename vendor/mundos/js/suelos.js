@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 
 const E = window.Escenario;
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || globalThis.MUNDOS_ASSETS || '') : '') + r;
 
 // Fuentes de cada capa: { atlas: celda } o { foto: 'grupo/tNN' }
 export const CAPAS = [
@@ -37,46 +38,129 @@ export const CAPA_MATERIAL = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 7, 9
 export const CAPA_CAMINO = { tierra: [14, 4], grava: [13, 3.2], asfalto: [6, 3], piedra: [15, 3.5], arena: [4, 4], barro: [7, 4], nieve: [5, 4], adoquin: [12, 2.5] };
 const ESCALA_TERRENO = 4; // m por repetición en el terreno
 const GANANCIA_ROCA = { granito: 1.0, gris: 1.25, musgo: 1.25, estratos: 1.05, ocre: 1.2, oscura: 1.45 };
+// Rugosidad física base por capa (0..21): hielo/barro/asfalto más suaves, hierba/arena/tierra/roca más mates
+const RUGOSIDAD_CAPA = [
+  0.88, 0.90, 0.92, 0.84, 0.91, 0.72, 0.66, 0.48, 0.86, 0.88, 0.94, 0.34,
+  0.76, 0.86, 0.90, 0.78, 0.82, 0.84, 0.86, 0.82, 0.84, 0.80
+];
+// Fuerza del relieve normal por capa (más acusado en rocas, adoquines y grava)
+const RELIEVE_CAPA = [
+  2.2, 2.3, 2.8, 4.0, 2.0, 1.8, 2.2, 2.6, 3.8, 2.6, 3.0, 1.6,
+  3.8, 3.4, 3.0, 4.2, 4.4, 4.4, 4.0, 4.6, 4.2, 4.4
+];
 
 function cargarImagen(src) {
-  return new Promise((ok, mal) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => mal(new Error('No se pudo cargar ' + src)); im.src = src; });
+  return new Promise((ok, mal) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => mal(new Error('No se pudo cargar ' + src)); im.src = rutaMundos(src); });
 }
 
 let promesa = null;
-// Carga las texturas una vez: Promise<{ capas: DataArrayTexture, atlasCelda(i) → CanvasTexture }>
+// Carga las texturas una vez: Promise<{ capas: DataArrayTexture (RGB=albedo, A=altura), normales: DataArrayTexture (RG=normal, B=roughness, A=AO), atlasCelda(i) }>
 export function cargarSuelos(tam) {
   if (promesa) return promesa;
   tam = tam || 512;
   promesa = (async () => {
-    const atlas = await cargarImagen((globalThis.MUNDOS_ASSETS || 'vendor/mundos/') + 'assets/terreno/atlas.jpg');
+    const atlas = await cargarImagen('assets/terreno/atlas.jpg');
     const fotos = {};
-    await Promise.all(CAPAS.filter(c => c.foto).map(async c => { fotos[c.foto] = await cargarImagen((globalThis.MUNDOS_ASSETS || 'vendor/mundos/') + 'assets/texturas/' + c.foto + '.jpg'); }));
-    await Promise.all(CAPAS.filter(c => c.roca).map(async c => { fotos['roca/' + c.roca] = await cargarImagen((globalThis.MUNDOS_ASSETS || 'vendor/mundos/') + 'assets/rocas/' + c.roca + '.jpg'); }));
+    const normalesRoca = {};
+    await Promise.all(CAPAS.filter(c => c.foto).map(async c => { fotos[c.foto] = await cargarImagen('assets/texturas/' + c.foto + '.jpg'); }));
+    await Promise.all(CAPAS.filter(c => c.roca).map(async c => {
+      fotos['roca/' + c.roca] = await cargarImagen('assets/rocas/' + c.roca + '.jpg');
+      normalesRoca[c.roca] = await cargarImagen('assets/rocas/' + c.roca + '_n.jpg').catch(() => null);
+    }));
     const cv = document.createElement('canvas'); cv.width = cv.height = tam;
     const ctx = cv.getContext('2d', { willReadFrequently: true });
-    const datos = new Uint8Array(tam * tam * 4 * CAPAS.length);
+    const tamCapa = tam * tam * 4;
+    const datos = new Uint8Array(tamCapa * CAPAS.length);
+    const datosNorm = new Uint8Array(tamCapa * CAPAS.length);
+    const alturaTmp = new Float32Array(tam * tam);
     const celda = atlas.width / 10;
+
     CAPAS.forEach((c, i) => {
       ctx.clearRect(0, 0, tam, tam);
       if (c.atlas != null) ctx.drawImage(atlas, (c.atlas % 10) * celda, Math.floor(c.atlas / 10) * celda, celda, celda, 0, 0, tam, tam);
       else if (c.roca) {
-        // las fotos de roca tienen distinto brillo: se igualan (como en las rocas 3D) para que ninguna salga negra
         ctx.filter = 'brightness(' + (GANANCIA_ROCA[c.roca] || 1) + ')';
         ctx.drawImage(fotos['roca/' + c.roca], 0, 0, tam, tam);
         ctx.filter = 'none';
+      } else ctx.drawImage(fotos[c.foto], 0, 0, tam, tam);
+
+      const img = ctx.getImageData(0, 0, tam, tam).data;
+      const baseOff = i * tamCapa;
+      // 1) Calcula mapa de altura normalizado (luminancia + contraste local) y guárdalo en el canal Alpha de uCapas
+      let minL = 1, maxL = 0;
+      for (let k = 0; k < tam * tam; k++) {
+        const o = k * 4;
+        const l = (img[o] * 0.299 + img[o + 1] * 0.587 + img[o + 2] * 0.114) / 255;
+        alturaTmp[k] = l;
+        if (l < minL) minL = l;
+        if (l > maxL) maxL = l;
       }
-      else ctx.drawImage(fotos[c.foto], 0, 0, tam, tam);
-      datos.set(ctx.getImageData(0, 0, tam, tam).data, i * tam * tam * 4);
+      const invR = 1 / Math.max(0.08, maxL - minL);
+      for (let k = 0; k < tam * tam; k++) {
+        const o = k * 4;
+        const h = Math.max(0, Math.min(1, (alturaTmp[k] - minL) * invR));
+        alturaTmp[k] = h;
+        datos[baseOff + o] = img[o];
+        datos[baseOff + o + 1] = img[o + 1];
+        datos[baseOff + o + 2] = img[o + 2];
+        datos[baseOff + o + 3] = Math.round(h * 255); // canal A = altura para height-blending
+      }
+
+      // 2) Empaqueta PBR (R=normalX, G=normalY, B=roughness, A=AO de cavidad) en datosNorm
+      let normReal = null;
+      if (c.roca && normalesRoca[c.roca]) {
+        ctx.clearRect(0, 0, tam, tam);
+        ctx.drawImage(normalesRoca[c.roca], 0, 0, tam, tam);
+        normReal = ctx.getImageData(0, 0, tam, tam).data;
+      }
+      const roughBase = RUGOSIDAD_CAPA[i] != null ? RUGOSIDAD_CAPA[i] : 0.86;
+      const fuerza = RELIEVE_CAPA[i] != null ? RELIEVE_CAPA[i] : 2.8;
+      const hAt = (x, y) => alturaTmp[((y + tam) % tam) * tam + ((x + tam) % tam)];
+
+      for (let y = 0; y < tam; y++) {
+        for (let x = 0; x < tam; x++) {
+          const k = y * tam + x, o = k * 4;
+          const h = alturaTmp[k];
+          let nxB, nyB;
+          if (normReal) {
+            nxB = normReal[o];
+            nyB = normReal[o + 1];
+          } else {
+            const tl = hAt(x - 1, y - 1), t = hAt(x, y - 1), tr = hAt(x + 1, y - 1);
+            const l = hAt(x - 1, y), r = hAt(x + 1, y);
+            const bl = hAt(x - 1, y + 1), b = hAt(x, y + 1), br = hAt(x + 1, y + 1);
+            const dx = (tr + 2 * r + br) - (tl + 2 * l + bl);
+            const dy = (bl + 2 * b + br) - (tl + 2 * t + tr);
+            const nx = -dx * fuerza, ny = dy * fuerza, nz = 1.0;
+            const inv = 1 / Math.hypot(nx, ny, nz);
+            nxB = Math.round((nx * inv * 0.5 + 0.5) * 255);
+            nyB = Math.round((ny * inv * 0.5 + 0.5) * 255);
+          }
+          // Rugosidad modulada por micro-relieve (cavidades más mates, crestas ligeramente más pulidas)
+          const rough = Math.max(0.22, Math.min(0.99, roughBase + (0.5 - h) * 0.22));
+          // AO de cavidad derivado de la altura local
+          const ao = Math.max(0.42, Math.min(1.0, 0.58 + h * 0.42));
+          datosNorm[baseOff + o] = nxB;
+          datosNorm[baseOff + o + 1] = nyB;
+          datosNorm[baseOff + o + 2] = Math.round(rough * 255);
+          datosNorm[baseOff + o + 3] = Math.round(ao * 255);
+        }
+      }
     });
-    const tex = new THREE.DataArrayTexture(datos, tam, tam, CAPAS.length);
-    tex.format = THREE.RGBAFormat; tex.type = THREE.UnsignedByteType;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
-    tex.generateMipmaps = true; tex.anisotropy = 4;
-    // Sin espacio de color sRGB en la textura (algunas gráficas de móvil no generan mipmaps de capas sRGB):
-    // los colores se pasan a lineal en el shader
-    tex.colorSpace = THREE.NoColorSpace;
-    tex.needsUpdate = true;
+
+    const crearArrayTex = arr => {
+      const t = new THREE.DataArrayTexture(arr, tam, tam, CAPAS.length);
+      t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+      t.generateMipmaps = true; t.anisotropy = 4;
+      t.colorSpace = THREE.NoColorSpace;
+      t.needsUpdate = true;
+      return t;
+    };
+    const tex = crearArrayTex(datos);
+    const texNorm = crearArrayTex(datosNorm);
+
     const cacheCelda = {};
     const atlasCelda = i => {
       if (cacheCelda[i]) return cacheCelda[i];
@@ -85,24 +169,27 @@ export function cargarSuelos(tam) {
       const t = new THREE.CanvasTexture(c2); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       return (cacheCelda[i] = t);
     };
-    return { capas: tex, atlasCelda };
+    return { capas: tex, normales: texNorm, atlasCelda };
   })();
   promesa.catch(e => { console.warn('Texturas del suelo:', e); promesa = null; });
   return promesa;
 }
 
 // Trozo de GLSL común: muestra una capa dos veces a escalas distintas (rompe la repetición)
-// textureGrad con derivadas calculadas fuera de los bucles: dentro de un «if» las derivadas implícitas no están
-// definidas y algunas gráficas de móvil fallan.
+// Devuelve vec4(albedoLineal.rgb, altura) y soporta muestraPBR (RG=normal, B=roughness, A=AO)
 const GLSL_CAPA = /* glsl */`
   uniform highp sampler2DArray uCapas;
   vec3 aLineal(vec3 c) { return pow(c, vec3(2.2)); }
-  vec3 muestraCapa(float capa, vec2 uv, vec2 dx, vec2 dy) {
-    vec3 a = textureGrad(uCapas, vec3(uv, capa), dx, dy).rgb;
+  vec4 muestraCapaH(float capa, vec2 uv, vec2 dx, vec2 dy, float ruptura) {
+    vec4 a = textureGrad(uCapas, vec3(uv, capa), dx, dy);
+    if (ruptura < 0.5) return vec4(aLineal(a.rgb), a.a);
     mat2 giro = mat2(0.8, -0.6, 0.6, 0.8);
     vec2 uv2 = giro * uv * 0.37 + vec2(0.31, 0.17);
-    vec3 b = textureGrad(uCapas, vec3(uv2, capa), giro * dx * 0.37, giro * dy * 0.37).rgb;
-    return aLineal(mix(a, b, 0.42));
+    vec4 b = textureGrad(uCapas, vec3(uv2, capa), giro * dx * 0.37, giro * dy * 0.37);
+    return vec4(aLineal(mix(a.rgb, b.rgb, 0.42)), mix(a.a, b.a, 0.38));
+  }
+  vec3 muestraCapa(float capa, vec2 uv, vec2 dx, vec2 dy, float ruptura) {
+    return muestraCapaH(capa, uv, dx, dy, ruptura).rgb;
   }
   float ruidoSuelo(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -111,7 +198,7 @@ const GLSL_CAPA = /* glsl */`
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
   }`;
 
-// --- Terreno: mapa de mezcla (4 capas RGBA = 16 pesos por punto de la rejilla) ---
+// --- Terreno: mapa de mezcla (6 capas RGBA = 24 pesos por punto de la rejilla) ---
 export function crearMezcla(res) {
   const datos = new Uint8Array(res * res * 4 * CAPAS_MEZCLA);
   const t = new THREE.DataArrayTexture(datos, res, res, CAPAS_MEZCLA);
@@ -122,92 +209,324 @@ export function crearMezcla(res) {
   return t;
 }
 // Escribe en la mezcla el material de cada punto de la región (uno de los 24 canales a 255)
+const SIN_DETALLE = new Set([3, 7, 8, 9, 13]); // tierra de las sendas, asfalto, barro, grava, baldosa
 export function actualizarMezcla(mezcla, esc, reg, rango) {
-  const r = esc.terreno.res, d = mezcla.image.data, capa = r * r * 4;
+  const t = esc.terreno, r = t.res, d = mezcla.image.data, capa = r * r * 4, h = t.alturas, p = E.paso(esc);
+  const pon = (k, ci, w) => { const o = (ci >> 2) * capa + k * 4 + (ci & 3); d[o] = Math.min(255, d[o] + w); };
+  const CAPA_GRAVA = CAPA_MATERIAL[9], CAPA_SECA = CAPA_MATERIAL[2];
   for (let j = reg.j0; j <= reg.j1; j++) for (let i = reg.i0; i <= reg.i1; i++) {
     const k = j * r + i;
     for (let c = 0; c < CAPAS_MEZCLA; c++) { const o = c * capa + k * 4; d[o] = d[o + 1] = d[o + 2] = d[o + 3] = 0; }
-    const ci = CAPA_MATERIAL[E.materialEn(esc, i, j, rango)] ?? 0;
-    d[(ci >> 2) * capa + k * 4 + (ci & 3)] = 255;
+    const mat = E.materialEn(esc, i, j, rango), ci = CAPA_MATERIAL[mat] ?? 0;
+    pon(k, ci, 255);
+    if (SIN_DETALLE.has(mat) || mat >= 14 || i < 3 || j < 3 || i > r - 4 || j > r - 4) continue;
+    const s0 = E.pendienteIdx(esc, i, j);
+    if (s0 > 0.75) continue;
+    let pie = 0, sum = 0, n = 0;
+    for (const [a, b] of [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, 2], [2, -2], [-2, -2]]) {
+      const kk = (j + b) * r + i + a, dh = h[kk] - h[k];
+      if (dh > p * 2.5 && E.pendienteIdx(esc, i + a, j + b) > 0.9) pie = Math.max(pie, Math.min(1, (dh - p * 2.5) / (p * 4)));
+      sum += h[kk]; n++;
+    }
+    if (pie > 0) pon(k, CAPA_GRAVA, Math.round(200 * pie));
+    const cresta = h[k] - sum / n;
+    if ((mat === 1 || mat === 10) && cresta > 0.3) pon(k, CAPA_SECA, Math.round(Math.min(1, (cresta - 0.3) / 1.2) * 150));
   }
   mezcla.needsUpdate = true;
 }
 
-export function materialTerreno(suelos, mezcla, esc) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-  const u = { uCapas: { value: suelos.capas }, uMezcla: { value: mezcla }, uTam: { value: esc.terreno.tam }, uRes: { value: esc.terreno.res }, uEscala: { value: ESCALA_TERRENO },
-    uTiempo: { value: 0 }, uSombraNubes: { value: 0 } };
+// MEJORA 3: Terreno Triplanar PBR completo (normal + roughness + AO + mezcla por altura / height-blending)
+export function materialTerreno(suelos, mezcla, esc, opts) {
+  const baja = opts && opts.calidad === 'baja';
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  const u = {
+    uCapas: { value: suelos.capas },
+    uCapasNorm: { value: suelos.normales },
+    uMezcla: { value: mezcla },
+    uTam: { value: esc.terreno.tam },
+    uRes: { value: esc.terreno.res },
+    uEscala: { value: ESCALA_TERRENO },
+    uTiempo: { value: 0 },
+    uSombraNubes: { value: 0 },
+    uPbrActivo: { value: 1 },
+    uRuptura: { value: 1 },
+    uReboteActivo: { value: 1 },
+    uDirSol: { value: new THREE.Vector3(0.3, 0.8, 0.3) },
+    uRebote: { value: new THREE.Color('#5a4636') },
+    uNumCuevas: { value: 0 },
+    uCuevaPos: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+    uCuevaDim: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1, 1, 1, 0)) },
+    uNumCuevaCams: { value: 0 },
+    uCuevaCamPos: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 1)) },
+    uCuevaCamH: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }
+  };
   m.userData.u = u;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
+    if (!baja) sh.defines = Object.assign(sh.defines || {}, { DETALLE_ROCA: 1 });
     sh.vertexShader = 'varying vec3 vPosMundo;\nvarying vec3 vNormMundo;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vPosMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;\n vNormMundo = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = `varying vec3 vPosMundo; varying vec3 vNormMundo;
       uniform highp sampler2DArray uMezcla;
-      uniform float uTam, uRes, uEscala, uTiempo, uSombraNubes;
+      uniform highp sampler2DArray uCapasNorm;
+      uniform float uTam, uRes, uEscala, uTiempo, uSombraNubes, uPbrActivo, uRuptura, uReboteActivo;
+      uniform highp float uNumCuevas;
+      uniform highp vec4 uCuevaPos[8];
+      uniform highp vec4 uCuevaDim[8];
+      uniform highp float uNumCuevaCams;
+      uniform highp vec4 uCuevaCamPos[24];
+      uniform highp vec4 uCuevaCamH[6];
+      uniform vec3 uDirSol, uRebote;
+      vec3 tNormPert;
+      float tRoughPbr;
       ${GLSL_CAPA}
+      vec4 muestraPBR(float capa, vec2 uv, vec2 dx, vec2 dy, float ruptura) {
+        vec4 a = textureGrad(uCapasNorm, vec3(uv, capa), dx, dy);
+        if (ruptura < 0.5) return a;
+        mat2 giro = mat2(0.8, -0.6, 0.6, 0.8);
+        vec2 uv2 = giro * uv * 0.37 + vec2(0.31, 0.17);
+        vec4 b = textureGrad(uCapasNorm, vec3(uv2, capa), giro * dx * 0.37, giro * dy * 0.37);
+        return mix(a, b, 0.35);
+      }
+      void top4Capa(float idx, float w, inout vec4 idx4, inout vec4 w4) {
+        if (w <= 0.015) return;
+        if (w > w4.x) {
+          idx4 = vec4(idx, idx4.xyz);
+          w4 = vec4(w, w4.xyz);
+        } else if (w > w4.y) {
+          idx4.yzw = vec3(idx, idx4.yz);
+          w4.yzw = vec3(w, w4.yz);
+        } else if (w > w4.z) {
+          idx4.zw = vec2(idx, idx4.z);
+          w4.zw = vec2(w, w4.z);
+        } else if (w > w4.w) {
+          idx4.w = idx;
+          w4.w = w;
+        }
+      }
+      void muestrearCapaTri(float idx, vec3 tri, vec2 uvY, vec2 dxY, vec2 dyY, vec2 uvX, vec2 dxX, vec2 dyX, vec2 uvZ, vec2 dxZ, vec2 dyZ, out vec4 ch, out vec3 nPertL, out vec4 np) {
+        ch = vec4(0.0);
+        np = vec4(0.5, 0.5, 0.9, 1.0);
+        nPertL = vec3(0.0);
+        if (tri.y > 0.02) {
+          ch += muestraCapaH(idx, uvY, dxY, dyY, uRuptura) * tri.y;
+          if (uPbrActivo > 0.5) {
+            vec4 py = muestraPBR(idx, uvY, dxY, dyY, uRuptura);
+            np += py * tri.y;
+            vec2 g = (py.rg * 2.0 - 1.0) * tri.y;
+            nPertL += vec3(g.x, 0.0, g.y);
+          }
+        }
+        if (tri.x > 0.02) {
+          ch += muestraCapaH(idx, uvX, dxX, dyX, uRuptura) * tri.x;
+          if (uPbrActivo > 0.5) {
+            vec4 px = muestraPBR(idx, uvX, dxX, dyX, uRuptura);
+            np += px * tri.x;
+            vec2 g = (px.rg * 2.0 - 1.0) * tri.x;
+            nPertL += vec3(0.0, g.y, g.x);
+          }
+        }
+        if (tri.z > 0.02) {
+          ch += muestraCapaH(idx, uvZ, dxZ, dyZ, uRuptura) * tri.z;
+          if (uPbrActivo > 0.5) {
+            vec4 pz = muestraPBR(idx, uvZ, dxZ, dyZ, uRuptura);
+            np += pz * tri.z;
+            vec2 g = (pz.rg * 2.0 - 1.0) * tri.z;
+            nPertL += vec3(g.x, g.y, 0.0);
+          }
+        }
+        if (uPbrActivo <= 0.5) np = vec4(0.5, 0.5, 0.94, 1.0);
+        else np -= vec4(0.5, 0.5, 0.9, 1.0);
+      }
     ` + sh.fragmentShader
       .replace('#include <map_fragment>', `
-      float hMicroSuelo = 0.5;
-      float fParedSuelo = 0.0;
+      if (uNumCuevas > 0.5) {
+        for (int ci = 0; ci < 8; ci++) {
+          if (float(ci) >= uNumCuevas) break;
+          highp vec4 cp = uCuevaPos[ci];
+          highp vec4 cd = uCuevaDim[ci];
+          highp vec2 dC = vPosMundo.xz - cp.xz;
+          highp float cs = cos(cp.w), sn = sin(cp.w);
+          highp float lx = dC.x * cs - dC.y * sn;
+          highp float lz = dC.x * sn + dC.y * cs;
+          highp float zMin = cd.w > 0.5 ? (-cd.z - 0.85) : (-cd.z + 0.35);
+          if (lz <= 1.65 && lz >= zMin && abs(lx) < cd.x * 1.04) {
+            highp float uC = lx / max(0.5, cd.x * 1.04);
+            highp float yTecho = cd.w > 1.5
+              ? (cp.y + cd.y * (0.64 + 0.42 * pow(max(0.0, 1.0 - abs(uC)), 0.72)))
+              : (cp.y + cd.y * 1.06 * pow(max(0.0, 1.0 - uC * uC), 0.50));
+            if (vPosMundo.y >= cp.y - 0.85 && vPosMundo.y <= yTecho) discard;
+          }
+        }
+      }
+      if (uNumCuevaCams > 0.5) {
+        for (int ci = 0; ci < 24; ci++) {
+          if (float(ci) >= uNumCuevaCams) break;
+          highp vec4 cc = uCuevaCamPos[ci];
+          highp float dd = length(vPosMundo.xz - cc.xz);
+          if (dd < cc.w * 1.04) {
+            highp float uR = dd / max(0.5, cc.w * 1.04);
+            int pIdx = ci / 4;
+            int sub = ci - pIdx * 4;
+            highp vec4 hPack = uCuevaCamH[pIdx];
+            highp float rawH = sub == 0 ? hPack.x : (sub == 1 ? hPack.y : (sub == 2 ? hPack.z : hPack.w));
+            highp float hCam = abs(rawH);
+            highp float yT = rawH < 0.0
+              ? (cc.y + hCam * (0.66 + 0.40 * pow(max(0.0, 1.0 - uR), 0.72)))
+              : (cc.y + hCam * 1.05 * pow(max(0.0, 1.0 - uR * uR), 0.48));
+            if (vPosMundo.y >= cc.y - 0.85 && vPosMundo.y <= yT) discard;
+          }
+        }
+      }
+      tNormPert = vec3(0.0);
+      tRoughPbr = 0.94;
       {
-        // borde de las manchas irregular + detalle multiescala y micro-relieve de montaña
         vec2 q = vPosMundo.xz;
-        vec2 ruido = vec2(ruidoSuelo(q * 0.21), ruidoSuelo(q * 0.21 + 17.3)) - 0.5;
+        vec2 ruido = (vec2(ruidoSuelo(q * 0.21), ruidoSuelo(q * 0.21 + 17.3)) - 0.5) * uRuptura;
         vec2 su = (q + uTam * 0.5) / uTam * (uRes - 1.0) / uRes + 0.5 / uRes + ruido * 1.4 / uRes;
         vec4 w0 = texture(uMezcla, vec3(su, 0.0)), w1 = texture(uMezcla, vec3(su, 1.0)), w2 = texture(uMezcla, vec3(su, 2.0)), w3 = texture(uMezcla, vec3(su, 3.0));
         vec4 w4 = texture(uMezcla, vec3(su, 4.0)), w5 = texture(uMezcla, vec3(su, 5.0));
-        float pesos[24] = float[24](w0.r, w0.g, w0.b, w0.a, w1.r, w1.g, w1.b, w1.a, w2.r, w2.g, w2.b, w2.a, w3.r, w3.g, w3.b, w3.a,
-          w4.r, w4.g, w4.b, w4.a, w5.r, w5.g, w5.b, w5.a);
-        vec2 tuv = q / uEscala;
-        vec2 tdx = dFdx(tuv), tdy = dFdy(tuv);
-        vec3 acc = vec3(0.0); float tot = 0.0;
+
+        // Proyección Triplanar completa (ejes X, Y, Z) para eliminar cualquier estiramiento en acantilados y laderas
         vec3 nW = normalize(vNormMundo);
+        vec3 tri = pow(abs(nW), vec3(4.0));
+        tri /= max(1e-4, tri.x + tri.y + tri.z);
         float pared = smoothstep(0.38, 0.72, 1.0 - abs(nW.y));
-        fParedSuelo = pared;
-        vec2 uvX = vPosMundo.zy / uEscala, uvZ = vPosMundo.xy / uEscala;
-        vec2 dxX = dFdx(uvX), dyX = dFdy(uvX), dxZ = dFdx(uvZ), dyZ = dFdy(uvZ);
-        float bx = abs(nW.x), bz = abs(nW.z); float bs = max(1e-4, bx + bz); bx /= bs; bz /= bs;
-        for (int i = 0; i < 24; i++) { float w = pesos[i]; if (w > 0.01) { w = w * w;
-          vec3 c = muestraCapa(float(i), tuv, tdx, tdy);
-          if (pared > 0.01) c = mix(c, muestraCapa(float(i), uvX, dxX, dyX) * bx + muestraCapa(float(i), uvZ, dxZ, dyZ) * bz, pared);
-          acc += c * w; tot += w; } }
-        vec3 baseTex = tot > 0.0 ? acc / tot : vec3(0.5);
-        // Grano cercano fino + fracturas de roca y estratos montañosos
-        float distVista = length(vViewPosition);
-        float cerca = 1.0 - smoothstep(14.0, 62.0, distVista);
-        float granoFino = (ruidoSuelo(q * 2.4) * 0.6 + ruidoSuelo(q * 5.8 + 11.2) * 0.4) - 0.5;
-        float grietaRoca = ruidoSuelo(q * 0.18 + vPosMundo.y * 0.26) * 0.62 + ruidoSuelo(q * 0.58 - vPosMundo.y * 0.44) * 0.38;
-        float estrato = 0.82 + 0.24 * smoothstep(-0.42, 0.42, sin(vPosMundo.y * 0.58 + ruidoSuelo(q * 0.035) * 5.0)) + 0.07 * sin(vPosMundo.y * 2.2);
-        baseTex *= 1.0 + granoFino * 0.16 * cerca;
-        baseTex *= mix(1.0, estrato * (0.82 + 0.32 * grietaRoca), pared);
-        diffuseColor.rgb *= baseTex;
-        hMicroSuelo = dot(baseTex, vec3(0.333)) + grietaRoca * pared * 0.42 + granoFino * 0.22 * cerca;
-        // sombras de las nubes que pasan
+
+        vec2 uvY = q / uEscala;
+        vec2 uvX = vPosMundo.zy / uEscala;
+        vec2 uvZ = vPosMundo.xy / uEscala;
+        vec2 dxY = dFdx(uvY), dyY = dFdy(uvY);
+        vec2 dxX = dFdx(uvX), dyX = dFdy(uvX);
+        vec2 dxZ = dFdx(uvZ), dyZ = dFdy(uvZ);
+
+        // Selección escalar de las 4 capas de mayor peso antes de muestrear texturas
+        vec4 idx4 = vec4(0.0);
+        vec4 w4Top = vec4(0.0);
+        top4Capa(0.0,  w0.r, idx4, w4Top); top4Capa(1.0,  w0.g, idx4, w4Top); top4Capa(2.0,  w0.b, idx4, w4Top); top4Capa(3.0,  w0.a, idx4, w4Top);
+        top4Capa(4.0,  w1.r, idx4, w4Top); top4Capa(5.0,  w1.g, idx4, w4Top); top4Capa(6.0,  w1.b, idx4, w4Top); top4Capa(7.0,  w1.a, idx4, w4Top);
+        top4Capa(8.0,  w2.r, idx4, w4Top); top4Capa(9.0,  w2.g, idx4, w4Top); top4Capa(10.0, w2.b, idx4, w4Top); top4Capa(11.0, w2.a, idx4, w4Top);
+        top4Capa(12.0, w3.r, idx4, w4Top); top4Capa(13.0, w3.g, idx4, w4Top); top4Capa(14.0, w3.b, idx4, w4Top); top4Capa(15.0, w3.a, idx4, w4Top);
+        top4Capa(16.0, w4.r, idx4, w4Top); top4Capa(17.0, w4.g, idx4, w4Top); top4Capa(18.0, w4.b, idx4, w4Top); top4Capa(19.0, w4.a, idx4, w4Top);
+        top4Capa(20.0, w5.r, idx4, w4Top); top4Capa(21.0, w5.g, idx4, w4Top); top4Capa(22.0, w5.b, idx4, w4Top); top4Capa(23.0, w5.a, idx4, w4Top);
+
+        vec3 accCol = vec3(0.0);
+        vec3 accNorm = vec3(0.0);
+        float accRough = 0.0;
+        float accAO = 0.0;
+        float totW = 0.0;
+
+        float maxScore = -1.0;
+        vec3 c0 = vec3(0.0), c1 = vec3(0.0), c2 = vec3(0.0), c3 = vec3(0.0);
+        vec3 n0 = vec3(0.0), n1 = vec3(0.0), n2 = vec3(0.0), n3 = vec3(0.0);
+        float r0 = 0.94, r1 = 0.94, r2 = 0.94, r3 = 0.94;
+        float ao0 = 1.0, ao1 = 1.0, ao2 = 1.0, ao3 = 1.0;
+        float s0 = -10.0, s1 = -10.0, s2 = -10.0, s3 = -10.0;
+
+        vec4 chTmp, npTmp;
+        vec3 nPertTmp;
+        if (w4Top.x > 0.015) {
+          muestrearCapaTri(idx4.x, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, chTmp, nPertTmp, npTmp);
+          s0 = w4Top.x + (uPbrActivo > 0.5 ? chTmp.a * 0.42 : 0.0);
+          maxScore = max(maxScore, s0);
+          c0 = chTmp.rgb; n0 = nPertTmp; r0 = npTmp.b; ao0 = npTmp.a;
+        }
+        if (w4Top.y > 0.015) {
+          muestrearCapaTri(idx4.y, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, chTmp, nPertTmp, npTmp);
+          s1 = w4Top.y + (uPbrActivo > 0.5 ? chTmp.a * 0.42 : 0.0);
+          maxScore = max(maxScore, s1);
+          c1 = chTmp.rgb; n1 = nPertTmp; r1 = npTmp.b; ao1 = npTmp.a;
+        }
+        if (w4Top.z > 0.015) {
+          muestrearCapaTri(idx4.z, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, chTmp, nPertTmp, npTmp);
+          s2 = w4Top.z + (uPbrActivo > 0.5 ? chTmp.a * 0.42 : 0.0);
+          maxScore = max(maxScore, s2);
+          c2 = chTmp.rgb; n2 = nPertTmp; r2 = npTmp.b; ao2 = npTmp.a;
+        }
+        if (w4Top.w > 0.015) {
+          muestrearCapaTri(idx4.w, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, chTmp, nPertTmp, npTmp);
+          s3 = w4Top.w + (uPbrActivo > 0.5 ? chTmp.a * 0.42 : 0.0);
+          maxScore = max(maxScore, s3);
+          c3 = chTmp.rgb; n3 = nPertTmp; r3 = npTmp.b; ao3 = npTmp.a;
+        }
+
+        // Height-Blending real: la textura más alta sobresale con borde natural en lugar de un fundido borroso
+        float profundidad = mix(0.65, 0.16, uPbrActivo);
+        float pisoScore = maxScore - profundidad;
+        if (w4Top.x > 0.015) {
+          float hw = max(s0 - pisoScore, 0.0001); hw *= hw;
+          accCol += c0 * hw; accNorm += n0 * hw; accRough += r0 * hw; accAO += ao0 * hw; totW += hw;
+        }
+        if (w4Top.y > 0.015) {
+          float hw = max(s1 - pisoScore, 0.0001); hw *= hw;
+          accCol += c1 * hw; accNorm += n1 * hw; accRough += r1 * hw; accAO += ao1 * hw; totW += hw;
+        }
+        if (w4Top.z > 0.015) {
+          float hw = max(s2 - pisoScore, 0.0001); hw *= hw;
+          accCol += c2 * hw; accNorm += n2 * hw; accRough += r2 * hw; accAO += ao2 * hw; totW += hw;
+        }
+        if (w4Top.w > 0.015) {
+          float hw = max(s3 - pisoScore, 0.0001); hw *= hw;
+          accCol += c3 * hw; accNorm += n3 * hw; accRough += r3 * hw; accAO += ao3 * hw; totW += hw;
+        }
+
+        vec3 texBase = totW > 0.0 ? accCol / totW : vec3(0.5);
+        tNormPert = totW > 0.0 ? accNorm / totW : vec3(0.0);
+        tRoughPbr = totW > 0.0 ? clamp(accRough / totW, 0.25, 0.98) : 0.94;
+        float aoTex = totW > 0.0 ? clamp(accAO / totW, 0.45, 1.0) : 1.0;
+
+        diffuseColor.rgb *= mix(vec3(0.52), texBase, 0.28 + 0.72 * uPbrActivo);
+
+        // Estratos rocosos y oclusión ambiental de micro-cavidades
+        if (uPbrActivo > 0.5) {
+          float estrato = 0.86 + 0.2 * smoothstep(-0.4, 0.4, sin(vPosMundo.y * 0.55 + ruidoSuelo(q * 0.03) * 5.0)) + 0.06 * sin(vPosMundo.y * 2.1);
+          diffuseColor.rgb *= mix(1.0, estrato, pared);
+          float aoMicro = (0.86 + 0.16 * ruidoSuelo(q * 0.65 + 4.2)) * mix(1.0, aoTex, 0.75);
+          diffuseColor.rgb *= aoMicro;
+        }
+        // Variación cromática a gran escala (ruptura de repetición en llanuras y laderas)
+        if (uRuptura > 0.5) {
+          float mg = ruidoSuelo(q * 0.009 + 11.0) * 0.6 + ruidoSuelo(q * 0.018 - 4.0) * 0.4;
+          diffuseColor.rgb *= mix(vec3(0.9, 0.92, 0.95), vec3(1.07, 1.03, 0.95), mg);
+        }
+        // Sombras de las nubes en movimiento
         if (uSombraNubes > 0.01) {
           vec2 qn = q * 0.0035 + uTiempo * vec2(0.012, 0.005);
           float nn = ruidoSuelo(qn) * 0.55 + ruidoSuelo(qn * 2.3 + 5.1) * 0.3 + ruidoSuelo(qn * 5.2 - 2.7) * 0.15;
-          diffuseColor.rgb *= mix(1.0, 0.68, smoothstep(0.5, 0.66, nn) * uSombraNubes);
+          diffuseColor.rgb *= mix(1.0, 0.6, smoothstep(0.5, 0.66, nn) * uSombraNubes);
         }
       }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(0.9 - fParedSuelo * 0.15 - (hMicroSuelo - 0.5) * 0.18, 0.52, 0.97);
-      `)
+      roughnessFactor = mix(0.95, tRoughPbr, uPbrActivo);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        {
-          vec3 dSTdx = dFdx( -vViewPosition );
-          vec3 dSTdy = dFdy( -vViewPosition );
-          vec3 r1 = cross( dSTdy, normal );
-          vec3 r2 = cross( normal, dSTdx );
-          float det = dot( dSTdx, r1 );
-          float atenBump = 1.0 - smoothstep(24.0, 125.0, length(vViewPosition));
-          float fuerzaB = mix(0.24, 0.58, fParedSuelo) * atenBump;
-          vec2 dHdxy = vec2( dFdx( hMicroSuelo ), dFdy( hMicroSuelo ) ) * fuerzaB;
-          vec3 grad = sign( det ) * ( dHdxy.x * r1 + dHdxy.y * r2 );
-          if (abs(det) > 1e-7) normal = normalize( abs( det ) * normal - grad );
+      #ifdef DETALLE_ROCA
+      if (uPbrActivo > 0.5) {
+        // 1) Normal triplanar real desde uCapasNorm (mapas *_n.jpg de roca y Sobel del atlas)
+        vec3 pert = tNormPert * 0.62;
+        // 2) Micro-relieve procedural extra en acantilados escarpados
+        vec3 nW = normalize(vNormMundo);
+        float pr = smoothstep(0.35, 0.7, 1.0 - abs(nW.y));
+        if (pr > 0.01) {
+          bool ejeX = abs(nW.x) > abs(nW.z);
+          vec2 pq = (ejeX ? vPosMundo.zy : vPosMundo.xy) * 0.85;
+          float e = 0.12, n0 = ruidoSuelo(pq) + 0.5 * ruidoSuelo(pq * 2.7 + 3.1);
+          float du = ruidoSuelo(pq + vec2(e, 0.0)) + 0.5 * ruidoSuelo((pq + vec2(e, 0.0)) * 2.7 + 3.1) - n0;
+          float dv = ruidoSuelo(pq + vec2(0.0, e)) + 0.5 * ruidoSuelo((pq + vec2(0.0, e)) * 2.7 + 3.1) - n0;
+          vec3 T = ejeX ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), B = vec3(0.0, 1.0, 0.0);
+          pert += (T * du + B * dv) / e * 0.20 * pr;
         }
-      `);
+        normal = normalize(normal - mat3(viewMatrix) * pert);
+      }
+      #endif`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      #ifdef DETALLE_ROCA
+      if (uReboteActivo > 0.5) {
+        vec3 nW = normalize(vNormMundo);
+        float contra = clamp(-dot(nW, normalize(uDirSol)), 0.0, 1.0) * smoothstep(0.2, 0.7, 1.0 - abs(nW.y));
+        totalEmissiveRadiance += diffuseColor.rgb * uRebote * contra * 0.6;
+      }
+      #endif`);
   };
-  m.customProgramCacheKey = () => 'terreno-capas-6-bump';
+  m.customProgramCacheKey = () => 'terreno-triplanar-pbr-11' + (baja ? 'b' : '');
   return m;
 }
 
@@ -216,33 +535,38 @@ export function materialTerreno(suelos, mezcla, esc) {
 export function materialCamino(suelos) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaHash: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const capas = E.TIPOS_CAMINO.map(t => capaCamino(t[0])).concat([0]).slice(0, 8);
-  const u = { uCapas: { value: suelos.capas }, uCapaTipo: { value: capas } };
+  const u = { uCapas: { value: suelos.capas }, uCapaTipo: { value: capas }, uRuptura: { value: 1 } };
+  m.userData.u = u;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = `attribute vec4 aPesosA; attribute vec4 aPesosB; attribute vec3 aExtra; varying vec4 vPa; varying vec4 vPb; varying vec3 vExtra; varying vec2 vUvCam;
     ` + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vPa = aPesosA; vPb = aPesosB; vExtra = aExtra; vUvCam = uv;');
     sh.fragmentShader = `varying vec4 vPa; varying vec4 vPb; varying vec3 vExtra; varying vec2 vUvCam;
-      uniform float uCapaTipo[8];
+      uniform highp float uCapaTipo[8];
+      uniform highp float uRuptura;
       ${GLSL_CAPA}
     ` + sh.fragmentShader
       .replace('#include <map_fragment>', `
         {
-          float pw[8] = float[8](vPa.x, vPa.y, vPa.z, vPa.w, vPb.x, vPb.y, vPb.z, vPb.w);
+          highp float pw[8];
+          pw[0] = vPa.x; pw[1] = vPa.y; pw[2] = vPa.z; pw[3] = vPa.w;
+          pw[4] = vPb.x; pw[5] = vPb.y; pw[6] = vPb.z; pw[7] = vPb.w;
           vec3 acc = vec3(0.0); float tot = 0.0;
           vec2 cdx = dFdx(vUvCam), cdy = dFdy(vUvCam);
-          for (int i = 0; i < 8; i++) { if (pw[i] > 0.01) { acc += muestraCapa(uCapaTipo[i], vUvCam, cdx, cdy) * pw[i]; tot += pw[i]; } }
+          for (int i = 0; i < 8; i++) { if (pw[i] > 0.01) { acc += muestraCapa(uCapaTipo[i], vUvCam, cdx, cdy, uRuptura) * pw[i]; tot += pw[i]; } }
           diffuseColor.rgb *= tot > 0.0 ? acc / tot : vec3(0.5);
           diffuseColor.a *= vExtra.z;
         }`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86), clamp(vExtra.y, 0.0, 1.0));');
   };
-  m.customProgramCacheKey = () => 'camino-capas-2';
+  m.customProgramCacheKey = () => 'camino-capas-4';
   return m;
 }
 export const escalaCamino = tipo => (CAPA_CAMINO[tipo] || CAPA_CAMINO.tierra)[1];
 export const capaCamino = tipo => (CAPA_CAMINO[tipo] || CAPA_CAMINO.tierra)[0];
 
 // UV en metros para formas básicas (proyección según la normal de cada cara): la textura no se estira con el tamaño
+// También genera uv2 para que aoMap funcione en Three.js.
 export function uvEnMetros(geo, metros) {
   const p = geo.attributes.position, n = geo.attributes.normal;
   if (!p || !n) return geo;
@@ -254,5 +578,6 @@ export function uvEnMetros(geo, metros) {
     uv[i * 2] = a / metros; uv[i * 2 + 1] = b / metros;
   }
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('uv2', new THREE.BufferAttribute(new Float32Array(uv), 2));
   return geo;
 }

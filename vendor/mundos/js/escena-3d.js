@@ -11,12 +11,17 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Vegetacion } from './vegetacion.js';
 import { Pradera, RADIOS_PRADERA } from './pradera.js';
 import { cargarGeneradorPueblos, construirPueblo, reservasDePueblo } from './pueblos3d.js';
-import { geoRocaForma, materialRoca, piedrasDe, tinteRoca, formaAzar } from './rocas.js';
-import { materialAgua, ponerHondura, EntornoAgua } from './agua.js';
+import { geoRocaForma, materialRoca, piedrasDe, tinteRoca, formaAzar, setPBRRocas } from './rocas.js';
+import { materialAgua, materialLava, ponerHondura, EntornoAgua } from './agua.js';
 import { CieloFoto } from './cielo-foto.js';
 import { cargarSuelos, crearMezcla, actualizarMezcla, materialTerreno, materialCamino, escalaCamino, uvEnMetros } from './suelos.js';
 import { CieloDinamico } from './cielo-dinamico.js';
-import { crearLuzRebote, actualizarLuzRebote, crearAtmosferaVolumetrica, actualizarAtmosferaVolumetrica } from './fotorrealismo.js';
+import {
+  crearLuzRebote, direccionSolRasante, actualizarLuzRebote,
+  SistemaSombrasCascada, calcularDensidadFogExp2,
+  crearAtmosferaVolumetrica, actualizarAtmosferaVolumetrica
+} from './fotorrealismo.js';
+import { PipelinePostprocesado, detectarSoftwareWebGL } from './postprocesado.js';
 import {
   crearCascadaReal, crearArcoRocaReal, crearPuertaMonumentalReal,
   crearHogueraReal, crearCristalMagicoReal, crearRuinaReal,
@@ -3016,27 +3021,19 @@ registrarDibujo('junco_marisma', (el) => {
   return g;
 });
 
-function _sinPointLights(obj) {
-  if (!obj) return obj;
-  const quitar = [];
-  obj.traverse(o => { if (o.isPointLight) quitar.push(o); });
-  for (const l of quitar) if (l.parent) l.parent.remove(l);
-  return obj;
-}
-
-registrarDibujo('cascada', (el, ctx) => _sinPointLights(crearCascadaReal(el, ctx)));
-registrarDibujo('arco_roca', (el, ctx) => _sinPointLights(crearArcoRocaReal(el, ctx)));
-registrarDibujo('puerta_monumental', (el, ctx) => _sinPointLights(crearPuertaMonumentalReal(el, ctx)));
-registrarDibujo('hoguera', (el, ctx) => _sinPointLights(crearHogueraReal(el, ctx)));
-registrarDibujo('cristal_magico', el => _sinPointLights(crearCristalMagicoReal(el)));
-registrarDibujo('ruina', (el, ctx) => _sinPointLights(crearRuinaReal(el, ctx)));
-registrarDibujo('fauna', (el, ctx) => _sinPointLights(crearFaunaReal(el, ctx)));
-registrarDibujo('monolito', (el, ctx) => _sinPointLights(crearMonolitoReal(el, ctx)));
-registrarDibujo('molino', (el, ctx) => _sinPointLights(crearMolinoReal(el, ctx)));
-registrarDibujo('cueva_real', (el, ctx) => _sinPointLights(crearCuevaReal(el, ctx)));
-registrarDibujo('puente_colgante_real', (el, ctx) => _sinPointLights(crearPuenteColganteReal(el, ctx)));
-registrarDibujo('portal_magico', (el, ctx) => _sinPointLights(crearPortalMagicoReal(el, ctx)));
-registrarDibujo('cofre_real', (el, ctx) => _sinPointLights(crearCofreTesoroReal(el, ctx)));
+registrarDibujo('cascada', (el, ctx) => crearCascadaReal(el, ctx));
+registrarDibujo('arco_roca', (el, ctx) => crearArcoRocaReal(el, ctx));
+registrarDibujo('puerta_monumental', (el, ctx) => crearPuertaMonumentalReal(el, ctx));
+registrarDibujo('hoguera', (el, ctx) => crearHogueraReal(el, ctx));
+registrarDibujo('cristal_magico', el => crearCristalMagicoReal(el));
+registrarDibujo('ruina', (el, ctx) => crearRuinaReal(el, ctx));
+registrarDibujo('fauna', (el, ctx) => crearFaunaReal(el, ctx));
+registrarDibujo('monolito', (el, ctx) => crearMonolitoReal(el, ctx));
+registrarDibujo('molino', (el, ctx) => crearMolinoReal(el, ctx));
+registrarDibujo('cueva_real', (el, ctx) => crearCuevaReal(el, ctx));
+registrarDibujo('puente_colgante_real', (el, ctx) => crearPuenteColganteReal(el, ctx));
+registrarDibujo('portal_magico', (el, ctx) => crearPortalMagicoReal(el, ctx));
+registrarDibujo('cofre_real', (el, ctx) => crearCofreTesoroReal(el, ctx));
 registrarDibujo('arbol_ez', el => {
   const p = el.props || {};
   const g = new THREE.Group();
@@ -4006,7 +4003,8 @@ export class Escena3D {
     this.tiempoAgua = { value: 0 };
     this.matsAgua = [];
     this.entornoAgua = new EntornoAgua(this.renderer);
-    this.pradera = new Pradera({ renderer: this.renderer, calidad: this.o.calidad });
+    setPBRRocas(true);
+    this.pradera = new Pradera({ renderer: this.renderer, calidad: this.o.calidad, sombras: this.o.calidad !== 'baja' });
     this.raiz.add(this.pradera.grupo);
     // Texturas reales del suelo y de los caminos: mientras cargan se ven los colores planos. Si la gráfica no puede
     // con su shader, se vuelve a los colores planos y se avisa (con el error, para poder arreglarlo).
@@ -4064,25 +4062,41 @@ export class Escena3D {
     this.sol.shadow.mapSize.set(sm, sm);
     this.sol.shadow.bias = -0.00025; this.sol.shadow.normalBias = 0.35; this.sol.shadow.radius = 3.2;
     this.scene.add(this.sol, this.sol.target);
+    this.csm = new SistemaSombrasCascada(this.scene, this.sol, {
+      activo: false,
+      sombras: this.o.calidad !== 'baja',
+      perfil: 'equilibrado',
+      calidad: this.o.calidad
+    });
+    this.csm.sol1.visible = false;
+    this.csm.sol2.visible = false;
     // Luz suave de contra/relleno atmosférico opuesta al sol para modelar volúmenes en Hora Dorada
     this.contraLuz = new THREE.DirectionalLight('#9ec5ff', 0.42);
     this.contraLuz.castShadow = false;
     this.scene.add(this.contraLuz);
     this.hemi = new THREE.HemisphereLight('#ffe6c7', '#5a6072', 0.95);
     this.scene.add(this.hemi);
+    this._colorNiebla = new THREE.Color('#decab8');
+    this._niebla = 0.35;
     this.scene.fog = new THREE.Fog('#decab8', 300, 3000);
     this.foco = new THREE.Vector3();
+    this.post = null;
+    this._profCueva = 0;
+    this._habiaOclusionCueva = false;
+    this._lucesDinamicasSucias = true;
   }
   setHora(h, guardarBase = true) {
     if (guardarBase) this.horaBase = h;
     this.hora = h;
+    const usarDin = !!(this.esc && this.esc.ambiente && this.esc.ambiente.cieloDinamico);
     const t = (h - 6) / 12; // 0 amanecer, 0.5 mediodía, 1 anochecer
     const elev = Math.sin(t * Math.PI) * 70; // grados
     const azim = 30 + (t - 0.5) * 160;
     const dia = THREE.MathUtils.clamp((elev + 6) / 20, 0, 1);
     const ocaso = THREE.MathUtils.clamp(1 - Math.abs(elev - 4) / 14, 0, 1) * dia;
     const dorada = THREE.MathUtils.clamp(1 - Math.abs(elev - 22) / 24, 0, 1) * dia;
-    const sun = new THREE.Vector3().setFromSphericalCoords(1, (90 - Math.max(elev, -10)) * DEG, azim * DEG);
+    const sunBase = new THREE.Vector3().setFromSphericalCoords(1, (90 - Math.max(elev, -10)) * DEG, azim * DEG);
+    const sun = direccionSolRasante(sunBase, usarDin);
     this.cielo.material.uniforms.sunPosition.value.copy(sun);
     this.dirSol = sun.clone();
     const bioma = this.esc && this.esc.terreno && this.esc.terreno.bioma;
@@ -4098,7 +4112,16 @@ export class Escena3D {
       this.sol.intensity = 1.48;
       this.sol.color.set('#bae6fd');
     }
+    this._baseSolColor = this.sol.color.clone();
+    this._baseSolInt = this.sol.intensity;
+    if (this.csm) {
+      this.csm.configurar({ activo: usarDin, sombras: this.o.calidad !== 'baja', perfil: 'equilibrado', calidad: this.o.calidad });
+      this.csm.aplicarLuz(this._baseSolColor, this._baseSolInt);
+      this.csm.sol1.visible = !!this.csm.sol1.castShadow;
+      this.csm.sol2.visible = !!this.csm.sol2.castShadow;
+    }
     if (this.contraLuz) {
+      this.contraLuz.visible = !usarDin;
       this.contraLuz.position.set(-sun.x * 80, Math.max(24, sun.y * 55 + 22), -sun.z * 80);
       this.contraLuz.intensity = (0.14 + 0.34 * dia) * (esVolcan ? 1.25 : 1);
       this.contraLuz.color.set(esVolcan ? '#ffb482' : '#9cc4ff').lerp(new THREE.Color('#ffd3a8'), dorada * 0.35);
@@ -4113,6 +4136,7 @@ export class Escena3D {
       this.hemi.intensity = 1.08;
       this.vegetacion.setLuz(0.76);
     }
+    this._baseHemiInt = this.hemi.intensity;
     if (this.pradera && this.pradera.setSol) this.pradera.setSol(sun, esAurora ? Math.max(dia, 0.55) : dia);
     this._entornoPendiente = true;
     const cieloDorado = new THREE.Color(esVolcan ? '#ffe4c4' : '#d6e6ff').lerp(new THREE.Color('#ffe0b5'), dorada * 0.65);
@@ -4129,13 +4153,21 @@ export class Escena3D {
       .lerp(new THREE.Color('#e69f6e'), ocaso * 0.78)
       .lerp(new THREE.Color('#0c1220'), 1 - dia);
     if (esAurora && dia < 0.25) niebla.set('#0e1936');
-    this.scene.fog.color.copy(niebla);
+    this._colorNiebla.copy(niebla);
+    this.setNiebla(this._niebla);
     this.scene.background = niebla.clone();
     if (this.uDirSolAgua) this.uDirSolAgua.value.copy(sun).normalize();
     if (this.uColorSolAgua) this.uColorSolAgua.value.copy(this.sol.color);
     if (this.uColorCieloRefAgua) this.uColorCieloRefAgua.value.copy(niebla).lerp(this.sol.color, 0.32);
+    const uT = this.terreno && this.terreno.material && this.terreno.material.userData.u;
+    if (uT) {
+      if (uT.uDirSol) uT.uDirSol.value.copy(sun).normalize();
+      if (uT.uRebote && this.hemi) uT.uRebote.value.copy(this.hemi.groundColor);
+    }
     if (this.matsAgua) {
       for (const m of this.matsAgua) {
+        if (m.userData?.u?.uDirSol) m.userData.u.uDirSol.value.copy(sun).normalize();
+        if (m.userData?.u?.uColorSol) m.userData.u.uColorSol.value.copy(this.sol.color);
         const esLv = m.userData?.u?.uEsLava?.value > 0.5;
         m.envMapIntensity = esLv ? 0.22 : (0.48 + 0.78 * (esAurora ? Math.max(dia, 0.55) : dia));
       }
@@ -4143,7 +4175,6 @@ export class Escena3D {
     this._dia = dia; this._ocaso = ocaso;
     if (this._ajustarLuzCielo) this._ajustarLuzCielo();
     this.cieloFoto.ajustar(dia, Math.max(ocaso, dorada * 0.55), sun, niebla);
-    const usarDin = !!(this.esc && this.esc.ambiente && this.esc.ambiente.cieloDinamico);
     if (this.cieloDinamico) {
       this.cieloDinamico.ajustar({
         dia,
@@ -4157,6 +4188,7 @@ export class Escena3D {
       });
     }
     actualizarLuzRebote(this.luzRebote, sun, this.foco, this.radioSombra || 200, dia, ocaso, usarDin);
+    this._baseReboteInt = this.luzRebote ? this.luzRebote.intensity : 0;
     if (this.atmosferaVol) {
       actualizarAtmosferaVolumetrica(this.atmosferaVol, {
         dirSol: sun,
@@ -4165,8 +4197,12 @@ export class Escena3D {
         intensidad: usarDin ? 0.55 : 0
       });
     }
+    if (this.post) this.post.actualizarAtmosfera(dia, ocaso);
     this._mostrarCielo();
-    this.renderer.toneMappingExposure = (esAurora && dia < 0.25) ? 0.86 : ((0.32 + 0.26 * dia) * (esVolcan ? 1.2 : 1.04));
+    this.renderer.toneMappingExposure = usarDin
+      ? (0.50 + 0.40 * dia)
+      : ((esAurora && dia < 0.25) ? 0.86 : ((0.32 + 0.26 * dia) * (esVolcan ? 1.2 : 1.04)));
+    if (usarDin && this._profCueva > 0.001) this._aplicarOclusionCueva();
     this._colocarSol();
   }
   _asegurarCieloNocturno() {
@@ -4278,7 +4314,10 @@ export class Escena3D {
     if (!this.scene.environment) return;
     const dia = this._dia == null ? 1 : this._dia;
     const esVolcan = this.esc && this.esc.terreno && this.esc.terreno.bioma === 'volcanico';
-    this.scene.environmentIntensity = (0.12 + 0.28 * dia) * (esVolcan ? 1.45 : 1);   // el cielo aclara las caras a la sombra sin quemar el resto
+    const target = (0.12 + 0.28 * dia) * (esVolcan ? 1.45 : 1);
+    this._baseEnvInt = target;
+    const ext = 1 - THREE.MathUtils.clamp(this._profCueva || 0, 0, 1);
+    this.scene.environmentIntensity = target * (0.02 + 0.98 * Math.pow(ext, 1.55));
   }
   setNubes(n) { // 0–1
     const u = this.cielo.material.uniforms;
@@ -4287,21 +4326,48 @@ export class Escena3D {
   crearMaterialAgua(opts) {
     this._cacheAgua = this._cacheAgua || {};
     if (opts && opts.clave && this._cacheAgua[opts.clave]) return this._cacheAgua[opts.clave];
-    const m = materialAgua(Object.assign({
-      tiempo: this.tiempoAgua,
-      dirSol: this.uDirSolAgua,
-      colorSol: this.uColorSolAgua,
-      colorCieloRef: this.uColorCieloRefAgua
-    }, opts));
+    const esLava = !!(opts && opts.esLava);
+    const m = esLava
+      ? materialLava(Object.assign({ tiempo: this.tiempoAgua }, opts))
+      : materialAgua(Object.assign({
+          tiempo: this.tiempoAgua,
+          dirSol: this.uDirSolAgua,
+          colorSol: this.uColorSolAgua,
+          colorCieloRef: this.uColorCieloRefAgua
+        }, opts));
+    m.userData.u = m.userData.u || {};
+    m.userData.u.uEsLava = { value: esLava ? 1 : 0 };
+    if (!m.userData.u.uColorCieloRef && this.uColorCieloRefAgua) m.userData.u.uColorCieloRef = this.uColorCieloRefAgua;
+    if (this.dirSol && m.userData.u.uDirSol) m.userData.u.uDirSol.value.copy(this.dirSol).normalize();
+    if (this.sol && m.userData.u.uColorSol) m.userData.u.uColorSol.value.copy(this.sol.color);
     if (this.entornoAgua.textura) m.envMap = this.entornoAgua.textura;
     this.matsAgua.push(m); this._entornoPendiente = true;
     if (opts && opts.clave) this._cacheAgua[opts.clave] = m;
     return m;
   }
   setNiebla(n) { // 0–1
+    this._niebla = n == null ? 0.35 : n;
     const tam = this.esc ? this.esc.terreno.tam : 1024;
-    const lejos = THREE.MathUtils.lerp(Math.max(6000, tam * 3), Math.max(250, tam * 0.25), n);
-    this.scene.fog.near = lejos * 0.08; this.scene.fog.far = lejos;
+    const usarDin = !!(this.esc && this.esc.ambiente && this.esc.ambiente.cieloDinamico);
+    const col = this._colorNiebla || new THREE.Color('#decab8');
+    if (usarDin) {
+      const dens = calcularDensidadFogExp2(this._niebla, tam);
+      if (!this.scene.fog || !this.scene.fog.isFogExp2) {
+        this.scene.fog = new THREE.FogExp2(col, dens);
+      } else {
+        this.scene.fog.color.copy(col);
+        this.scene.fog.density = dens;
+      }
+    } else {
+      const lejos = THREE.MathUtils.lerp(Math.max(6000, tam * 3), Math.max(250, tam * 0.25), this._niebla);
+      if (!this.scene.fog || this.scene.fog.isFogExp2) {
+        this.scene.fog = new THREE.Fog(col, lejos * 0.08, lejos);
+      } else {
+        this.scene.fog.color.copy(col);
+        this.scene.fog.near = lejos * 0.08;
+        this.scene.fog.far = lejos;
+      }
+    }
   }
   setFoco(x, z, radio) {
     this.foco.set(x, this.esc ? E.alturaEn(this.esc, x, z) : 0, z);
@@ -4327,21 +4393,165 @@ export class Escena3D {
     }
     if (this.terreno) this.terreno.castShadow = !baja;
     if (this.pradera) {
+      if (this.pradera.setSombras) this.pradera.setSombras(!baja);
       if (this.pradera.setCalidad) this.pradera.setCalidad(this.o.calidad);
       else if (typeof RADIOS_PRADERA !== 'undefined') {
         this.pradera.r = RADIOS_PRADERA[this.o.calidad] || RADIOS_PRADERA.media;
         this.pradera.invalidar();
       }
     }
+    if (this.csm) {
+      const usarDin = !!(this.esc && this.esc.ambiente && this.esc.ambiente.cieloDinamico);
+      this.csm.configurar({ activo: usarDin, sombras: !baja, perfil: 'equilibrado', calidad: this.o.calidad });
+      this.csm.sol1.visible = !!this.csm.sol1.castShadow;
+      this.csm.sol2.visible = !!this.csm.sol2.castShadow;
+      if (this._baseSolColor && this._baseSolInt != null) {
+        this.csm.aplicarLuz(this._baseSolColor, this._baseSolInt);
+      }
+    }
   }
-  _colocarSol() {
+  _colocarSol(camara) {
     if (!this.dirSol) return;
     const r = this.radioSombra || 200;
+    const tam = this.esc ? this.esc.terreno.tam : 1024;
+    if (this.csm) {
+      this.csm.actualizar(camara || this._ultimaCamara, this.dirSol, this.foco, r, tam);
+      return;
+    }
     this.sol.position.copy(this.foco).addScaledVector(this.dirSol, r * 3);
     this.sol.target.position.copy(this.foco);
     const c = this.sol.shadow.camera;
     c.left = -r; c.right = r; c.top = r; c.bottom = -r; c.near = 1; c.far = r * 7;
     c.updateProjectionMatrix();
+  }
+  _aplicarPresupuestoLuces(camara) {
+    if (!this.scene) return;
+    const ahora = this.reloj || 0;
+    if (this._lucesDinamicasSucias || !this._lucesPuntuales || !this._lucesSpot || (ahora - (this._tScanLuces || -9) > 1.5)) {
+      const pts = [];
+      const spots = [];
+      this.scene.traverse(o => {
+        if (o.isPointLight) pts.push(o);
+        else if (o.isSpotLight) spots.push(o);
+      });
+      this._lucesPuntuales = pts;
+      this._lucesSpot = spots;
+      this._lucesDinamicasSucias = false;
+      this._tScanLuces = ahora;
+    }
+    const sw = detectarSoftwareWebGL();
+    const MAX_PT = sw ? 0 : (this.o.calidad === 'alta' ? 6 : 3);
+    const MAX_SP = sw ? 0 : 2;
+    const pts = this._lucesPuntuales;
+    const spots = this._lucesSpot;
+    if (MAX_PT === 0 && MAX_SP === 0) {
+      for (let i = 0; i < pts.length; i++) pts[i].visible = false;
+      for (let i = 0; i < spots.length; i++) spots[i].visible = false;
+      return;
+    }
+    if (!this._vTmpLuz) this._vTmpLuz = new THREE.Vector3();
+    const vTmp = this._vTmpLuz;
+    const cp = camara ? camara.position : null;
+    const priorizar = (lista, limite) => {
+      if (lista.length <= limite) {
+        for (let i = 0; i < lista.length; i++) lista[i].visible = true;
+        return;
+      }
+      const cand = [];
+      for (let i = 0; i < lista.length; i++) {
+        const l = lista[i];
+        if (l.intensity <= 0.005) { l.visible = false; continue; }
+        l.getWorldPosition(vTmp);
+        const d2 = cp ? vTmp.distanceToSquared(cp) : 0;
+        const alc = Math.max(8, l.distance || 24);
+        cand.push({ l, score: d2 / (alc * alc * 0.35 + 16) });
+      }
+      cand.sort((a, b) => a.score - b.score);
+      for (let i = 0; i < cand.length; i++) cand[i].l.visible = i < limite;
+    };
+    priorizar(pts, MAX_PT);
+    priorizar(spots, MAX_SP);
+  }
+  _aplicarOclusionCueva() {
+    const p = THREE.MathUtils.clamp(this._profCueva || 0, 0, 1);
+    const ext = 1 - p;
+    const fHemi = 0.04 + 0.96 * Math.pow(ext, 1.45);
+    const fEnv = 0.03 + 0.97 * Math.pow(ext, 1.55);
+    const fReb = Math.pow(ext, 1.8);
+    const fSol = 0.04 + 0.96 * Math.pow(ext, 1.35);
+    if (this._baseHemiInt != null) this.hemi.intensity = this._baseHemiInt * fHemi;
+    if (this.luzRebote && this._baseReboteInt != null) this.luzRebote.intensity = this._baseReboteInt * fReb;
+    if (this.scene.environment && this._baseEnvInt != null) this.scene.environmentIntensity = this._baseEnvInt * fEnv;
+    if (this._baseSolInt != null && this._baseSolColor) {
+      const solInt = this._baseSolInt * fSol;
+      if (this.csm) this.csm.aplicarLuz(this._baseSolColor, solInt);
+      else this.sol.intensity = solInt;
+    }
+    if (this.scene.fog && this._colorNiebla) {
+      if (!this._colorNieblaCueva) this._colorNieblaCueva = new THREE.Color('#090b10');
+      this.scene.fog.color.copy(this._colorNiebla).lerp(this._colorNieblaCueva, p * 0.92);
+    }
+    this._habiaOclusionCueva = p > 0.001;
+  }
+  _actualizarOclusionCueva(camara, dt) {
+    let profObj = 0;
+    const usarDin = !!(this.esc && this.esc.ambiente && this.esc.ambiente.cieloDinamico);
+    if (usarDin && camara && this.esc && this.esc.elementos) {
+      const cp = camara.position;
+      for (const el of this.esc.elementos) {
+        if (el.tipo !== 'cueva_real' && el.tipo !== 'cueva') continue;
+        const p = el.props || {};
+        const a = (el.rotY || 0) * DEG;
+        const cs = Math.cos(a), sn = Math.sin(a);
+        const dx = cp.x - el.x, dz = cp.z - el.z;
+        const lx = dx * cs - dz * sn;
+        const lz = dx * sn + dz * cs;
+        const hw = Math.max(3, p.ancho || 8) * 0.5 + 1.0;
+        const fondo = Math.max(6, p.fondo || 24);
+        const yB = this._baseY(el);
+        const alto = Math.max(3, p.alto || 6);
+        if (Math.abs(lx) <= hw && lz <= 0.8 && lz >= -(fondo + 0.8) && cp.y >= yB - 1.5 && cp.y <= yB + alto + 1.5) {
+          let dBoca = Math.max(0, -lz);
+          if (p.tunel) dBoca = Math.min(dBoca, Math.max(0, fondo + lz));
+          const u = THREE.MathUtils.clamp(dBoca / 9.5, 0, 1);
+          const s = u * u * (3 - 2 * u);
+          profObj = Math.max(profObj, 0.25 + 0.75 * s);
+        }
+      }
+    }
+    const prev = this._profCueva || 0;
+    const k = dt > 0 ? (1 - Math.exp(-6.0 * dt)) : 1;
+    const sig = prev + (profObj - prev) * k;
+    this._profCueva = Math.abs(sig - profObj) < 0.0005 ? profObj : sig;
+    if (this._profCueva > 0.0005 || this._habiaOclusionCueva) {
+      this._aplicarOclusionCueva();
+    }
+  }
+  redimensionarPost(w, h, pr) {
+    if (this.post && this.post.composer) {
+      this.post.composer.setPixelRatio(pr || this.renderer.getPixelRatio());
+      this.post.composer.setSize(w, h);
+    }
+  }
+  render(camara) {
+    if (!camara) return;
+    this._ultimaCamara = camara;
+    this._aplicarPresupuestoLuces(camara);
+    const usarDin = !!(this.esc && this.esc.ambiente && this.esc.ambiente.cieloDinamico);
+    if (usarDin) {
+      if (!this.post) {
+        this.post = new PipelinePostprocesado(this.renderer, this.scene, camara, {
+          activo: true,
+          bloom: true,
+          ssao: this.o.calidad === 'alta',
+          vignette: true
+        });
+        this.post.actualizarAtmosfera(this._dia, this._ocaso);
+      }
+      this.post.render(camara);
+    } else {
+      this.renderer.render(this.scene, camara);
+    }
   }
 
   // --- Construcción completa ---
@@ -4370,7 +4580,7 @@ export class Escena3D {
     const uv = geo.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * t.tam / 6, uv.getY(k) * t.tam / 6);
     let m;
-    if (this.suelos) { this.mezcla = crearMezcla(r); m = materialTerreno(this.suelos, this.mezcla, esc); }
+    if (this.suelos) { this.mezcla = crearMezcla(r); m = materialTerreno(this.suelos, this.mezcla, esc, { calidad: this.o.calidad }); }
     else { this.mezcla = null; m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map: this.texSuelo }); }
     this.terreno = new THREE.Mesh(geo, m);
     this.terreno.receiveShadow = true; this.terreno.castShadow = this.o.calidad !== 'baja';
@@ -4752,6 +4962,7 @@ export class Escena3D {
   }
   reconstruirElementos() {
     this.pradera.invalidar();
+    this._lucesDinamicasSucias = true;
     this._limpiarMonedasInst();
     for (const id of Array.from(this.objetos.keys())) this.quitarElemento(id);
     const monedas = [];
@@ -4763,6 +4974,7 @@ export class Escena3D {
   }
   actualizarElemento(el) {
     this.quitarElemento(el.id);
+    this._lucesDinamicasSucias = true;
     if (el.tipo === 'puente' && this.esc) setTimeout(() => this.construirCaminos(), 0); // el camino sube al tablero
     const fn = DIBUJOS[el.tipo];
     const g = new THREE.Group();
@@ -4911,7 +5123,19 @@ export class Escena3D {
   }
   actualizar(dt, camara) {
     this.reloj += dt;
-    if (camara) { this.vegetacion.actualizar(camara, dt); this.pradera.actualizar(camara, dt); this._pueblosCerca(camara, dt); }
+    const usarDin = !!(this.esc && this.esc.ambiente && this.esc.ambiente.cieloDinamico);
+    if (camara) {
+      this._ultimaCamara = camara;
+      this._actualizarOclusionCueva(camara, dt);
+      this.vegetacion.actualizar(camara, dt);
+      this.pradera.actualizar(camara, dt);
+      this._pueblosCerca(camara, dt);
+      this._tCsm = (this._tCsm || 0) + dt;
+      if (usarDin && this.csm && this._tCsm > 0.12) {
+        this._tCsm = 0;
+        this._colocarSol(camara);
+      }
+    }
     this.tiempoAgua.value += dt;
     // Progresión solar dinámica suave alrededor de la Hora Dorada para sombras y reflejos vivos
     if (!this.o.editor && this.horaBase != null && this.reloj - (this._tSolDin || 0) > 1.2) {
@@ -4924,7 +5148,8 @@ export class Escena3D {
     const luzCielo = this.o.luzCielo !== false;
     if ((this.matsAgua.length || luzCielo) && this._entornoPendiente && this.reloj - (this._tEntorno || -9) > 1.5) {
       this._entornoPendiente = false; this._tEntorno = this.reloj;
-      const tex = this.entornoAgua.actualizar(this.cielo, this.scene.fog.color, false, this.modoCielo === 'foto' ? this.cieloFoto : null);
+      const domo = usarDin ? this.cieloDinamico : (this.modoCielo === 'foto' ? this.cieloFoto : null);
+      const tex = this.entornoAgua.actualizar(this.cielo, this._colorNiebla || this.scene.fog.color, false, domo);
       for (const m of this.matsAgua) { if (!m.envMap) m.needsUpdate = true; m.envMap = tex; }
       if (luzCielo) { this.scene.environment = tex; this._ajustarLuzCielo(); }
     }
@@ -4934,7 +5159,14 @@ export class Escena3D {
     if (this.cielo.material.uniforms.time) this.cielo.material.uniforms.time.value = this.reloj;
     if (this.cieloDinamico && this.cieloDinamico.malla.visible) this.cieloDinamico.actualizar(this.reloj);
     if (this.atmosferaVol && this.atmosferaVol.visible) {
-      actualizarAtmosferaVolumetrica(this.atmosferaVol, { tiempo: this.reloj, camara, dirSol: this.dirSol });
+      const tam = this.esc ? this.esc.terreno.tam : 1024;
+      actualizarAtmosferaVolumetrica(this.atmosferaVol, {
+        tiempo: this.reloj,
+        camara,
+        dirSol: this.dirSol,
+        radio: Math.min(2600, Math.max(420, tam * 0.85)),
+        baseY: this._rango ? this._rango.min - 10 : -10
+      });
     }
     if (this.grupoCieloNocturno && this.grupoCieloNocturno.visible) {
       if (camara) this.grupoCieloNocturno.position.set(camara.position.x, 0, camara.position.z);

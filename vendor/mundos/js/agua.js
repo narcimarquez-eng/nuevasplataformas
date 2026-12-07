@@ -7,10 +7,11 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 
 const E = window.Escenario;
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || globalThis.MUNDOS_ASSETS || '') : '') + r;
 let normales = null;
 function texNormales() {
   if (!normales) {
-    normales = new THREE.TextureLoader().load((globalThis.MUNDOS_ASSETS || 'vendor/mundos/') + 'assets/agua/waternormals.jpg');
+    normales = new THREE.TextureLoader().load(rutaMundos('assets/agua/waternormals.jpg'));
     normales.wrapS = normales.wrapT = THREE.RepeatWrapping;
   }
   return normales;
@@ -19,97 +20,95 @@ function texNormales() {
 const MAPA_N = THREE.ShaderChunk.normal_fragment_maps.replace(
   'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
   `vec3 n1 = texture2D( normalMap, vNormalMapUv + uFlujo * uTiempoAgua * 0.11 ).xyz * 2.0 - 1.0;
-   vec3 n2 = texture2D( normalMap, vNormalMapUv * 2.6 + vec2(0.37, 0.11) + uFlujo.yx * uTiempoAgua * 0.06 + uFlujo * uTiempoAgua * 0.20 ).xyz * 2.0 - 1.0;
-   vec3 n3 = texture2D( normalMap, vNormalMapUv * 0.62 - uFlujo * uTiempoAgua * 0.045 ).xyz * 2.0 - 1.0;
-   vec3 mapN = normalize( vec3( n1.xy + n2.xy * 0.55 + n3.xy * 0.35, n1.z * n2.z ) );`);
+   vec3 n2 = texture2D( normalMap, vNormalMapUv * 2.7 + vec2(0.37, 0.11) + uFlujo.yx * uTiempoAgua * 0.05 + uFlujo * uTiempoAgua * 0.21 ).xyz * 2.0 - 1.0;
+   float turbRap = 1.0 + clamp(vRapido, 0.0, 1.5) * 1.45;
+   vec3 mapN = normalize( vec3( (n1.xy + n2.xy * 0.65) * turbRap, max(0.15, n1.z * n2.z) ) );`);
 
-// opts: { colorSomero, colorHondo, flujo: [x, y], esLava, dirSol, colorSol, colorCieloRef }
+// opts: { colorSomero, colorHondo, flujo: [x, y] (dirección de las ondas en uv; los ríos, río abajo) }
 export function materialAgua(opts) {
   opts = opts || {};
-  const esLava = !!opts.esLava;
   const m = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: esLava ? 0.28 : 0.025,
-    metalness: esLava ? 0.05 : 0.08,
-    transparent: true,
-    depthWrite: false,
-    normalMap: texNormales(),
-    normalScale: new THREE.Vector2(0.52, 0.52),
-    envMapIntensity: esLava ? 0.22 : 1.15
+    color: '#ffffff', roughness: 0.04, metalness: 0.0, transparent: true, depthWrite: false,
+    normalMap: texNormales(), normalScale: new THREE.Vector2(0.4, 0.4), envMapIntensity: 0.32
   });
   const u = {
     uTiempoAgua: opts.tiempo || { value: 0 },
     uFlujo: { value: new THREE.Vector2(...(opts.flujo || [0.6, -0.8])) },
     uSomero: { value: new THREE.Color(opts.colorSomero || '#6fa7a0') },
     uHondo: { value: new THREE.Color(opts.colorHondo || '#123c4a') },
-    uHondura: { value: opts.hondura || 2.0 },
-    uEsLava: { value: esLava ? 1.0 : 0.0 },
-    uDirSol: opts.dirSol || { value: new THREE.Vector3(0.45, 0.38, 0.55).normalize() },
-    uColorSol: opts.colorSol || { value: new THREE.Color('#ffd394') },
-    uColorCieloRef: opts.colorCieloRef || { value: new THREE.Color('#ffdcb8') }
+    uHondura: { value: opts.hondura || 2.0 }, // metros a partir de los cuales el agua ya es «honda»
+    uDirSol: { value: new THREE.Vector3(0.3, 0.8, 0.3) }, uColorSol: { value: new THREE.Color('#fff4e0') } // la escena los pone con la hora
   };
   m.userData.u = u;
+  const baja = opts.calidad === 'baja';
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = 'attribute float aProf;\nvarying float vProf;\nvarying vec3 vPosAgua;\nvarying vec3 vDirVistaMundo;\n' + sh.vertexShader
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vProf = aProf;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n { vec3 wpA = (modelMatrix * vec4(transformed, 1.0)).xyz; vPosAgua = wpA; vDirVistaMundo = cameraPosition - wpA; }');
+    if (!baja) sh.defines = Object.assign(sh.defines || {}, { AGUA_DETALLE: 1 });
+    sh.vertexShader = 'attribute float aProf;\nattribute float aOrilla;\nattribute float aRapido;\nvarying float vProf;\nvarying float vOrilla;\nvarying float vRapido;\nvarying vec3 vPosAgua;\n' + sh.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vProf = aProf; vOrilla = aOrilla; vRapido = aRapido;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vPosAgua = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = `uniform float uTiempoAgua; uniform vec2 uFlujo; uniform vec3 uSomero; uniform vec3 uHondo; uniform float uHondura;
-      uniform float uEsLava; uniform vec3 uDirSol; uniform vec3 uColorSol; uniform vec3 uColorCieloRef;
-      varying float vProf; varying vec3 vPosAgua; varying vec3 vDirVistaMundo;
+      uniform vec3 uDirSol, uColorSol;
+      varying float vProf; varying float vOrilla; varying float vRapido; varying vec3 vPosAgua;
       float ruidoAgua(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
         float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
     ` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float fresnelAgua = 0.0;
-        vec3 nAguaMundo = vec3(0.0, 1.0, 0.0);
         {
           float h = max(vProf, 0.0);
           float fondo = smoothstep(0.0, uHondura, h);
           diffuseColor.rgb = mix(uSomero, uHondo, fondo);
-          diffuseColor.a = mix(0.52, 0.94, smoothstep(0.0, uHondura * 0.48, h));
-
-          vec2 pOnda = vPosAgua.xz * 0.85 + uFlujo * uTiempoAgua * 0.75;
-          float ox = cos(pOnda.x * 1.7 + pOnda.y * 0.9) * 0.14 + (ruidoAgua(pOnda * 1.8) - 0.5) * 0.22;
-          float oz = sin(pOnda.y * 1.9 - pOnda.x * 0.7) * 0.14 + (ruidoAgua(pOnda * 1.8 + 9.4) - 0.5) * 0.22;
-          nAguaMundo = normalize(vec3(ox, 1.0, oz));
-          vec3 Vw = normalize(vDirVistaMundo);
-          fresnelAgua = pow(1.0 - clamp(dot(nAguaMundo, Vw), 0.0, 1.0), 3.4);
-
-          if (uEsLava < 0.5) {
-            float r = ruidoAgua(vPosAgua.xz * 1.55 + uFlujo * uTiempoAgua * 0.55);
-            float esp1 = (1.0 - smoothstep(0.0, 0.14 + r * 0.10, h)) * smoothstep(0.42, 0.82, r);
-            float esp2 = (1.0 - smoothstep(0.18, 0.42, h)) * smoothstep(0.66, 0.88, sin(h * 18.0 - uTiempoAgua * 2.6) * 0.5 + 0.5) * 0.45;
-            float esp = clamp(esp1 + esp2, 0.0, 1.0);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.96, 0.98), esp * 0.72);
-            diffuseColor.a = max(diffuseColor.a, esp * 0.82);
-            diffuseColor.a = mix(diffuseColor.a, 0.97, fresnelAgua * 0.72);
-          } else {
-            float veta = ruidoAgua(vPosAgua.xz * 0.42 + uFlujo * uTiempoAgua * 0.22);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.86, 0.32), smoothstep(0.62, 0.88, veta) * 0.55);
-            diffuseColor.a = 0.98;
+          // lo muy hondo, aún más oscuro (la luz se apaga con la profundidad)
+          diffuseColor.rgb *= mix(1.0, 0.55, smoothstep(uHondura, uHondura * 4.0, h));
+          diffuseColor.a = mix(0.45, 0.93, smoothstep(0.0, uHondura * 0.5, h));
+          // espuma fina y translúcida: hilos (las crestas de un ruido que se mueve con el agua) que se rompen a trozos
+          vec2 q = vPosAgua.xz * 1.9 + uFlujo * uTiempoAgua * 0.5;
+          float hilo = 1.0 - smoothstep(0.0, 0.07, abs(ruidoAgua(q) - 0.5));
+          hilo *= smoothstep(0.35, 0.7, ruidoAgua(vPosAgua.xz * 0.9 - uFlujo * uTiempoAgua * 0.35)); // se rompe
+          // en el filo de la orilla (los primeros centímetros de hondura)
+          float banda = 1.0 - smoothstep(0.0, 0.1, h);
+          #ifdef AGUA_DETALLE
+          // franja de 0,3–1 m junto a la orilla, los pilares y las piedras (vOrilla: metros hasta tierra seca); nada más allá de 1,5 m
+          float ancho = 0.3 + 0.7 * ruidoAgua(vPosAgua.xz * 0.6 + 7.3);
+          banda = max(banda, (1.0 - smoothstep(ancho * 0.5, ancho, vOrilla)) * step(vOrilla, 1.5));
+          hilo = max(hilo, 0.35 * (1.0 - smoothstep(0.0, 0.25, vOrilla))); // pegado a la piedra, una línea casi continua
+          #endif
+          float esp = banda * hilo;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.92), esp * 0.45);
+          diffuseColor.a = max(diffuseColor.a, esp * 0.5);
+          // Rápidos, espuma turbulenta y remolinos alrededor de rocas sumergidas/emergentes (vRapido > 0)
+          float rap = clamp(vRapido, 0.0, 1.35);
+          if (rap > 0.01) {
+            vec2 pRap = vPosAgua.xz * 1.65 + uFlujo * uTiempoAgua * 1.35;
+            float nA = ruidoAgua(pRap);
+            float nB = ruidoAgua(vPosAgua.xz * 3.4 - uFlujo.yx * uTiempoAgua * 0.95 + vec2(nA * 1.6, -nA * 1.3));
+            float remolino = smoothstep(0.32, 0.76, nA * 0.52 + nB * 0.58);
+            float hebras = smoothstep(0.46, 0.82, ruidoAgua(vPosAgua.xz * 2.4 + uFlujo * uTiempoAgua * 2.0 + vec2(0.0, nB * 1.4)));
+            float espumaRap = clamp(rap * (0.42 + remolino * 0.55 + hebras * 0.42), 0.0, 0.96);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.90, 0.92), clamp(rap * 0.48, 0.0, 0.65));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.98, 0.99), espumaRap * 0.82);
+            diffuseColor.a = max(diffuseColor.a, clamp(0.58 + espumaRap * 0.38, 0.0, 0.96));
           }
-          diffuseColor.a *= smoothstep(-0.3, 0.02, vProf);
+          diffuseColor.a *= smoothstep(-0.3, 0.02, vProf); // donde la malla queda fuera del agua (hondura negativa), desaparece
         }`)
+      .replace('#include <normal_fragment_maps>', MAPA_N)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (uEsLava < 0.5) {
-          vec3 Vw2 = normalize(vDirVistaMundo);
-          vec3 Rw = reflect(-Vw2, nAguaMundo);
-          vec3 dirS = normalize(uDirSol);
-          // Reflejo Fresnel del cielo dorado y silueta de horizonte montañoso
-          vec3 refHorizonte = mix(uHondo * 0.85 + uColorCieloRef * 0.28, uColorCieloRef, smoothstep(0.01, 0.26, max(Rw.y, 0.0)));
-          totalEmissiveRadiance += refHorizonte * fresnelAgua * 0.58;
-          // Estela especular de sol dorado bailando sobre las olas
-          float cosSpec = max(dot(Rw, dirS), 0.0);
-          float destelloSol = pow(cosSpec, 110.0) * 1.9 + pow(cosSpec, 22.0) * 0.26;
-          totalEmissiveRadiance += uColorSol * destelloSol * (0.35 + 0.65 * fresnelAgua);
+        #ifdef AGUA_DETALLE
+        {
+          // destello del sol: reflejo muy concentrado de su dirección (dorado a la hora dorada, con su color)
+          vec3 V = normalize(vViewPosition), L = normalize(mat3(viewMatrix) * uDirSol); // V: hacia la cámara
+          float rs = max(dot(reflect(-L, normal), V), 0.0), arriba = step(0.0, uDirSol.y);
+          totalEmissiveRadiance += uColorSol * pow(rs, 320.0) * 3.5 * arriba;
+          // a contraluz con el sol bajo, el agua refleja el cielo cálido que rodea al sol (más cuanto más rasante)
+          float fres = pow(1.0 - max(dot(normal, V), 0.0), 3.0);
+          float bajo = 1.0 - smoothstep(0.08, 0.45, uDirSol.y);
+          totalEmissiveRadiance += uColorSol * vec3(1.0, 0.82, 0.6) * pow(rs, 6.0) * mix(0.25, 1.0, fres) * 0.55 * bajo * arriba;
         }
-      `)
-      .replace('#include <normal_fragment_maps>', MAPA_N);
+        #endif`);
   };
-  m.customProgramCacheKey = () => 'agua-v4-reflejos-' + (esLava ? 'lava' : 'agua');
+  m.customProgramCacheKey = () => 'agua-v6' + (baja ? 'b' : '');
   return m;
 }
 
@@ -123,6 +122,18 @@ export function ponerHondura(geo, esc, nivel, aMundo) {
     prof[i] = E.dentro(esc, w.x, w.z) ? n - E.alturaEn(esc, w.x, w.z) : 30;
   }
   geo.setAttribute('aProf', new THREE.BufferAttribute(prof, 1));
+  // aOrilla: metros hasta la tierra seca más cercana (0 fuera del agua, 2 si no hay a menos de 2 m): ahí va la espuma de orillas, pilares y piedras
+  const ori = new Float32Array(p.count), DIST = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+  for (let i = 0; i < p.count; i++) {
+    if (prof[i] <= 0) { ori[i] = 0; continue; }
+    const w = aMundo ? aMundo(p.getX(i), p.getZ(i)) : { x: p.getX(i), z: p.getZ(i) }, n = typeof nivel === 'function' ? nivel(i) : nivel;
+    let o = 2;
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6;
+      for (const d of DIST) { if (d >= o) break; const x = w.x + Math.cos(a) * d, z = w.z + Math.sin(a) * d; if (E.dentro(esc, x, z) && E.alturaEn(esc, x, z) > n) { o = d; break; } } }
+    ori[i] = o;
+  }
+  geo.setAttribute('aOrilla', new THREE.BufferAttribute(ori, 1));
+  if (!geo.attributes.aRapido) geo.setAttribute('aRapido', new THREE.BufferAttribute(new Float32Array(p.count), 1));
   return geo;
 }
 
@@ -138,17 +149,28 @@ export class EntornoAgua {
     this.ultima = null;
   }
   // cieloEscena: el Sky de la escena (se copian sus valores); fondo: color si es de noche
-  // cieloFoto (opcional): el cielo de fotos 360° (CieloFoto); si se da, el reflejo es el de las fotos
-  actualizar(cieloEscena, fondo, forzar, cieloFoto) {
+  // domoCielo (opcional): CieloDinamico o CieloFoto; si se da, los reflejos del agua y el IBL usan ese cielo
+  actualizar(cieloEscena, fondo, forzar, domoCielo) {
     const u = this.cielo.material.uniforms, v = cieloEscena.material.uniforms;
-    const firma = v.sunPosition.value.toArray().map(x => x.toFixed(2)).join() + (cieloEscena.visible ? 1 : 0)
-      + (cieloFoto ? 'f' + cieloFoto.firma + cieloFoto.uniforms.uPesos.value.toArray().map(x => x.toFixed(2)).join() : '');
+    const firmaDomo = domoCielo
+      ? 'd:' + (domoCielo.firma || '') + (domoCielo.uniforms && domoCielo.uniforms.uPesos ? domoCielo.uniforms.uPesos.value.toArray().map(x => x.toFixed(2)).join() : '')
+      : '';
+    const firma = v.sunPosition.value.toArray().map(x => x.toFixed(2)).join() + (cieloEscena.visible ? 1 : 0) + firmaDomo;
     if (!forzar && firma === this.ultima) return this.textura;
     this.ultima = firma;
     for (const k of Object.keys(u)) if (v[k] && v[k].value != null) { if (v[k].value.copy) u[k].value.copy(v[k].value); else u[k].value = v[k].value; }
-    if (cieloFoto && !this.domo) { this.domo = cieloFoto.copia(); this.escena.add(this.domo); }
-    if (this.domo) this.domo.visible = !!cieloFoto;
-    this.cielo.visible = !cieloFoto && cieloEscena.visible;
+    if (domoCielo) {
+      if (!this.domo) {
+        this.domo = domoCielo.copia();
+        this.escena.add(this.domo);
+      } else if (this.domo.material !== domoCielo.malla.material) {
+        this.domo.material = domoCielo.malla.material;
+      }
+      this.domo.visible = true;
+    } else if (this.domo) {
+      this.domo.visible = false;
+    }
+    this.cielo.visible = !domoCielo && cieloEscena.visible;
     this.escena.background = fondo ? fondo.clone() : null;
     const rt = this.pmrem.fromScene(this.escena, 0, 0.1, 1000);
     if (this.rtViejo) this.rtViejo.dispose();
@@ -156,4 +178,31 @@ export class EntornoAgua {
     this.textura = rt.texture;
     return this.textura;
   }
+}
+
+// Lava (props.lava en las láminas de agua y los lagos del bioma volcánico): opaca, brilla sola y se mueve despacio.
+// Para el juego es igual que el agua: caer es caer.
+export function materialLava(opts) {
+  opts = opts || {};
+  const m = new THREE.MeshStandardMaterial({ color: '#2a0d05', roughness: 0.75, metalness: 0, emissive: new THREE.Color(opts.color || '#ff5a1f'), emissiveIntensity: 1.6,
+    normalMap: texNormales(), normalScale: new THREE.Vector2(0.9, 0.9) });
+  const u = { uTiempoAgua: opts.tiempo || { value: 0 }, uFlujo: { value: new THREE.Vector2(...(opts.flujo || [0.2, -0.3])) } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'varying vec3 vPosLava;\n' + sh.vertexShader
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vPosLava = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = `uniform float uTiempoAgua; uniform vec2 uFlujo; varying vec3 vPosLava;
+      float ruidoLava(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
+        float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+    ` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          vec2 q = vPosLava.xz * 0.18 + uFlujo * uTiempoAgua * 0.05;
+          float n = ruidoLava(q) * 0.6 + ruidoLava(q * 2.7 + 3.1) * 0.4;
+          totalEmissiveRadiance *= mix(0.25, 1.3, smoothstep(0.35, 0.75, n)); // costra oscura y vetas al rojo
+        }`);
+  };
+  m.customProgramCacheKey = () => 'lava-v1';
+  return m;
 }

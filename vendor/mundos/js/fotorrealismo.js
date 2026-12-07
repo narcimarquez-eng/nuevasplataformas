@@ -238,6 +238,7 @@ export class SistemaSombrasCascada {
     if (calidad !== undefined) this.o.calidad = calidad;
     const p = PERFILES_RENDIMIENTO[perfil] || PERFILES_RENDIMIENTO.equilibrado;
     const usarCsm = this._activo && this._sombrasPermitidas && p.csm && this.o.calidad !== 'baja';
+    const tresCascadas = usarCsm && (this.o.calidad === 'alta' || perfil === 'cinematografico');
 
     const res0 = !this._sombrasPermitidas ? 512 : (this.o.calidad === 'alta' ? 4096 : p.mapaSombra);
     const res1 = perfil === 'cinematografico' ? 2048 : 1024;
@@ -246,8 +247,9 @@ export class SistemaSombrasCascada {
 
     for (let i = 0; i < 3; i++) {
       const l = this.luces[i];
-      const cast = i === 0 ? this._sombrasPermitidas : usarCsm;
+      const cast = i === 0 ? this._sombrasPermitidas : (i === 1 ? usarCsm : tresCascadas);
       l.castShadow = cast;
+      l.visible = i === 0 ? true : cast;
       const sm = resList[i];
       if (l.shadow && (l.shadow.mapSize.width !== sm || l.shadow.mapSize.height !== sm)) {
         l.shadow.mapSize.set(sm, sm);
@@ -260,12 +262,17 @@ export class SistemaSombrasCascada {
   aplicarLuz(color, intensidadTotal) {
     if (color) this._color.copy(color);
     if (intensidadTotal != null) this._intensidadTotal = intensidadTotal;
-    const usarCsm = this.sol1.castShadow && this.sol2.castShadow;
-    if (usarCsm) {
+    if (this.sol1.castShadow && this.sol2.castShadow) {
       for (let i = 0; i < 3; i++) {
         this.luces[i].color.copy(this._color);
         this.luces[i].intensity = this._intensidadTotal * this.pesos[i];
       }
+    } else if (this.sol1.castShadow) {
+      this.sol0.color.copy(this._color);
+      this.sol1.color.copy(this._color);
+      this.sol0.intensity = this._intensidadTotal * 0.72;
+      this.sol1.intensity = this._intensidadTotal * 0.28;
+      this.sol2.intensity = 0;
     } else {
       this.sol0.color.copy(this._color);
       this.sol0.intensity = this._intensidadTotal;
@@ -303,7 +310,7 @@ export class SistemaSombrasCascada {
 
   actualizar(camara, dirSol, foco, radioSimple, tamMundo) {
     if (!dirSol) return;
-    const usarCsm = this.sol1.castShadow && this.sol2.castShadow;
+    const usarCsm = this.sol1.castShadow;
     if (!usarCsm) {
       const r = radioSimple || 200;
       this._ajustarFrustum(this.sol0, dirSol, foco || _csmCentro.set(0, 0, 0), r, 0.22);
@@ -323,18 +330,28 @@ export class SistemaSombrasCascada {
     const factorAltura = THREE.MathUtils.clamp(1 + alturaCam / 220, 1, 2.4);
 
     const r0 = Math.min(110, this.radiosBase[0] * factorAltura);
-    const r1 = Math.min(320, this.radiosBase[1] * Math.sqrt(escalaMundo) * Math.min(1.6, factorAltura));
-    const r2 = Math.min(900, this.radiosBase[2] * escalaMundo);
-
     const c0 = new THREE.Vector3().copy(base).addScaledVector(_csmFwd, r0 * 0.58);
     if (foco) c0.y = foco.y;
-    const c1 = new THREE.Vector3().copy(base).addScaledVector(_csmFwd, r1 * 0.55);
-    if (foco) c1.y = foco.y;
-    const c2 = new THREE.Vector3().copy(foco || base).lerp(base, 0.35).addScaledVector(_csmFwd, r2 * 0.35);
 
-    this._ajustarFrustum(this.sol0, dirSol, c0, r0, 0.06);
-    this._ajustarFrustum(this.sol1, dirSol, c1, r1, 0.44);
-    this._ajustarFrustum(this.sol2, dirSol, c2, r2, 1.15);
+    if (this.sol2.castShadow) {
+      const r1 = Math.min(320, this.radiosBase[1] * Math.sqrt(escalaMundo) * Math.min(1.6, factorAltura));
+      const r2 = Math.min(900, this.radiosBase[2] * escalaMundo);
+
+      const c1 = new THREE.Vector3().copy(base).addScaledVector(_csmFwd, r1 * 0.55);
+      if (foco) c1.y = foco.y;
+      const c2 = new THREE.Vector3().copy(foco || base).lerp(base, 0.35).addScaledVector(_csmFwd, r2 * 0.35);
+
+      this._ajustarFrustum(this.sol0, dirSol, c0, r0, 0.06);
+      this._ajustarFrustum(this.sol1, dirSol, c1, r1, 0.44);
+      this._ajustarFrustum(this.sol2, dirSol, c2, r2, 1.15);
+    } else {
+      const r1 = Math.min(360, 210 * Math.sqrt(escalaMundo) * Math.min(1.5, factorAltura));
+      const c1 = new THREE.Vector3().copy(base).addScaledVector(_csmFwd, r1 * 0.48);
+      if (foco) c1.y = foco.y;
+
+      this._ajustarFrustum(this.sol0, dirSol, c0, r0, 0.06);
+      this._ajustarFrustum(this.sol1, dirSol, c1, r1, 0.65);
+    }
   }
 }
 

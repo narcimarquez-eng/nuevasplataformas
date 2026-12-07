@@ -649,6 +649,7 @@ async function iniciar() {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    if (escena3d && escena3d.redimensionarPost) escena3d.redimensionarPost(w, h, renderer.getPixelRatio());
     actualizarVisibilidadMovil();
   }
 
@@ -828,7 +829,7 @@ async function iniciar() {
 
   function capturarFoto() {
     if (!estado) return null;
-    renderer.render(scene, camera);
+    escena3d.render(camera);
     let url = null;
     try {
       url = renderer.domElement.toDataURL('image/png');
@@ -2926,7 +2927,7 @@ async function iniciar() {
       camera.position.set(cx, cy, cz);
       camera.lookAt(0, 26, 0);
       escena3d.actualizar(dt, camera);
-      renderer.render(scene, camera);
+      escena3d.render(camera);
       return;
     }
 
@@ -2935,7 +2936,7 @@ async function iniciar() {
       camara.actualizarFoto(estado, ent, dt, esc, E);
       escena3d.actualizar(dt, camera);
       sonido.actualizarAmbiente({ intensidadAgua: 0, enCueva: false, pausado: true, enMenu: false });
-      renderer.render(scene, camera);
+      escena3d.render(camera);
       return;
     }
 
@@ -3100,6 +3101,9 @@ async function iniciar() {
       }
 
       escena3d.actualizarSombrasJugador(estado.x, estado.y, estado.z);
+      if (escena3d.pradera?.u?.uHeroXZ) {
+        escena3d.pradera.u.uHeroXZ.value.set(estado.x, estado.z);
+      }
       escena3d.actualizar(dt, camera);
       relojStats += dt;
       if (relojStats >= 3.0) {
@@ -3118,7 +3122,7 @@ async function iniciar() {
 
     actualizarHudEstado();
 
-    renderer.render(scene, camera);
+    escena3d.render(camera);
   }
 
   requestAnimationFrame(bucle);
