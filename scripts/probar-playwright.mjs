@@ -1696,6 +1696,101 @@ async function main() {
       throw new Error(`Fallo en jefe Mundo 8 (8-5): ${JSON.stringify(jefe85)}`);
     }
 
+    // 9º Mundo: Marismas del Junco (juncales, nenúfares, balsas, laguna esmeralda y Guardián de las Marismas)
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('9-1', { contrarreloj: false }); });
+    await esperarEscenaLista(page);
+    const infoMundo9 = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      const platB = j.colisiones.plataformas.find(p => p.estilo === 'balsa');
+      if (platB) {
+        j.estado.x = platB.x;
+        j.estado.z = platB.z;
+        j.estado.y = platB.yTop + 0.05;
+        j.estado.vx = 0; j.estado.vy = 0; j.estado.vz = 0;
+        j.estado.enSuelo = true;
+        j.estado.enPlataforma = platB;
+        j.estado.ultimoSueloY = platB.yTop;
+        j.camara.distBase = 8.4;
+        j.camara.distActual = 8.4;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.28, 0.08);
+      }
+      const els = j.esc?.elementos || [];
+      return {
+        bioma: j.esc?.terreno?.bioma,
+        entorno: j.esc?.juego?.entorno,
+        aguaActiva: !!j.esc?.terreno?.agua?.activa,
+        numJuncos: els.filter(e => e.tipo === 'junco_marisma').length,
+        tieneBalsa: !!platB,
+        temaMusical: j.sonido?.temaActual
+      };
+    });
+    console.log('Mundo 9 Marismas (9-1):', infoMundo9);
+    if (infoMundo9.bioma !== 'marisma' || infoMundo9.entorno !== 'islas' || !infoMundo9.aguaActiva
+      || infoMundo9.numJuncos < 8 || !infoMundo9.tieneBalsa) {
+      throw new Error(`Fallo en Mundo 9 (9-1): ${JSON.stringify(infoMundo9)}`);
+    }
+    await page.waitForTimeout(320);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'mundo9_marismas.png') });
+    console.log('Captura: mundo9_marismas.png');
+
+    await page.evaluate(() => { window.__JUEGO__.cargarFasePorId('9-5', { contrarreloj: false }); });
+    await esperarEscenaLista(page);
+    const jefe95 = await page.evaluate(() => {
+      const jf = window.__JUEGO__.colisiones?.jefe;
+      return { especie: jf?.especie || null, nombre: jf?.nombre || null, nMed: window.__JUEGO__.colisiones?.medallonesEstrella?.length || 0 };
+    });
+    console.log('Mundo 9 Desafío (9-5):', jefe95);
+    if (jefe95.especie !== 'guardian_cieno' || jefe95.nMed !== 3) {
+      throw new Error(`Fallo en jefe Mundo 9 (9-5): ${JSON.stringify(jefe95)}`);
+    }
+
+    // Fase especial 1-6: Santuario de los Mundos (mejoras Mundos-nuevos + nuevasplataformas)
+    await page.evaluate(() => { window.__JUEGO__.mostrarPantalla('inicio'); });
+    await page.waitForSelector('#btn-fase-mundos-nuevos', { state: 'visible' });
+    await page.click('#btn-fase-mundos-nuevos');
+    await esperarEscenaLista(page);
+    await page.waitForTimeout(950);
+    const info16 = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      if (j.camara) {
+        j.camara.distBase = 9.2;
+        j.camara.distActual = 9.2;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.18, 0.12);
+      }
+      const els = j.esc?.elementos || [];
+      const contar = tipo => els.filter(e => e.tipo === tipo).length;
+      return {
+        faseId: j.faseActual?.id || null,
+        cieloDinamico: !!j.escena3d?.cieloDinamico?.malla?.visible,
+        luzRebote: j.escena3d?.luzRebote?.intensity || 0,
+        atmosferaVol: !!j.escena3d?.atmosferaVol?.visible,
+        puertas: contar('puerta_monumental'),
+        arcos: contar('arco_roca'),
+        cascadas: contar('cascada'),
+        arbolesEz: contar('arbol_ez'),
+        monolitos: contar('monolito'),
+        cristales: contar('cristal_magico'),
+        ruinas: contar('ruina'),
+        hogueras: contar('hoguera'),
+        molinos: contar('molino'),
+        fauna: contar('fauna'),
+        canones: contar('canon_lanzador'),
+        nMed: j.colisiones?.medallonesEstrella?.length || 0
+      };
+    });
+    console.log('Fase 1-6 Santuario de los Mundos:', info16);
+    if (info16.faseId !== '1-6' || !info16.cieloDinamico || !(info16.luzRebote > 0) || !info16.atmosferaVol
+      || !info16.puertas || !info16.arcos || !info16.cascadas || !info16.arbolesEz
+      || !info16.monolitos || !info16.cristales || !info16.ruinas || !info16.hogueras
+      || !info16.molinos || !info16.fauna || !info16.canones || info16.nMed !== 3) {
+      throw new Error(`Fallo en fase 1-6 Santuario de los Mundos: ${JSON.stringify(info16)}`);
+    }
+    await page.waitForTimeout(320);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'fase16_santuario_mundos.png') });
+    console.log('Captura: fase16_santuario_mundos.png');
+
     await ctxPc.close();
 
     // 2. Móvil horizontal (844x390, táctil) en Fase 1-1 Contrarreloj comprobando HUD + botón impulso + salto

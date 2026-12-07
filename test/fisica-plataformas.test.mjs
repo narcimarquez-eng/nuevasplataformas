@@ -13,7 +13,7 @@ import {
   calcularRutaFantasma,
   generarRutaRivalContrarreloj
 } from '../js/fisica-jugador.js';
-import { MUNDOS, todasLasFases, obtenerFase } from '../js/catalogo-mundos.js';
+import { MUNDOS, todasLasFases, obtenerFase, siguienteFase } from '../js/catalogo-mundos.js';
 import {
   TIPOS_FASE_ALEATORIA,
   BLOQUES_CONSTRUCTOR,
@@ -56,7 +56,10 @@ function obtenerEscenarioFase(mundo, fase) {
       trazado: fase.trazado,
       entorno: fase.entorno,
       esDesafio: !!fase.esDesafio,
-      hora: mundo.hora,
+      santuarioMundos: !!fase.santuarioMundos,
+      cieloDinamico: !!fase.cieloDinamico,
+      nubes: fase.nubes,
+      hora: fase.hora != null ? fase.hora : mundo.hora,
       niebla: mundo.niebla
     }));
   }
@@ -183,10 +186,10 @@ function simularTramoHacia(estado, esc, colisiones, destino, opts = {}) {
   };
 }
 
-test('Las 40 fases oficiales (8 mundos × 5 fases, incluidos desafíos finales) son jugables y variadas', () => {
+test('Las 46 fases oficiales (9 mundos × 5 fases + fase especial 1-6) son jugables y variadas', () => {
   const todas = todasLasFases();
-  assert.equal(todas.length, 40);
-  assert.equal(todas.filter(x => x.fase.esDesafio).length, 8, 'Cada mundo debe tener exactamente 1 desafío final');
+  assert.equal(todas.length, 46);
+  assert.equal(todas.filter(x => x.fase.esDesafio).length, 9, 'Cada mundo debe tener exactamente 1 desafío final');
   const tiposUsados = new Set();
   const modosAldeaUsados = new Set();
   const firmas = new Set();
@@ -2238,4 +2241,48 @@ test('Medallones Estrella (×3 por fase), 6º Mundo Aurora, Constructor URL, Riv
   assert.equal(esc85.juego.jefe?.nombre, 'Guardián de la Gran Muralla');
   snd.setTemaMusical('medieval');
   assert.equal(snd.temaActual, 'medieval');
+
+  // 9º Mundo: Marismas del Junco (humedales entre bruma, juncales, balsas y Guardián de las Marismas)
+  const mundo9 = MUNDOS.find(m => m.id === 'marismas');
+  assert.ok(mundo9, 'Debe existir el 9º mundo marismas');
+  assert.equal(mundo9.numero, 9);
+  assert.equal(mundo9.bioma, 'marisma');
+  assert.equal(mundo9.fases.length, 5);
+  for (const f9 of mundo9.fases) {
+    const esc9 = obtenerEscenarioFase(mundo9, f9);
+    assert.equal(esc9.terreno.bioma, 'marisma');
+    assert.equal(esc9.juego.entorno, 'islas', `La fase ${f9.id} debe tener entorno de marismas inundadas`);
+    assert.equal(esc9.terreno.agua?.activa, true, `La fase ${f9.id} debe tener lámina de agua activa`);
+  }
+  const { mundo: m91, fase: f91 } = obtenerFase('9-1');
+  const esc91 = obtenerEscenarioFase(m91, f91);
+  assert.ok(esc91.elementos.filter(e => e.tipo === 'junco_marisma').length >= 8, '9-1 debe poblar juncales de marisma');
+  assert.ok(esc91.elementos.some(e => e.tipo === 'plataforma' && e.props.estilo === 'balsa'), '9-1 debe usar balsas de madera sobre la marisma');
+  const { mundo: m95, fase: f95 } = obtenerFase('9-5');
+  const esc95 = obtenerEscenarioFase(m95, f95);
+  assert.equal(esc95.juego.jefe?.especie, 'guardian_cieno', '9-5 debe invocar al Guardián de las Marismas');
+  assert.equal(esc95.juego.jefe?.nombre, 'Guardián de las Marismas');
+  snd.setTemaMusical('marisma');
+  assert.equal(snd.temaActual, 'marisma');
+
+  // Fase especial 1-6: Santuario de los Mundos (mejoras de Mundos-nuevos + nuevasplataformas)
+  const { mundo: m16, fase: f16 } = obtenerFase('1-6');
+  assert.equal(f16.id, '1-6');
+  assert.equal(f16.esEspecial, true);
+  assert.equal(f16.desbloqueadaPorDefecto, true);
+  assert.equal(f16.santuarioMundos, true);
+  assert.equal(f16.cieloDinamico, true);
+  const progFresh = new GestorProgreso('clave_inexistente_16');
+  assert.equal(progFresh.estaDesbloqueada('1-6'), true, '1-6 debe estar desbloqueada por defecto');
+  assert.equal(siguienteFase('1-4')?.fase.id, '2-1', 'siguienteFase(1-4) debe seguir avanzando a 2-1 saltando 1-5 y 1-6');
+  const esc16 = obtenerEscenarioFase(m16, f16);
+  assert.equal(esc16.juego?.jugable, true, '1-6 debe ser jugable');
+  assert.equal(esc16.ambiente?.cieloDinamico, true, '1-6 debe activar cieloDinamico');
+  for (const tipoReq of ['arco_roca', 'puerta_monumental', 'cascada', 'arbol_ez', 'monolito', 'cristal_magico', 'ruina', 'hoguera', 'molino', 'fauna', 'canon_lanzador']) {
+    assert.ok(esc16.elementos.some(e => e.tipo === tipoReq), `1-6 debe incluir elemento ${tipoReq}`);
+  }
+  assert.equal(esc16.elementos.filter(e => e.tipo === 'medallon_estrella').length, 3, '1-6 debe tener 3 medallones estrella');
+  for (const tramoReq of ['aldea', 'cascada', 'salto_canon', 'castillo']) {
+    assert.ok(esc16.juego.tramos.some(t => t.tipo === tramoReq), `1-6 debe incluir tramo ${tramoReq}`);
+  }
 });

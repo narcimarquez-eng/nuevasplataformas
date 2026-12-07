@@ -28,7 +28,12 @@ export const MUNDOS = [
       { id: '1-5', numero: 5, nombre: 'Gran Ascenso Esmeralda', semilla: 1515, dificultad: 0.62, ancho: 8.8, factorSalto: 0.90, metaTiempo: 124, tiempoContra: 84,
         esDesafio: true, tipoDesafio: 'escalada', estrellasRequeridas: 8, entorno: 'cumbre', trazado: 'espiral',
         intro: 'trampolin', bloques: ['trampolines_escalada', 'cornisa', 'muro', 'moviles'], final: 'trampolines',
-        resumen: '🏆 Desafío de mundo · Escalada y cornisas (+40 m)' }
+        resumen: '🏆 Desafío de mundo · Escalada y cornisas (+40 m)' },
+      { id: '1-6', numero: 6, nombre: 'Santuario de los Mundos', semilla: 1616, dificultad: 0.44, ancho: 8.6, factorSalto: 0.94, metaTiempo: 120, tiempoContra: 82,
+        esEspecial: true, desbloqueadaPorDefecto: true, santuarioMundos: true, cieloDinamico: true,
+        entorno: 'valle', trazado: 'herradura', hora: 16.6, nubes: 0.48,
+        intro: 'trampolin', bloques: ['aldea', 'cascada', 'salto_canon', 'castillo'], final: 'pasarela',
+        resumen: '✨ Especial · Mundos Nuevos + Aldea, Cañón y Castillo' }
     ]
   },
   {
@@ -241,6 +246,39 @@ export const MUNDOS = [
         intro: 'trampolin', bloques: ['muralla', 'salto_canon', 'castillo', 'trampolines_escalada'], final: 'trampolines',
         resumen: '🏰 Desafío Medieval · Guardián de la Gran Muralla' }
     ]
+  },
+  {
+    id: 'marismas',
+    numero: 9,
+    nombre: 'Marismas del Junco',
+    bioma: 'marisma',
+    descripcion: 'Humedales entre bruma dorada, juncales, pasarelas de madera, balsas y lagunas de nenúfares.',
+    colorTema: '#84cc16',
+    colorFondo: 'linear-gradient(135deg, #1a2e05, #3f6212 50%, #115e59)',
+    hora: 7.55,
+    niebla: 0.24,
+    fases: [
+      { id: '9-1', numero: 1, nombre: 'Sendero de los Juncos', semilla: 9101, dificultad: 0.56, ancho: 9.0, factorSalto: 0.87, metaTiempo: 114, tiempoContra: 75,
+        entorno: 'islas', trazado: 'ese',
+        intro: 'directo', bloques: ['lago_salto', 'aldea', 'rio'], final: 'pasarela',
+        resumen: 'Laguna de nenúfares · Aldea palafito · Río' },
+      { id: '9-2', numero: 2, nombre: 'Pasarelas de la Bruma', semilla: 9202, dificultad: 0.65, ancho: 8.6, factorSalto: 0.89, metaTiempo: 120, tiempoContra: 78,
+        entorno: 'islas', trazado: 'herradura',
+        intro: 'pasarela', bloques: ['doble_puente', 'zigzag_islas', 'molinos'], final: 'fragiles',
+        resumen: 'Puentes sobre fango · Islotes · Molinos' },
+      { id: '9-3', numero: 3, nombre: 'Cañaverales del Delta', semilla: 9303, dificultad: 0.72, ancho: 8.4, factorSalto: 0.90, metaTiempo: 124, tiempoContra: 82,
+        entorno: 'islas', trazado: 'zigzag',
+        intro: 'trampolin', bloques: ['rio', 'salto_canon', 'lago_salto'], final: 'pasarela',
+        resumen: 'Delta inundado · Cañón del juncal · Balsas' },
+      { id: '9-4', numero: 4, nombre: 'Estero de las Luciérnagas', semilla: 9404, dificultad: 0.80, ancho: 8.0, factorSalto: 0.92, metaTiempo: 130, tiempoContra: 85,
+        entorno: 'islas', trazado: 'espiral',
+        intro: 'tobogan_entrada', bloques: ['tobogan_agua', 'cascada', 'doble_puente', 'moviles'], final: 'trampolines',
+        resumen: 'Canal fangoso · Cascada · Puentes colgantes' },
+      { id: '9-5', numero: 5, nombre: 'Corazón de la Marisma', semilla: 9505, dificultad: 0.88, ancho: 7.8, factorSalto: 0.94, metaTiempo: 146, tiempoContra: 94,
+        esDesafio: true, tipoDesafio: 'escalada', estrellasRequeridas: 8, entorno: 'islas', trazado: 'herradura',
+        intro: 'trampolin', bloques: ['lago_salto', 'salto_canon', 'doble_puente', 'trampolines_escalada'], final: 'trampolines',
+        resumen: '🌿 Desafío de las Marismas · Guardián del Cieno' }
+    ]
   }
 ];
 
@@ -274,7 +312,7 @@ export function siguienteFase(faseId) {
   const idx = todas.findIndex(item => item.fase.id === faseId);
   if (idx < 0) return null;
   for (let k = idx + 1; k < todas.length; k++) {
-    if (!todas[k].fase.esDesafio) return todas[k];
+    if (!todas[k].fase.esDesafio && !todas[k].fase.esEspecial) return todas[k];
   }
   return null;
 }

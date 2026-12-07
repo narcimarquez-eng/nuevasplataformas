@@ -85,6 +85,7 @@ function etiquetaDificultad(d) {
 function colorPolvo(superficie, bioma) {
   if (superficie === 'nieve') return '#e2e8f0';
   if (superficie === 'arena' || bioma === 'desierto' || bioma === 'tropical') return '#e7c488';
+  if (bioma === 'marisma') return '#5c4a36';
   if (bioma === 'volcanico') return '#57534e';
   if (superficie === 'hierba') return '#74a14d';
   return '#cbb597';
@@ -188,7 +189,8 @@ async function iniciar() {
     volcanico: { colores: ['#ff6a00', '#fbbf24', '#ef4444'], vx: 0.35, vz: 0.22, vy: 1.15,  escala: 0.72, opacidad: 0.94 },
     aurora:    { colores: ['#67e8f9', '#34d399', '#c4b5fd'], vx: 0.42, vz: 0.24, vy: -0.22, escala: 0.72, opacidad: 0.85 },
     tropical:  { colores: ['#e0f2fe', '#67e8f9', '#fef08a'], vx: 0.78, vz: 0.42, vy: -0.34, escala: 0.76, opacidad: 0.80 },
-    medieval:  { colores: ['#fde68a', '#fb923c', '#f8fafc'], vx: 0.64, vz: 0.32, vy: -0.46, escala: 0.82, opacidad: 0.82 }
+    medieval:  { colores: ['#fde68a', '#fb923c', '#f8fafc'], vx: 0.64, vz: 0.32, vy: -0.46, escala: 0.82, opacidad: 0.82 },
+    marisma:   { colores: ['#bef264', '#fde047', '#a7f3d0'], vx: 0.36, vz: 0.22, vy: 0.18,  escala: 0.68, opacidad: 0.88 }
   };
   const geoClima = new THREE.PlaneGeometry(0.18, 0.16);
   const matClima = new THREE.MeshBasicMaterial({
@@ -1188,7 +1190,7 @@ async function iniciar() {
       const estrellas = res ? res.estrellas : 0;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'tarjeta-fase' + (f.esDesafio ? ' desafio-mundo' : '');
+      btn.className = 'tarjeta-fase' + (f.esDesafio ? ' desafio-mundo' : '') + (f.esEspecial ? ' especial-mundo' : '');
       btn.disabled = !abierta;
       btn.dataset.faseId = f.id;
       const limite = f.tiempoContra || Math.round(f.metaTiempo * 0.85) || 90;
@@ -1218,10 +1220,10 @@ async function iniciar() {
       if (iconoMed) badges.push(`<span class="badge-fase medalla">${iconoMed} ${medallaC}</span>`);
       const etqDer = !abierta
         ? (f.esDesafio ? `🔒 ★ ${f.estrellasRequeridas || 8}` : '🔒')
-        : (f.esDesafio ? (f.tipoDesafio === 'reloj' ? '⏱ Carrera' : '⛰ Escalada') : etiquetaDificultad(f.dificultad));
+        : (f.esDesafio ? (f.tipoDesafio === 'reloj' ? '⏱ Carrera' : '⛰ Escalada') : (f.esEspecial ? '✨ Especial' : etiquetaDificultad(f.dificultad)));
       btn.innerHTML = `
         <div class="fase-cab">
-          <span>${f.esDesafio ? `🏆 Desafío ${f.id}` : `Fase ${f.id}`}</span>
+          <span>${f.esDesafio ? `🏆 Desafío ${f.id}` : (f.esEspecial ? `✨ Especial ${f.id}` : `Fase ${f.id}`)}</span>
           <span>${etqDer}</span>
         </div>
         <h3>${f.nombre}</h3>
@@ -1310,6 +1312,12 @@ async function iniciar() {
   document.getElementById('btn-abrir-aleatoria')?.addEventListener('click', () => {
     sonido.clic();
     abrirGeneradorAleatoria();
+  });
+  document.getElementById('btn-fase-mundos-nuevos')?.addEventListener('click', () => {
+    sonido.desbloquear();
+    sonido.clic();
+    const { mundo, fase } = obtenerFase('1-6');
+    cargarFase(mundo, fase, true);
   });
   document.getElementById('btn-mundos-aleatoria')?.addEventListener('click', () => {
     sonido.clic();
@@ -1587,6 +1595,9 @@ async function iniciar() {
         esDesafio: !!fase.esDesafio,
         inicioCorto: fase.inicioCorto,
         variarBloques: fase.variarBloques,
+        santuarioMundos: !!fase.santuarioMundos,
+        cieloDinamico: !!fase.cieloDinamico,
+        nubes: fase.nubes,
         hora: fase.hora != null ? fase.hora : mundo.hora,
         niebla: mundo.niebla
       });

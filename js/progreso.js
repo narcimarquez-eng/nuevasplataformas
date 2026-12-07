@@ -226,7 +226,7 @@ export class GestorProgreso {
     if (!mundo) return 0;
     let suma = 0;
     for (const f of mundo.fases) {
-      if (f.esDesafio) continue;
+      if (f.esDesafio || f.esEspecial) continue;
       suma += (this.datos.resultados[f.id]?.estrellas || 0);
     }
     return suma;
@@ -235,6 +235,7 @@ export class GestorProgreso {
   estaDesbloqueada(faseId) {
     if (this.datos.modoLibre || this.datos.desbloqueadas[faseId]) return true;
     const { mundo, fase } = obtenerFase(faseId);
+    if (fase && fase.id === faseId && fase.desbloqueadaPorDefecto) return true;
     if (fase && fase.id === faseId && fase.esDesafio) {
       return this.estrellasBaseMundo(mundo.id) >= (fase.estrellasRequeridas || 8);
     }

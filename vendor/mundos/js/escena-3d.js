@@ -15,6 +15,14 @@ import { geoRocaForma, materialRoca, piedrasDe, tinteRoca, formaAzar } from './r
 import { materialAgua, ponerHondura, EntornoAgua } from './agua.js';
 import { CieloFoto } from './cielo-foto.js';
 import { cargarSuelos, crearMezcla, actualizarMezcla, materialTerreno, materialCamino, escalaCamino, uvEnMetros } from './suelos.js';
+import { CieloDinamico } from './cielo-dinamico.js';
+import { crearLuzRebote, actualizarLuzRebote, crearAtmosferaVolumetrica, actualizarAtmosferaVolumetrica } from './fotorrealismo.js';
+import {
+  crearCascadaReal, crearArcoRocaReal, crearPuertaMonumentalReal,
+  crearHogueraReal, crearCristalMagicoReal, crearRuinaReal,
+  crearFaunaReal, crearMonolitoReal, crearMolinoReal
+} from './accidentes-geo.js';
+import { crearArbolEzGroup } from './arboles-ez.js';
 
 if (typeof window !== 'undefined' && !window.THREE) {
   window.THREE = Object.assign({}, THREE, { GLTFLoader, MeshoptDecoder });
@@ -617,6 +625,7 @@ function plataformaNatural(el, ctx) {
       : bioma === 'desierto' ? [['#c2410c', '#fef3c7'], ['#b45309', '#fde68a']]
       : bioma === 'volcanico' ? [['#b91c1c', '#fcd34d'], ['#9a3412', '#fed7aa']]
       : bioma === 'tropical' ? [['#06b6d4', '#fef3c7'], ['#f97316', '#ecfeff']]
+      : bioma === 'marisma' ? [['#4d7c0f', '#fef9c3'], ['#0f766e', '#ecfccb']]
       : [['#dc2626', '#fef9c3'], ['#2563eb', '#f8fafc'], ['#15803d', '#fef3c7']];
     const [colA, colB] = paletasToldo[h % paletasToldo.length];
     const texToldo = texturaRayas(colA, colB, 5);
@@ -2930,6 +2939,111 @@ registrarDibujo('tramo_almena', (el) => {
   return g;
 });
 
+registrarDibujo('junco_marisma', (el) => {
+  const g = new THREE.Group();
+  const p = el.props || {};
+  const r = p.radio || 1.6;
+  const alto = p.alto || 2.2;
+  const h = Math.abs(Math.round((el.x * 13 + el.z * 7) * 10));
+
+  const matFango = matPolyHaven('piedra', '#4a3d2b', { roughness: 0.92 });
+  const matTallo = mat('#4d7c0f', { roughness: 0.65 });
+  const matTalloClaro = mat('#65a30d', { roughness: 0.62 });
+  const matEspiga = mat('#78350f', { roughness: 0.82 });
+  const matHojaAgua = mat('#3f6212', { roughness: 0.55, side: THREE.DoubleSide });
+  const matFlor = mat('#fef3c7', { emissive: '#fde68a', emissiveIntensity: 0.25, roughness: 0.45 });
+  const matLuciernaga = mat('#bef264', { emissive: '#a3e635', emissiveIntensity: 1.9 });
+
+  const islote = malla(uvEnMetros(new THREE.CylinderGeometry(r * 0.62, r * 0.78, 0.55, 8), 1.6), matFango);
+  islote.position.y = 0.08;
+  g.add(islote);
+
+  const juncos = new THREE.Group();
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + (h % 5) * 0.2;
+    const rad = r * (0.14 + (k % 3) * 0.14);
+    const hT = alto * (0.72 + (k % 4) * 0.14);
+    const tallo = malla(new THREE.CylinderGeometry(0.03, 0.055, hT, 5), k % 2 ? matTallo : matTalloClaro);
+    tallo.position.set(Math.cos(a) * rad, hT * 0.5 + 0.15, Math.sin(a) * rad);
+    tallo.rotation.z = Math.cos(a) * 0.14;
+    tallo.rotation.x = Math.sin(a) * 0.14;
+    juncos.add(tallo);
+    if (k % 2 === 0) {
+      const esp = malla(new THREE.CylinderGeometry(0.065, 0.065, 0.36, 7), matEspiga);
+      esp.position.set(Math.cos(a) * (rad + 0.08), hT * 0.92 + 0.15, Math.sin(a) * (rad + 0.08));
+      juncos.add(esp);
+    }
+  }
+  g.add(juncos);
+
+  if (p.conNenufar !== false) {
+    for (let k = 0; k < 2; k++) {
+      const aN = (k * 2.1) + (h % 3) * 0.5;
+      const distN = r * (0.75 + k * 0.22);
+      const disco = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 12, 1, false, 0.3, Math.PI * 1.85), matHojaAgua);
+      disco.position.set(Math.cos(aN) * distN, 0.05, Math.sin(aN) * distN);
+      g.add(disco);
+      if (k === 0) {
+        const flor = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.18, 6).rotateX(Math.PI), matFlor);
+        flor.position.set(disco.position.x, 0.14, disco.position.z);
+        g.add(flor);
+      }
+    }
+  }
+
+  const lucs = [];
+  if (p.conLuciernagas !== false) {
+    for (let k = 0; k < 3; k++) {
+      const lm = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 6), matLuciernaga);
+      lm.position.set(Math.cos(k * 2.1) * (r * 0.55), alto * (0.55 + k * 0.18), Math.sin(k * 2.1) * (r * 0.55));
+      g.add(lm);
+      lucs.push({ m: lm, bx: lm.position.x, by: lm.position.y, bz: lm.position.z, fase: k * 2.1 + h * 0.3 });
+    }
+  }
+
+  g.userData.animar = (t) => {
+    juncos.rotation.z = Math.sin(t * 1.9 + h * 0.2) * 0.06;
+    juncos.rotation.x = Math.cos(t * 1.5 + h * 0.3) * 0.05;
+    for (const l of lucs) {
+      l.m.position.set(
+        l.bx + Math.sin(t * 2.2 + l.fase) * 0.28,
+        l.by + Math.cos(t * 2.8 + l.fase) * 0.18,
+        l.bz + Math.cos(t * 1.9 + l.fase) * 0.28
+      );
+    }
+  };
+  return g;
+});
+
+function _sinPointLights(obj) {
+  if (!obj) return obj;
+  const quitar = [];
+  obj.traverse(o => { if (o.isPointLight) quitar.push(o); });
+  for (const l of quitar) if (l.parent) l.parent.remove(l);
+  return obj;
+}
+
+registrarDibujo('cascada', (el, ctx) => _sinPointLights(crearCascadaReal(el, ctx)));
+registrarDibujo('arco_roca', (el, ctx) => _sinPointLights(crearArcoRocaReal(el, ctx)));
+registrarDibujo('puerta_monumental', (el, ctx) => _sinPointLights(crearPuertaMonumentalReal(el, ctx)));
+registrarDibujo('hoguera', (el, ctx) => _sinPointLights(crearHogueraReal(el, ctx)));
+registrarDibujo('cristal_magico', el => _sinPointLights(crearCristalMagicoReal(el)));
+registrarDibujo('ruina', (el, ctx) => _sinPointLights(crearRuinaReal(el, ctx)));
+registrarDibujo('fauna', (el, ctx) => _sinPointLights(crearFaunaReal(el, ctx)));
+registrarDibujo('monolito', (el, ctx) => _sinPointLights(crearMonolitoReal(el, ctx)));
+registrarDibujo('molino', (el, ctx) => _sinPointLights(crearMolinoReal(el, ctx)));
+registrarDibujo('arbol_ez', el => {
+  const p = el.props || {};
+  const g = new THREE.Group();
+  g.name = 'ArbolEz_' + (p.preset || 'roble_real');
+  crearArbolEzGroup(p.preset || 'roble_real', { alto: p.alto || 12, seed: p.seed || 101 }).then(ar => {
+    if (!ar) return;
+    ar.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.add(ar);
+  }).catch(() => {});
+  return g;
+});
+
 registrarDibujo('rastrillo_castillo', (el, ctx) => {
   const g = new THREE.Group();
   const p = el.props;
@@ -3043,6 +3157,7 @@ registrarDibujo('jefe_bioma', (el) => {
     : esp === 'espectro_aurora' ? '#312e81'
     : esp === 'coloso_coral' ? '#0d9488'
     : esp === 'dragon_hierro' ? '#334155'
+    : esp === 'guardian_cieno' ? '#3f6212'
     : esp === 'yeti' ? '#e2e8f0'
     : '#65a30d';
   const colorNucleo = esp === 'caballero' ? '#ef4444'
@@ -3051,6 +3166,7 @@ registrarDibujo('jefe_bioma', (el) => {
     : esp === 'espectro_aurora' ? '#34d399'
     : esp === 'coloso_coral' ? '#fb7185'
     : esp === 'dragon_hierro' ? '#f59e0b'
+    : esp === 'guardian_cieno' ? '#a3e635'
     : esp === 'yeti' ? '#38bdf8'
     : '#a3e635';
 
@@ -3924,6 +4040,15 @@ export class Escena3D {
     this.cieloFoto = new CieloFoto(this.o.rutaCielos);
     this.cieloFoto.malla.visible = false;
     this.scene.add(this.cieloFoto.malla);
+    this.cieloDinamico = new CieloDinamico({ brillo: 2.15 });
+    this.cieloDinamico.malla.visible = false;
+    this.scene.add(this.cieloDinamico.malla);
+    this.luzRebote = crearLuzRebote();
+    this.luzRebote.intensity = 0;
+    this.scene.add(this.luzRebote, this.luzRebote.target);
+    this.atmosferaVol = crearAtmosferaVolumetrica(580);
+    this.atmosferaVol.visible = false;
+    this.scene.add(this.atmosferaVol);
     this.modoCielo = 'foto';
     this.uDirSolAgua = { value: new THREE.Vector3(0.45, 0.38, 0.55).normalize() };
     this.uColorSolAgua = { value: new THREE.Color('#ffd394') };
@@ -3987,13 +4112,13 @@ export class Escena3D {
     this._entornoPendiente = true;
     const cieloDorado = new THREE.Color(esVolcan ? '#ffe4c4' : '#d6e6ff').lerp(new THREE.Color('#ffe0b5'), dorada * 0.65);
     this.hemi.color.copy(cieloDorado).lerp(new THREE.Color('#33406a'), 1 - dia);
-    const sueloHemi = bioma === 'nevado' ? '#8fa8c8' : bioma === 'desierto' ? '#9c7850' : bioma === 'otono' ? '#86623e' : bioma === 'tropical' ? '#4ea898' : bioma === 'medieval' ? '#536b54' : esVolcan ? '#b86a42' : esAurora ? '#2e3b64' : '#586c4c';
+    const sueloHemi = bioma === 'nevado' ? '#8fa8c8' : bioma === 'desierto' ? '#9c7850' : bioma === 'otono' ? '#86623e' : bioma === 'tropical' ? '#4ea898' : bioma === 'medieval' ? '#536b54' : bioma === 'marisma' ? '#3d5a46' : esVolcan ? '#b86a42' : esAurora ? '#2e3b64' : '#586c4c';
     this.hemi.groundColor.set(sueloHemi).lerp(new THREE.Color('#161b26'), 1 - dia);
     if (esAurora && dia < 0.25) {
       this.hemi.color.set('#7dd3fc');
       this.hemi.groundColor.set('#283154');
     }
-    const nieblaDia = bioma === 'desierto' ? '#e7cfb0' : bioma === 'nevado' ? '#d8e3f0' : bioma === 'otono' ? '#e2cab0' : bioma === 'tropical' ? '#bde8f2' : bioma === 'medieval' ? '#d4dde8' : esVolcan ? '#e2baa0' : esAurora ? '#1c2b4f' : '#cddbe8';
+    const nieblaDia = bioma === 'desierto' ? '#e7cfb0' : bioma === 'nevado' ? '#d8e3f0' : bioma === 'otono' ? '#e2cab0' : bioma === 'tropical' ? '#bde8f2' : bioma === 'medieval' ? '#d4dde8' : bioma === 'marisma' ? '#bfd4c6' : esVolcan ? '#e2baa0' : esAurora ? '#1c2b4f' : '#cddbe8';
     const niebla = new THREE.Color(nieblaDia)
       .lerp(new THREE.Color('#f0c59b'), dorada * 0.52)
       .lerp(new THREE.Color('#e69f6e'), ocaso * 0.78)
@@ -4013,6 +4138,28 @@ export class Escena3D {
     this._dia = dia; this._ocaso = ocaso;
     if (this._ajustarLuzCielo) this._ajustarLuzCielo();
     this.cieloFoto.ajustar(dia, Math.max(ocaso, dorada * 0.55), sun, niebla);
+    const usarDin = !!(this.esc && this.esc.ambiente && this.esc.ambiente.cieloDinamico);
+    if (this.cieloDinamico) {
+      this.cieloDinamico.ajustar({
+        dia,
+        ocaso: Math.max(ocaso, dorada * 0.55),
+        nubes: (this.esc && this.esc.ambiente && this.esc.ambiente.nubes != null) ? this.esc.ambiente.nubes : 0.48,
+        niebla: (this.esc && this.esc.ambiente && this.esc.ambiente.niebla != null) ? this.esc.ambiente.niebla : 0.3,
+        dirSol: sun,
+        colorSol: this.sol.color,
+        horizonte: niebla,
+        bioma: bioma || 'templado'
+      });
+    }
+    actualizarLuzRebote(this.luzRebote, sun, this.foco, this.radioSombra || 200, dia, ocaso, usarDin);
+    if (this.atmosferaVol) {
+      actualizarAtmosferaVolumetrica(this.atmosferaVol, {
+        dirSol: sun,
+        colorSol: this.sol.color,
+        colorHorizonte: niebla,
+        intensidad: usarDin ? 0.55 : 0
+      });
+    }
     this._mostrarCielo();
     this.renderer.toneMappingExposure = (esAurora && dia < 0.25) ? 0.86 : ((0.32 + 0.26 * dia) * (esVolcan ? 1.2 : 1.04));
     this._colocarSol();
@@ -4101,9 +4248,12 @@ export class Escena3D {
     const foto = this.modoCielo === 'foto';
     const bioma = this.esc && this.esc.terreno && this.esc.terreno.bioma;
     const esNoche = (this._dia != null && this._dia < 0.14) || bioma === 'aurora';
-    this.cieloFoto.malla.visible = foto && !esNoche;
-    this.cielo.visible = !foto && !esNoche && (this._dia == null ? 1 : this._dia) > 0.02;
-    if (esNoche) {
+    const usarDin = !!(this.esc && this.esc.ambiente && this.esc.ambiente.cieloDinamico);
+    if (this.cieloDinamico) this.cieloDinamico.malla.visible = usarDin;
+    if (this.atmosferaVol) this.atmosferaVol.visible = usarDin && !esNoche;
+    this.cieloFoto.malla.visible = !usarDin && foto && !esNoche;
+    this.cielo.visible = !usarDin && !foto && !esNoche && (this._dia == null ? 1 : this._dia) > 0.02;
+    if (esNoche && !usarDin) {
       const gn = this._asegurarCieloNocturno();
       gn.visible = true;
       if (this.grupoAuroras) this.grupoAuroras.visible = (bioma === 'aurora' || bioma === 'nevado');
@@ -4477,6 +4627,14 @@ export class Escena3D {
     return {
       esc: this.esc, editor: this.o.editor, etiquetas: this.o.etiquetas,
       baseY: this._baseY(el),
+      tiempoAgua: this.tiempoAgua,
+      escena: this,
+      estadoLuzDia: {
+        dia: this._dia == null ? 1 : this._dia,
+        ocaso: this._ocaso || 0,
+        intensidadSol: this.sol ? this.sol.intensity : 2,
+        intensidadAmbiente: this.hemi ? this.hemi.intensity : 1
+      },
       cargarModelo: ruta => self.cargarModelo(ruta),
       animar: (obj, anims, patron) => self._animar(obj, anims, patron),
       muestrasCaminos: () => self.muestrasCaminos(),
@@ -4769,6 +4927,10 @@ export class Escena3D {
     const uT = this.terreno && this.terreno.material && this.terreno.material.userData.u;
     if (uT && uT.uTiempo) { uT.uTiempo.value = this.reloj; uT.uSombraNubes.value = this._sombraNubes(); }
     if (this.cielo.material.uniforms.time) this.cielo.material.uniforms.time.value = this.reloj;
+    if (this.cieloDinamico && this.cieloDinamico.malla.visible) this.cieloDinamico.actualizar(this.reloj);
+    if (this.atmosferaVol && this.atmosferaVol.visible) {
+      actualizarAtmosferaVolumetrica(this.atmosferaVol, { tiempo: this.reloj, camara, dirSol: this.dirSol });
+    }
     if (this.grupoCieloNocturno && this.grupoCieloNocturno.visible) {
       if (camara) this.grupoCieloNocturno.position.set(camara.position.x, 0, camara.position.z);
       for (const ct of this._cortinasAurora || []) {

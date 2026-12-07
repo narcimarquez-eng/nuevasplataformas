@@ -126,6 +126,19 @@ const TEMAS_MUSICA = {
     armonia: [62, 65, 69, 65, 60, 64, 67, 64, 58, 62, 65, 62, 57, 61, 64, 61],
     bajo:    [38, 38, 45, 38, 36, 36, 43, 36, 34, 34, 41, 34, 33, 33, 40, 38]
   },
+  marisma: {
+    bpm: 102,
+    ondaMel: 'sine',
+    ondaArm: 'triangle',
+    ondaBajo: 'sine',
+    volMel: 0.072,
+    volArm: 0.044,
+    volBajo: 0.056,
+    percusion: 'suave',
+    melodia: [74, null, 79, 81, 78, null, 76, 74, 72, 74, 79, 83, 81, null, 76, null],
+    armonia: [62, 66, 69, 74, 60, 64, 67, 72, 59, 62, 66, 71, 60, 64, 69, 72],
+    bajo:    [43, null, null, 50, 41, null, null, 48, 40, null, null, 47, 43, null, 50, null]
+  },
   jefe: {
     bpm: 136,
     ondaMel: 'square',
