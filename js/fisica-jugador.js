@@ -91,6 +91,7 @@ export function prepararColisionesNivel(esc, Escenario) {
   const zonasViento = [];
   const canones = [];
   const portalesAtajo = [];
+  const puertasMonumentales = [];
   const checkpoints = [];
   const solidosCamara = [];
   let inicio = { x: 0, z: 0, y: Escenario.alturaEn(esc, 0, 0), rotY: 0 };
@@ -693,7 +694,7 @@ export function prepararColisionesNivel(esc, Escenario) {
         esIslaSecreta: !!p.esIslaSecreta,
         esRetornoIsla: !!p.esRetornoIsla
       });
-    } else if (el.tipo === 'portal_atajo') {
+    } else if (el.tipo === 'portal_atajo' || (el.tipo === 'portal_magico' && (p.destZ != null || p.dz))) {
       const destX = p.destX != null ? p.destX : (el.x + (p.dx || 0));
       const destZ = p.destZ != null ? p.destZ : (el.z + (p.dz || 14));
       const destY = p.destY != null ? p.destY : (yBase + (p.dy || 2));
@@ -706,6 +707,118 @@ export function prepararColisionesNivel(esc, Escenario) {
         destY,
         destZ
       });
+    } else if (el.tipo === 'cofre_real') {
+      cofresTesoro.push({
+        id: el.id,
+        grupoId: p.grupoId || 'artesanal',
+        monedas: p.monedas || 10,
+        sinLlave: p.sinLlave !== false,
+        x: el.x,
+        yBase,
+        z: el.z,
+        abierto: false
+      });
+    } else if (el.tipo === 'puerta_monumental') {
+      puertasMonumentales.push({
+        id: el.id,
+        x: el.x,
+        yBase,
+        z: el.z,
+        abierta: !!p.abierta
+      });
+    } else if (el.tipo === 'puente_colgante_real') {
+      const largoP = Math.max(6, Math.min(120, p.largo || 24));
+      const anchoP = Math.max(1.8, Math.min(12, p.ancho || 4.4));
+      const estiloP = p.estilo || 'cuerda';
+      const flechaEff = estiloP === 'piedra_enana'
+        ? -Math.max(0.1, Math.min(Math.min(3.2, largoP * 0.12), Math.abs(p.flecha == null ? 1.2 : p.flecha))) * 0.55
+        : Math.max(0.15, Math.min(Math.min(6.5, largoP * 0.22), Math.abs(p.flecha == null ? 1.8 : p.flecha)));
+      const nSeg = 18;
+      const halfL = largoP * 0.5;
+      const stepZ = largoP / nSeg;
+      const obbBase = { x: el.x, z: el.z, cos, sin };
+      for (let i = 0; i < nSeg; i++) {
+        const lz = -halfL + (i + 0.5) * stepZ;
+        const u = Math.max(0, Math.min(1, (lz + halfL) / largoP));
+        const yCurva = -4 * flechaEff * u * (1 - u);
+        const wPos = aMundoObb(0, lz, obbBase);
+        const yTopSeg = yBase + yCurva + 0.08;
+        plataformas.push({
+          id: `${el.id}_seg_${i}`,
+          x: wPos.x,
+          z: wPos.z,
+          baseX: wPos.x,
+          baseZ: wPos.z,
+          prevX: wPos.x,
+          prevZ: wPos.z,
+          rotY: el.rotY || 0,
+          cos,
+          sin,
+          semiancho: anchoP * 0.52,
+          semifondo: stepZ * 0.68,
+          grosor: 0.45,
+          yTop: yTopSeg,
+          yBot: yTopSeg - 0.45,
+          baseYTop: yTopSeg,
+          baseYBot: yTopSeg - 0.45,
+          prevYTop: yTopSeg,
+          estilo: 'madera',
+          esTurboSuelo: false,
+          rebote: 0,
+          movil: null,
+          fragil: false,
+          estadoFragil: 'firme',
+          tFragil: 0,
+          duracionTemblor: 0.85,
+          duracionRespawn: 2.8
+        });
+      }
+    } else if (el.tipo === 'arco_roca' && p.transitableEncima) {
+      const vanoA = Math.max(6, p.vano || 14);
+      const altoA = Math.max(3, p.alto || 4.2);
+      const grosorA = Math.max(1.8, p.grosor || 5.4);
+      const espesorA = Math.max(1.0, p.espesor || 1.4);
+      const halfSpan = Math.max(2.5, vanoA * 0.48);
+      const halfOuter = Math.max(halfSpan + 1.8, vanoA * 0.68);
+      const maxX = halfOuter * 0.90;
+      const nSegA = 72;
+      const stepX = (maxX * 2) / nSegA;
+      const obbBase = { x: el.x, z: el.z, cos, sin };
+      for (let i = 0; i < nSegA; i++) {
+        const lx = -maxX + (i + 0.5) * stepX;
+        const s = Math.min(1, Math.max(0, Math.abs(lx) / halfOuter));
+        const yTopSeg = yBase + (altoA + espesorA) * Math.pow(Math.max(0, 1 - s * s), 0.72) + 0.04;
+        const wPos = aMundoObb(lx, 0, obbBase);
+        plataformas.push({
+          id: `${el.id}_arco_${i}`,
+          x: wPos.x,
+          z: wPos.z,
+          baseX: wPos.x,
+          baseZ: wPos.z,
+          prevX: wPos.x,
+          prevZ: wPos.z,
+          rotY: el.rotY || 0,
+          cos,
+          sin,
+          semiancho: stepX * 0.72,
+          semifondo: grosorA * 0.48,
+          grosor: 0.85,
+          yTop: yTopSeg,
+          yBot: yTopSeg - 0.85,
+          baseYTop: yTopSeg,
+          baseYBot: yTopSeg - 0.85,
+          prevYTop: yTopSeg,
+          estilo: 'piedra',
+          esTurboSuelo: false,
+          rebote: 0,
+          movil: null,
+          fragil: false,
+          estadoFragil: 'firme',
+          tFragil: 0,
+          duracionTemblor: 0.85,
+          duracionRespawn: 2.8
+        });
+      }
     } else if (el.tipo === 'torre_castillo') {
       solidosCamara.push({
         tipo: 'cilindro',
@@ -819,6 +932,7 @@ export function prepararColisionesNivel(esc, Escenario) {
     zonasViento,
     canones,
     portalesAtajo,
+    puertasMonumentales,
     toboganesPuntos,
     cuevas,
     checkpoints,
@@ -2232,7 +2346,7 @@ export function actualizarJugador(estado, entradaRaw, dt, esc, colisiones, Escen
       if (cof.abierto) continue;
       const d = Math.hypot(estado.x - cof.x, estado.y - cof.yBase, estado.z - cof.z);
       if (d <= 1.95) {
-        if (estado.llavesRecogidas && estado.llavesRecogidas[cof.grupoId]) {
+        if (cof.sinLlave || (estado.llavesRecogidas && estado.llavesRecogidas[cof.grupoId])) {
           cof.abierto = true;
           estado.cofresAbiertos = (estado.cofresAbiertos || 0) + 1;
           estado.monedasRecogidas += cof.monedas || 8;

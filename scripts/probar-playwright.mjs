@@ -1791,6 +1791,46 @@ async function main() {
     await page.screenshot({ path: path.join(DIR_CAPTURAS, 'fase16_santuario_mundos.png') });
     console.log('Captura: fase16_santuario_mundos.png');
 
+    // Fase artesanal 1-7: Senda del Abismo Antiguo (sin aleatoriedad + cuevas/puente/puerta/arco/portal reales)
+    await page.evaluate(() => { window.__JUEGO__.mostrarPantalla('inicio'); });
+    await page.waitForSelector('#btn-fase-artesanal', { state: 'visible' });
+    await page.click('#btn-fase-artesanal');
+    await esperarEscenaLista(page);
+    await page.waitForTimeout(950);
+    const info17 = await page.evaluate(() => {
+      const j = window.__JUEGO__;
+      if (j.camara) {
+        j.camara.distBase = 9.0;
+        j.camara.distActual = 9.0;
+        j.camara.reiniciarA(j.estado);
+        j.camara.ajustarAngulo(0.14, 0.10);
+      }
+      const els = j.esc?.elementos || [];
+      const contar = tipo => els.filter(e => e.tipo === tipo).length;
+      return {
+        faseId: j.faseActual?.id || null,
+        cieloDinamico: !!j.escena3d?.cieloDinamico?.malla?.visible,
+        puertas: contar('puerta_monumental'),
+        cuevas: contar('cueva_real'),
+        puentes: contar('puente_colgante_real'),
+        arcos: contar('arco_roca'),
+        portales: contar('portal_magico'),
+        cofres: contar('cofre_real'),
+        cascadas: contar('cascada'),
+        arbolesEz: contar('arbol_ez'),
+        nMed: j.colisiones?.medallonesEstrella?.length || 0
+      };
+    });
+    console.log('Fase 1-7 Senda del Abismo Antiguo:', info17);
+    if (info17.faseId !== '1-7' || !info17.cieloDinamico || info17.puertas < 1 || info17.cuevas < 1
+      || info17.puentes < 1 || info17.arcos < 2 || info17.portales < 2 || info17.cofres < 1
+      || info17.cascadas < 1 || info17.arbolesEz < 5 || info17.nMed !== 3) {
+      throw new Error(`Fallo en fase 1-7 Senda del Abismo Antiguo: ${JSON.stringify(info17)}`);
+    }
+    await page.waitForTimeout(320);
+    await page.screenshot({ path: path.join(DIR_CAPTURAS, 'fase17_senda_abismo.png') });
+    console.log('Captura: fase17_senda_abismo.png');
+
     await ctxPc.close();
 
     // 2. Móvil horizontal (844x390, táctil) en Fase 1-1 Contrarreloj comprobando HUD + botón impulso + salto

@@ -1319,6 +1319,12 @@ async function iniciar() {
     const { mundo, fase } = obtenerFase('1-6');
     cargarFase(mundo, fase, true);
   });
+  document.getElementById('btn-fase-artesanal')?.addEventListener('click', () => {
+    sonido.desbloquear();
+    sonido.clic();
+    const { mundo, fase } = obtenerFase('1-7');
+    cargarFase(mundo, fase, true);
+  });
   document.getElementById('btn-mundos-aleatoria')?.addEventListener('click', () => {
     sonido.clic();
     abrirGeneradorAleatoria();
@@ -1580,7 +1586,8 @@ async function iniciar() {
     let escCreado = null;
     for (let intento = 0; intento < maxIntentos; intento++) {
       escCreado = E.crear({
-        plantilla: 'plataformas',
+        plantilla: fase.plantilla || 'plataformas',
+        planoId: fase.planoId,
         semilla: fase.semilla,
         bioma: mundo.bioma,
         dificultad: fase.dificultad,
@@ -1626,7 +1633,7 @@ async function iniciar() {
     relojMuestraGrabacion = 0;
     estadosRastrilloPrev.clear();
     cascadasNivel = (esc.elementos || [])
-      .filter(el => el.tipo === 'cortina_cascada')
+      .filter(el => el.tipo === 'cortina_cascada' || el.tipo === 'cascada')
       .map(el => ({ x: el.x, z: el.z }));
     if (modoContrarreloj) {
       const modoRival = rivalTipoActual();
@@ -2421,8 +2428,12 @@ async function iniciar() {
       } else if (ev && ev.tipo === 'cofre_abierto') {
         const obj = escena3d.objetos.get(ev.id);
         const ud = obj?.children[0]?.userData || obj?.userData;
-        if (ud?.tapaCofre) ud.tapaCofre.rotation.x = -1.35;
-        if (ud?.brilloCofre) ud.brilloCofre.visible = true;
+        if (ud?.esCofreTesoro && typeof ud.alternar === 'function') {
+          if (!ud.cofreEstado?.abierto) ud.alternar();
+        } else {
+          if (ud?.tapaCofre) ud.tapaCofre.rotation.x = -1.35;
+          if (ud?.brilloCofre) ud.brilloCofre.visible = true;
+        }
         sonido.cofreAbierto();
         particulas.destello(ev.x, ev.y, ev.z, '#facc15', 22);
         vibrar([18, 22, 28]);
@@ -3003,6 +3014,19 @@ async function iniciar() {
         visualizadorFantasmaRecord.actualizar(estado.tiempoNivel);
       }
 
+      for (const pm of colisiones.puertasMonumentales || []) {
+        const objPm = escena3d.objetos.get(pm.id);
+        const udPm = objPm?.children[0]?.userData || objPm?.userData;
+        if (!udPm) continue;
+        const dPm = Math.hypot(estado.x - pm.x, estado.z - pm.z);
+        if (typeof udPm.setProximidad === 'function') {
+          udPm.setProximidad(Math.max(0, Math.min(1, 1 - dPm / 16)));
+        }
+        if (!pm.abierta && dPm < 14.0 && typeof udPm.setAbierta === 'function') {
+          pm.abierta = true;
+          udPm.setAbierta(true, false);
+        }
+      }
       // Chirrido metálico al cerrarse un rastrillo cercano y rumor ambiental de cascadas/fosos/cuevas
       for (const r of colisiones.rastrillos || []) {
         const prevR = estadosRastrilloPrev.get(r.id);

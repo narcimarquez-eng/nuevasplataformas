@@ -356,6 +356,18 @@
   registrarTipo({ id: 'arbol_ez', nombre: 'Árbol EZ PBR', icono: '🌳', grupo: 'naturaleza',
     props: { preset: 'roble_real', alto: 12, seed: 101 },
     campos: [NUM('alto', 'Alto', 4, 24, 0.5)] });
+  registrarTipo({ id: 'cueva_real', nombre: 'Cueva abovedada real', icono: '🕳', grupo: 'naturaleza',
+    props: { ancho: 10.4, alto: 7.8, fondo: 32, tunel: true, perfilBoveda: 'moria', iluminacion: 'cristales', suelo: 'piedra', semilla: 1 },
+    campos: [NUM('ancho', 'Ancho', 5, 16, 0.5), NUM('fondo', 'Fondo', 10, 60, 1)] });
+  registrarTipo({ id: 'puente_colgante_real', nombre: 'Puente colgante real', icono: '🌉', grupo: 'pueblo',
+    props: { estilo: 'cuerda', ancho: 4.4, largo: 24, flecha: 1.5, antorchas: false, balanceo: true, semilla: 1 },
+    campos: [NUM('ancho', 'Ancho', 2, 10, 0.2), NUM('largo', 'Largo', 8, 60, 1)] });
+  registrarTipo({ id: 'portal_magico', nombre: 'Portal mágico real', icono: '🌀', grupo: 'juego',
+    props: { estilo: 'arcano', ancho: 3.8, alto: 5.6, destX: null, destY: null, destZ: null, semilla: 1 },
+    campos: [NUM('ancho', 'Ancho', 2.4, 8, 0.2)] });
+  registrarTipo({ id: 'cofre_real', nombre: 'Cofre del tesoro real', icono: '🧰', grupo: 'juego',
+    props: { estilo: 'real', tam: 1.3, botin: 'oro', monedas: 10, sinLlave: true, grupoId: 'artesanal', semilla: 1 },
+    campos: [NUM('tam', 'Tamaño', 0.7, 2.2, 0.1)] });
   registrarTipo({ id: 'rastrillo_castillo', nombre: 'Rastrillo levadizo', icono: '⛓', grupo: 'juego',
     props: { ancho: 6.2, alto: 5.8, periodo: 4.0, fase: 0 },
     campos: [NUM('ancho', 'Ancho', 3, 12, 0.2), NUM('periodo', 'Periodo (s)', 2, 8, 0.2)] });
@@ -4491,6 +4503,333 @@
         mecanismos: esc.elementos.filter(e => e.tipo === 'mecanismo').map(e => ({ id: e.id, variante: e.props.variante, efecto: e.props.efecto })),
         jefe: esc.elementos.filter(e => e.tipo === 'jefe_bioma').map(e => ({ id: e.id, especie: e.props.especie, nombre: e.nombre || e.props.nombre, vidaMax: e.props.vidaMax }))[0] || null,
         peligros: esc.elementos.filter(e => e.tipo === 'roca_rodante' || e.tipo === 'pendulo' || e.tipo === 'geiser' || e.tipo === 'trampa_pinchos' || e.tipo === 'rastrillo_castillo').map(e => ({ id: e.id, tipo: e.tipo })) };
+    } });
+
+  registrarPlantilla({ id: 'fase_artesanal', nombre: 'Fase artesanal', icono: '⚒', fijo: { tam: 640, res: 513 }, bioma: 'templado',
+    aplicar(esc, _rng, opts) {
+      opts = opts || {};
+      const ss = (a, b, v) => {
+        const u = clamp((v - a) / (b - a || 1), 0, 1);
+        return u * u * (3 - 2 * u);
+      };
+      const t = esc.terreno, r = t.res, m = t.tam / 2, p = paso(esc);
+      t.agua = { activa: true, nivel: 3.5, color: null };
+      t.rocaPared = 'auto';
+
+      const alturaCorredor = z => {
+        // Meseta salida + cueva + mirador (-118..-44) -> foso puente (-44..-20) -> meseta puente (-20..-8.5)
+        // -> cañón arco roca (-8.5..+8.5) -> meseta portal (+8.5..+23.5) -> salto escalones (+23.5..+34.5)
+        // -> meseta molino y cañón (+34.5..+48) -> gran abismo (+48..+86.5) -> santuario meta (+86.5..+114)
+        let h = 14.0;
+        if (z < -118) h = lerp(14.0, 26.0, ss(-118, -142, z));
+        else if (z <= -44) h = 14.0;
+        else if (z <= -20) h = 14.0 - 13.0 * ss(-44, -40.5, z) * (1 - ss(-23.5, -20, z));
+        else if (z <= -8.5) h = 14.0;
+        else if (z <= 8.5) h = 14.0 - 13.0 * ss(-8.5, -5.5, z) * (1 - ss(5.5, 8.5, z));
+        else if (z <= 23.5) h = 14.0;
+        else if (z <= 34.5) h = 14.0 - 8.5 * ss(23.5, 26.0, z) * (1 - ss(31.5, 34.5, z)) + 7.0 * ss(31.5, 34.5, z);
+        else if (z <= 48) h = 21.0;
+        else if (z <= 86.5) h = 21.0 - 20.0 * ss(48, 52, z) * (1 - ss(82.5, 86.5, z)) + 1.0 * ss(82.5, 86.5, z);
+        else if (z <= 114) h = 22.0;
+        else h = lerp(22.0, 32.0, ss(114, 140, z));
+        return h;
+      };
+
+      const esZonaFoso = z => (z > -43.5 && z < -20.5) || (z > -8.0 && z < 8.0) || (z > 48.5 && z < 86.0);
+
+      for (let j = 0; j < r; j++) {
+        const z = -m + j * p;
+        const hCent = alturaCorredor(z);
+        const foso = esZonaFoso(z);
+        for (let i = 0; i < r; i++) {
+          const x = -m + i * p;
+          const ax = Math.abs(x);
+          let h = hCent;
+
+          if (ax > 7.8) {
+            const kLat = ss(7.8, 16.5, ax);
+            if (z >= -92 && z <= -50) {
+              // Macizo montañoso abrazando ambos lados de la cueva sin entrar en la bóveda (|x| <= 7.8 queda limpio)
+              const envZ = ss(-92, -84, z) * (1 - ss(-58, -50, z));
+              h = lerp(hCent, 28.0 + 3.5 * Math.sin(z * 0.11), kLat * envZ);
+            } else if (x > 9.8 && z >= -46 && z <= -18) {
+              // Farallón izquierdo-frontal de la cascada real (x = 14.5, z = -32)
+              const kDer = ss(9.8, 15.0, x) * ss(-46, -39, z) * (1 - ss(-25, -18, z));
+              h = lerp(h, 27.5, kDer);
+            } else if (x < -11.5 && z >= 52 && z <= 82) {
+              // Farallón izquierdo de la segunda cascada en el gran abismo
+              const kIzq = ss(11.5, 17.5, -x) * ss(52, 59, z) * (1 - ss(75, 82, z));
+              h = lerp(h, 28.0, kIzq);
+            } else if (foso) {
+              h = lerp(hCent, 1.2 + Math.max(0, ax - 18) * 0.45, kLat);
+            } else {
+              h = lerp(hCent, Math.max(2.0, hCent - 4.5 * ss(8.5, 18.0, ax)), kLat * 0.85);
+            }
+          }
+
+          // Relieve alpino exterior lejano totalmente determinista
+          if (ax > 26 || Math.abs(z) > 125) {
+            const distBorde = Math.max(Math.max(0, ax - 26), Math.max(0, Math.abs(z) - 125));
+            const kExt = ss(0, 34, distBorde);
+            const crestas = 22.0 + 18.0 * Math.pow(Math.sin(x * 0.025 + z * 0.018), 2)
+              + 10.0 * Math.cos(x * 0.042 - z * 0.031);
+            h = lerp(h, crestas, kExt);
+          }
+
+          t.alturas[j * r + i] = Math.round(h * 1000) / 1000;
+        }
+      }
+      olvidarRango(esc);
+
+      const estiloBioma = ESTILO_BIOMA_PLAT[t.bioma] || ESTILO_BIOMA_PLAT.templado;
+      t.hierbaAuto = styleVal(opts.hierbaAuto, estiloBioma.hierba);
+      function styleVal(v, d) { return v != null ? v : d; }
+      t.cotaNieve = estiloBioma.cotaNieve;
+      for (let j = 0; j < r; j++) {
+        const zM = -m + j * p;
+        for (let i = 0; i < r; i++) {
+          const xM = -m + i * p;
+          if (Math.abs(xM) <= 6.8 && zM >= -88.5 && zM <= -52.5) {
+            t.materiales[j * r + i] = 4;
+            t.vegetacion[j * r + i] = VEG_NADA;
+          } else {
+            t.materiales[j * r + i] = materialAuto(esc, i, j, rangoCache(esc));
+          }
+        }
+      }
+
+      esc.ambiente.hora = opts.hora != null ? opts.hora : 16.4;
+      esc.ambiente.niebla = opts.niebla != null ? opts.niebla : 0.22;
+      esc.ambiente.cieloDinamico = true;
+      esc.ambiente.nubes = opts.nubes != null ? opts.nubes : 0.44;
+
+      const ponerAbs = (tipo, x, z, hAbs, props, rotY = 0, nombre = '') => {
+        const el = crearElemento(esc, tipo, x, z, props);
+        el.y = Math.round((hAbs - alturaEn(esc, x, z)) * 1000) / 1000;
+        el.rotY = rotY;
+        if (nombre) el.nombre = nombre;
+        return el;
+      };
+      const addCamino = pts => crearCamino(esc, {
+        tipo: 'tierra',
+        ancho: 4.4,
+        puntos: pts.map(pt => ({ x: pt[0], z: pt[1] }))
+      });
+
+      // Tramos de camino de tierra en las mesetas sólidas (sin invadir foso/cueva)
+      addCamino([[0, -108], [0, -87]]);
+      addCamino([[0, -53], [0, -45]]);
+      addCamino([[0, -19], [0, -9]]);
+      addCamino([[0, 9], [0, 22]]);
+      addCamino([[0, 35.5], [0, 46]]);
+      addCamino([[0, 89], [0, 106]]);
+
+      // 1) Plaza de Salida + Puerta Monumental de Durin + Cueva Real Abovedada (z = -107 .. -54)
+      ponerAbs('inicio', 0, -107, 14.0, {}, 0);
+      ponerAbs('hoguera', -5.4, -102, 14.0, { estilo: 'campamento', tam: 1.25, intensidad: 0, semilla: 11 }, 0);
+      ponerAbs('hoguera', 5.4, -102, 14.0, { estilo: 'campamento', tam: 1.25, intensidad: 0, semilla: 12 }, 0);
+      ponerAbs('puerta_monumental', 0, -90, 14.0, {
+        estilo: 'durin', ancho: 8.6, alto: 9.8, grosor: 2.2,
+        modoApertura: 'cercania', abierta: false, velocidad: 1.5, runasBrillo: 1.85, antorchas: false, semilla: 17
+      }, 180, 'Puerta de Durin');
+      ponerAbs('cueva_real', 0, -86, 14.0, {
+        ancho: 10.4, alto: 7.8, fondo: 32, tunel: true,
+        perfilBoveda: 'moria', iluminacion: 'cristales', suelo: 'piedra', semilla: 23
+      }, 180);
+
+      // Cristales, plataforma central, Medallón #1 y monedas dentro de la cueva real
+      ponerAbs('cristal_magico', -3.8, -76, 14.0, { color: 'mithril', tam: 1.45, cantidad: 7, brillo: 1.8, alcance: 18, semilla: 24 }, 20);
+      ponerAbs('cristal_magico', 3.8, -64, 14.0, { color: 'amatista', tam: 1.45, cantidad: 7, brillo: 1.8, alcance: 18, semilla: 25 }, -25);
+      ponerAbs('plataforma', 0, -70, 14.0, { ancho: 3.4, fondo: 3.4, grosor: 1.35, estilo: 'piedra', forma: 'caja' }, 0);
+      ponerAbs('medallon_estrella', 0, -70, 15.45, { indice: 1, tam: 1.0 }, 0);
+      for (const zMon of [-99, -95, -82, -78, -62, -58]) {
+        ponerAbs('moneda', 0, zMon, 14.2, {}, 0);
+      }
+
+      // 2) Salida de cueva + Checkpoint #1 + Puente Colgante Real + Cascada 22m
+      ponerAbs('pendulo', 0, -51, 14.0, { altoPivote: 6.2, largoBrazo: 5.0, radioMaza: 0.78, angMax: 0.65, vel: 1.7, fase: 0.4 }, 0);
+      ponerAbs('checkpoint', 0, -47.5, 14.0, { ancho: 9.2, alto: 4.8, orden: 1 }, 0);
+      ponerAbs('potenciador', -2.4, -46.5, 14.0, { poder: 'escudo' }, 0);
+
+      ponerAbs('cascada', 14.5, -32, 3.0, {
+        ancho: 8.2, alto: 23.0, salto: 4.0, estiloAgua: 'cristalina',
+        bruma: 0.92, rocas: true, poza: true, semilla: 31
+      }, -90);
+      ponerAbs('puente_colgante_real', 0, -32, 14.0, {
+        estilo: 'cuerda', ancho: 4.4, largo: 24, flecha: 1.5,
+        antorchas: false, balanceo: true, semilla: 37
+      }, 0);
+      // Monedas y aro siguiendo la curva parabólica de puente_colgante_real (y = 14 - 4*1.5*u*(1-u))
+      for (const zP of [-40, -36, -32, -28, -24]) {
+        const uP = (zP - (-44)) / 24;
+        const yP = 14.0 - 4 * 1.5 * uP * (1 - uP) + 0.35;
+        ponerAbs('moneda', 0, zP, yP, {}, 0);
+      }
+      ponerAbs('aro_tiempo', 0, -32, 13.8, { radio: 2.3, segundos: 5 }, 0);
+
+      // 3) Terraza intermedia + Checkpoint #2 + Criatura + Arco de Roca Transitable por Encima
+      ponerAbs('checkpoint', 0, -17.0, 14.0, { ancho: 9.2, alto: 4.8, orden: 2 }, 0);
+      ponerAbs('criatura_patrulla', 0, -12.0, 14.0, {
+        especie: 'slime', amp: 2.6, vel: 2.2, fase: 0.2, radio: 0.62, ejeLocal: 'x', habilidad: 'embestidor'
+      }, 0);
+
+      ponerAbs('arco_roca', 0, 0, 12.2, {
+        vano: 14, alto: 4.2, grosor: 5.4, espesor: 1.4, transitableEncima: true, semilla: 43
+      }, 90);
+      // Cima del arco (alto+espesor = 5.6 => 12.2 + 5.6 = 17.8) + monedas siguiendo la curvatura
+      for (const zA of [-5.2, -2.6, 2.6, 5.2]) {
+        const sA = Math.min(1, Math.abs(zA) / 9.52);
+        const yA = 12.2 + 5.6 * Math.pow(Math.max(0, 1 - sA * sA), 0.72) + 0.45;
+        ponerAbs('moneda', 0, zA, yA, {}, 0);
+      }
+      ponerAbs('medallon_estrella', 0, 0, 18.0, { indice: 2, tam: 1.0 }, 0);
+      ponerAbs('aro_tiempo', 0, 0, 19.2, { radio: 2.3, segundos: 5 }, 0);
+
+      // 4) Cofre del Tesoro Real + Péndulo lateral + Portal Mágico Real (con escalones alternativos)
+      ponerAbs('pendulo', 4.6, 14.2, 13.4, { altoPivote: 6.2, largoBrazo: 4.8, radioMaza: 0.72, angMax: 0.62, vel: 1.85, fase: 1.8 }, 90);
+      ponerAbs('plataforma', 4.6, 14.2, 13.4, { ancho: 3.4, fondo: 3.4, grosor: 1.0, estilo: 'piedra', forma: 'caja' }, 0);
+      ponerAbs('plataforma', 7.4, 17.5, 13.6, { ancho: 4.4, fondo: 4.4, grosor: 1.0, estilo: 'piedra', forma: 'caja' }, 0);
+      ponerAbs('cofre_real', 7.4, 18.2, 14.6, { estilo: 'real', tam: 1.35, botin: 'oro', monedas: 10, sinLlave: true, grupoId: 'artesanal', semilla: 49 }, -38);
+
+      ponerAbs('portal_magico', 0, 21.5, 14.0, {
+        estilo: 'arcano', ancho: 3.8, alto: 5.6, destX: 0, destY: 21.3, destZ: 36.5, semilla: 53
+      }, 180, 'Portal al Mirador');
+      ponerAbs('portal_magico', 0, 36.5, 21.0, {
+        estilo: 'feerico', ancho: 3.8, alto: 5.6, semilla: 54
+      }, 0, 'Portal de Llegada');
+      // Ruta alternativa a pie con escalones de piedra bordeando el cortado
+      ponerAbs('plataforma', -4.4, 25.4, 14.6, { ancho: 3.8, fondo: 3.4, grosor: 1.0, estilo: 'piedra', forma: 'caja' }, 0);
+      ponerAbs('plataforma', -4.4, 28.9, 16.8, { ancho: 3.8, fondo: 3.4, grosor: 1.0, estilo: 'piedra', forma: 'caja' }, 0);
+      ponerAbs('plataforma', -4.4, 32.4, 19.0, { ancho: 3.8, fondo: 3.4, grosor: 1.0, estilo: 'piedra', forma: 'caja' }, 0);
+
+      // 5) Meseta del Molino + Checkpoint #3 + Cañón de Largo Alcance sobre Gran Abismo
+      ponerAbs('checkpoint', 0, 40.0, 21.0, { ancho: 9.2, alto: 4.8, orden: 3 }, 0);
+      ponerAbs('molino', -12.5, 42.0, 21.0, { estilo: 'viento', alto: 13.5, radioAspas: 5.8, velocidad: 1.0, semilla: 59 }, 48);
+      ponerAbs('potenciador', 2.4, 41.0, 21.0, { poder: 'turbo' }, 0);
+      ponerAbs('criatura_patrulla', 0, 42.6, 21.0, {
+        especie: 'escarabajo', amp: 2.5, vel: 2.4, fase: 1.1, radio: 0.64, ejeLocal: 'x', habilidad: 'pinchudo'
+      }, 0);
+      ponerAbs('aro_tiempo', 0, 43.2, 22.1, { radio: 2.3, segundos: 5 }, 0);
+      ponerAbs('canon_lanzador', 0, 45.2, 21.0, {
+        dx: 0, dy: 1.0, dz: 44.8, duracion: 1.95, alturaArco: 12.5, enRutaPrincipal: true
+      }, 0);
+
+      // Gran arco escenográfico y segunda cascada atravesados en vuelo por el cañón
+      ponerAbs('arco_roca', 0, 67.5, 11.5, {
+        vano: 26, alto: 16.5, grosor: 4.2, espesor: 2.4, transitableEncima: false, semilla: 61
+      }, 0);
+      ponerAbs('cascada', -18.0, 67.0, 3.2, {
+        ancho: 8.6, alto: 24.0, salto: 4.2, estiloAgua: 'cristalina',
+        bruma: 0.92, rocas: true, poza: true, semilla: 63
+      }, 90);
+      ponerAbs('fauna', 0, 67.0, 22.0, { especie: 'pajaros', cantidad: 16, radio: 30, altura: 6, velocidad: 1.0, semilla: 65 }, 0);
+
+      // 6) Isla del Santuario Final + Medallón #3 + Ruinas + Monolitos + Meta
+      ponerAbs('plataforma', -6.6, 95.0, 21.4, { ancho: 4.2, fondo: 4.2, grosor: 1.0, estilo: 'piedra', forma: 'caja' }, 0);
+      ponerAbs('medallon_estrella', -6.6, 95.0, 22.6, { indice: 3, tam: 1.0 }, 0);
+      ponerAbs('cristal_magico', -8.8, 97.5, 22.0, { color: 'esmeralda', tam: 1.65, cantidad: 8, brillo: 1.7, alcance: 20, semilla: 71 }, 25);
+      ponerAbs('ruina', 13.0, 96.0, 22.0, { estilo: 'arco_roto', ancho: 11, alto: 8.5, musgo: 0.95, hiedra: true, escombros: true, semilla: 73 }, -42);
+      ponerAbs('monolito', -6.5, 100.5, 22.0, { estilo: 'obelisco_runico', tam: 1.4, colorRunas: '#4ae6ff', musgo: 0.8, luz: false, semilla: 75 }, 22);
+      ponerAbs('monolito', 6.5, 100.5, 22.0, { estilo: 'obelisco_runico', tam: 1.4, colorRunas: '#a78bfa', musgo: 0.8, luz: false, semilla: 76 }, -22);
+      ponerAbs('hoguera', 5.8, 98.5, 22.0, { estilo: 'brasero_piedra', tam: 1.3, intensidad: 0, semilla: 77 }, 0);
+      ponerAbs('aro_tiempo', 0, 95.0, 23.1, { radio: 2.3, segundos: 5 }, 0);
+      for (const zFin of [91.5, 94.5, 97.5, 100.5]) {
+        ponerAbs('moneda', 0, zFin, 22.2, {}, 0);
+      }
+      ponerAbs('meta', 0, 104.5, 22.0, { ancho: 12, alto: 6 }, 0);
+
+      // Arboleda 100% EZ-Tree PBR + aldeanos + mobiliario artesanal (sin árboles low-poly)
+      const arbolesEz = [
+        [-11.5, -101, 'cerezo', 11.5, 81],
+        [11.5, -99, 'roble_real', 12.0, 82],
+        [-12.5, -46, 'abedul_real', 11.5, 83],
+        [12.5, 13, 'arce_rojo', 11.0, 84],
+        [-14.5, 95, 'cerezo', 12.2, 85],
+        [14.5, 98, 'roble_real', 11.8, 86]
+      ];
+      for (const [ax, az, preset, altoEz, seedEz] of arbolesEz) {
+        ponerAbs('arbol_ez', ax, az, alturaEn(esc, ax, az) - 0.15, { preset, alto: altoEz, seed: seedEz }, seedEz * 17);
+      }
+      for (const [nx, nz, varNpc, rotN, gesto] of [
+        [-5.2, -104.5, 0, 125, 'saludar'],
+        [5.2, -104.5, 1, -125, 'reposo'],
+        [-5.2, -15.5, 2, 110, 'saludar'],
+        [5.2, 101.5, 3, -135, 'animar']
+      ]) {
+        ponerAbs('aldeano_npc', nx, nz, alturaEn(esc, nx, nz) + 0.02, { variante: varNpc, gesto, alto: 1.72 }, rotN);
+      }
+      for (const [pz, pLat, pTipo, pRot] of [
+        [-105, -6.4, 'farol', 90], [-105, 6.4, 'farol', -90],
+        [-97, -6.6, 'valla', 0], [-97, 6.6, 'valla', 0],
+        [-93, -6.6, 'banco', 90], [-93, 6.6, 'barril', -18],
+        [-50, -6.4, 'farol', 90], [-50, 6.4, 'farol', -90],
+        [-16, -6.4, 'farol', 90], [-16, 6.4, 'farol', -90],
+        [12, -6.4, 'valla', 0], [12, 6.4, 'valla', 0],
+        [96, -6.4, 'farol', 90], [96, 6.4, 'farol', -90]
+      ]) {
+        ponerAbs('pieza_pueblo', pLat, pz, alturaEn(esc, pLat, pz) - 0.03, { pieza: pTipo, escala: 1.0, alinearRuta: true }, pRot);
+      }
+
+      // Eje y tramos deterministas (s = 0 en z = -110 hasta s = 218 en z = +108)
+      const ejeResumen = [];
+      for (let s = 0; s <= 218; s += 2) {
+        ejeResumen.push({ s, x: 0, z: -110 + s, tx: 0, tz: 1 });
+      }
+      const tramosResumen = [
+        { tipo: 'llano', s0: 0, s1: 24, h0: 14, h1: 14, inicio: true },
+        { tipo: 'cueva', s0: 24, s1: 56, h0: 14, h1: 14 },
+        { tipo: 'llano', s0: 56, s1: 66, h0: 14, h1: 14, control: true },
+        { tipo: 'abismo', s0: 66, s1: 90, h0: 14, h1: 14 },
+        { tipo: 'llano', s0: 90, s1: 101.5, h0: 14, h1: 14, control: true },
+        { tipo: 'abismo', s0: 101.5, s1: 118.5, h0: 14, h1: 14 },
+        { tipo: 'llano', s0: 118.5, s1: 134, h0: 14, h1: 14 },
+        { tipo: 'muro', s0: 134, s1: 144, h0: 14, h1: 21 },
+        { tipo: 'llano', s0: 144, s1: 158, h0: 21, h1: 21, control: true },
+        { tipo: 'salto_canon', s0: 158, s1: 196, h0: 21, h1: 22 },
+        { tipo: 'llano', s0: 196, s1: 218, h0: 22, h1: 22, meta: true }
+      ];
+      const platResumen = esc.elementos.filter(e => e.tipo === 'plataforma').map(el => ({
+        id: el.id,
+        s: Math.round((el.z + 110) * 100) / 100,
+        lat: Math.round(el.x * 100) / 100,
+        h: Math.round((alturaEn(esc, el.x, el.z) + el.y + (el.props.grosor || 1)) * 100) / 100,
+        tam: el.props.ancho || 3.4,
+        ancho: el.props.ancho || 3.4,
+        largoS: el.props.fondo || 3.4
+      }));
+
+      esc.juego = {
+        tipo: 'plataformas',
+        salto: Object.assign({}, SALTO),
+        saltoTrampolin: Object.assign({}, SALTO_TRAMPOLIN),
+        jugable: true,
+        intentos: 1,
+        problemas: [],
+        trazado: 'artesanal',
+        entorno: 'valle',
+        recorrido: 218,
+        desnivel: 8,
+        ancho: 8.6,
+        eje: ejeResumen,
+        tramos: tramosResumen,
+        plataformas: platResumen,
+        toboganes: [],
+        toboganesAgua: [],
+        corrientesTermicas: [],
+        tirolinas: [],
+        llavesCofre: [],
+        cofresTesoro: esc.elementos.filter(e => e.tipo === 'cofre_real').map(e => ({ id: e.id, grupoId: e.props.grupoId })),
+        potenciadores: esc.elementos.filter(e => e.tipo === 'potenciador').map(e => ({ id: e.id, poder: e.props.poder })),
+        obstaculos: [],
+        arosTiempo: esc.elementos.filter(e => e.tipo === 'aro_tiempo').map(e => ({ id: e.id, segundos: e.props.segundos })),
+        estrellasAldea: [],
+        gemasSecretas: [],
+        medallonesEstrella: esc.elementos.filter(e => e.tipo === 'medallon_estrella').map(e => ({ id: e.id, indice: e.props.indice, x: e.x, z: e.z })),
+        criaturas: esc.elementos.filter(e => e.tipo === 'criatura_patrulla').map(e => ({ id: e.id, especie: e.props.especie, habilidad: e.props.habilidad })),
+        mecanismos: [],
+        jefe: null,
+        peligros: esc.elementos.filter(e => e.tipo === 'pendulo').map(e => ({ id: e.id, tipo: e.tipo }))
+      };
     } });
 
   // Distribuye criaturas con habilidades variadas (embestidor, pinchudo, artillero, saltador) y peligros dinámicos

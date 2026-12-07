@@ -33,7 +33,11 @@ export const MUNDOS = [
         esEspecial: true, desbloqueadaPorDefecto: true, santuarioMundos: true, cieloDinamico: true,
         entorno: 'valle', trazado: 'herradura', hora: 16.6, nubes: 0.48,
         intro: 'trampolin', bloques: ['aldea', 'cascada', 'salto_canon', 'castillo'], final: 'pasarela',
-        resumen: '✨ Especial · Mundos Nuevos + Aldea, Cañón y Castillo' }
+        resumen: '✨ Especial · Mundos Nuevos + Aldea, Cañón y Castillo' },
+      { id: '1-7', numero: 7, nombre: 'Senda del Abismo Antiguo', semilla: 1717, dificultad: 0.46, ancho: 8.6, factorSalto: 0.94, metaTiempo: 118, tiempoContra: 82,
+        esEspecial: true, desbloqueadaPorDefecto: true, plantilla: 'fase_artesanal', planoId: 'senda_abismo', cieloDinamico: true,
+        hora: 16.4, nubes: 0.44,
+        resumen: '⚒ Artesanal · Cueva, Puente, Puerta, Arco y Portal de Mundos Nuevos' }
     ]
   },
   {

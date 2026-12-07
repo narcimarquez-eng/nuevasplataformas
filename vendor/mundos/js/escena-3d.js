@@ -20,7 +20,8 @@ import { crearLuzRebote, actualizarLuzRebote, crearAtmosferaVolumetrica, actuali
 import {
   crearCascadaReal, crearArcoRocaReal, crearPuertaMonumentalReal,
   crearHogueraReal, crearCristalMagicoReal, crearRuinaReal,
-  crearFaunaReal, crearMonolitoReal, crearMolinoReal
+  crearFaunaReal, crearMonolitoReal, crearMolinoReal,
+  crearCuevaReal, crearPuenteColganteReal, crearPortalMagicoReal, crearCofreTesoroReal
 } from './accidentes-geo.js';
 import { crearArbolEzGroup } from './arboles-ez.js';
 
@@ -3032,6 +3033,10 @@ registrarDibujo('ruina', (el, ctx) => _sinPointLights(crearRuinaReal(el, ctx)));
 registrarDibujo('fauna', (el, ctx) => _sinPointLights(crearFaunaReal(el, ctx)));
 registrarDibujo('monolito', (el, ctx) => _sinPointLights(crearMonolitoReal(el, ctx)));
 registrarDibujo('molino', (el, ctx) => _sinPointLights(crearMolinoReal(el, ctx)));
+registrarDibujo('cueva_real', (el, ctx) => _sinPointLights(crearCuevaReal(el, ctx)));
+registrarDibujo('puente_colgante_real', (el, ctx) => _sinPointLights(crearPuenteColganteReal(el, ctx)));
+registrarDibujo('portal_magico', (el, ctx) => _sinPointLights(crearPortalMagicoReal(el, ctx)));
+registrarDibujo('cofre_real', (el, ctx) => _sinPointLights(crearCofreTesoroReal(el, ctx)));
 registrarDibujo('arbol_ez', el => {
   const p = el.props || {};
   const g = new THREE.Group();

@@ -43,7 +43,8 @@ const CACHE_ESCENARIOS = new Map();
 function obtenerEscenarioFase(mundo, fase) {
   if (!CACHE_ESCENARIOS.has(fase.id)) {
     CACHE_ESCENARIOS.set(fase.id, Escenario.crear({
-      plantilla: 'plataformas',
+      plantilla: fase.plantilla || 'plataformas',
+      planoId: fase.planoId,
       semilla: fase.semilla,
       bioma: mundo.bioma,
       dificultad: fase.dificultad,
@@ -186,9 +187,9 @@ function simularTramoHacia(estado, esc, colisiones, destino, opts = {}) {
   };
 }
 
-test('Las 46 fases oficiales (9 mundos × 5 fases + fase especial 1-6) son jugables y variadas', () => {
+test('Las 47 fases oficiales (9 mundos × 5 fases + especiales 1-6 y 1-7) son jugables y variadas', () => {
   const todas = todasLasFases();
-  assert.equal(todas.length, 46);
+  assert.equal(todas.length, 47);
   assert.equal(todas.filter(x => x.fase.esDesafio).length, 9, 'Cada mundo debe tener exactamente 1 desafío final');
   const tiposUsados = new Set();
   const modosAldeaUsados = new Set();
@@ -226,7 +227,7 @@ test('Las 46 fases oficiales (9 mundos × 5 fases + fase especial 1-6) son jugab
     // Comprobar que en los mundos con vegetación hay árboles/bosques cercanos (< 115 m de la ruta)
     if (mundo.bioma !== 'volcanico') {
       const distMinArbol = esc.elementos
-        .filter(e => e.tipo === 'arbol' || e.tipo === 'bosque')
+        .filter(e => e.tipo === 'arbol' || e.tipo === 'bosque' || e.tipo === 'arbol_ez')
         .reduce((min, el) => {
           const d = esc.juego.eje.reduce((m, q) => Math.min(m, Math.hypot(el.x - q.x, el.z - q.z)), Infinity);
           return Math.min(min, d);
@@ -1063,7 +1064,8 @@ test('5. Mundo Volcán aclarado y generador de fases aleatorias de 6 tipos jugab
     firmasRecorrido.add(`${fase.entorno}:${fase.trazado}`);
     primerosBloques.add(fase.bloques[0]);
     const escTmp = Escenario.crear({
-      plantilla: 'plataformas',
+      plantilla: fase.plantilla || 'plataformas',
+      planoId: fase.planoId,
       semilla: fase.semilla,
       bioma: mundo.bioma,
       dificultad: fase.dificultad,
@@ -2285,4 +2287,55 @@ test('Medallones Estrella (×3 por fase), 6º Mundo Aurora, Constructor URL, Riv
   for (const tramoReq of ['aldea', 'cascada', 'salto_canon', 'castillo']) {
     assert.ok(esc16.juego.tramos.some(t => t.tipo === tramoReq), `1-6 debe incluir tramo ${tramoReq}`);
   }
+
+  // Fase artesanal 1-7: Senda del Abismo Antiguo (diseñada a mano sin aleatoriedad + física real)
+  const { mundo: m17, fase: f17 } = obtenerFase('1-7');
+  assert.equal(f17.id, '1-7');
+  assert.equal(f17.esEspecial, true);
+  assert.equal(f17.desbloqueadaPorDefecto, true);
+  assert.equal(f17.plantilla, 'fase_artesanal');
+  assert.equal(progFresh.estaDesbloqueada('1-7'), true, '1-7 debe estar desbloqueada por defecto');
+  const esc17 = obtenerEscenarioFase(m17, f17);
+  assert.equal(esc17.juego?.jugable, true, '1-7 debe ser jugable');
+  assert.equal(esc17.ambiente?.cieloDinamico, true, '1-7 debe activar cieloDinamico');
+  for (const tipoReq of ['puerta_monumental', 'cueva_real', 'puente_colgante_real', 'arco_roca', 'portal_magico', 'cofre_real', 'cascada', 'arbol_ez', 'canon_lanzador']) {
+    assert.ok(esc17.elementos.some(e => e.tipo === tipoReq), `1-7 debe incluir ${tipoReq}`);
+  }
+  assert.equal(esc17.elementos.filter(e => e.tipo === 'medallon_estrella').length, 3, '1-7 debe tener 3 medallones estrella');
+
+  const col17 = prepararColisionesNivel(esc17, Escenario);
+  assert.ok(col17.puertasMonumentales.length >= 1, '1-7 debe registrar puertasMonumentales');
+  assert.ok(col17.cofresTesoro.some(c => c.sinLlave), '1-7 debe registrar cofre_real abrible sin llave');
+  assert.ok(col17.portalesAtajo.length >= 1, '1-7 debe registrar portal_magico como portalAtajo');
+
+  // Recorrido físico real sobre el puente colgante (z = -44..-20)
+  const estPuente = crearEstadoJugador(col17);
+  estPuente.x = 0; estPuente.z = -45.5; estPuente.y = 14.05; estPuente.enSuelo = true;
+  let minYPuente = Infinity;
+  for (let i = 0; i < 192; i++) {
+    actualizarJugador(estPuente, { moverX: 0, moverZ: 1, saltar: false }, 1 / 60, esc17, col17, Escenario);
+    minYPuente = Math.min(minYPuente, estPuente.y);
+  }
+  assert.ok(estPuente.z > -19.5, `Bot debe cruzar puente_colgante_real completo (z=${estPuente.z.toFixed(2)})`);
+  assert.ok(minYPuente >= 12.2 && minYPuente <= 13.2, `Puente debe seguir flecha parabólica real (minY=${minYPuente.toFixed(2)})`);
+  assert.equal(estPuente.reapariciones, 0, 'No debe caer al cruzar puente colgante');
+
+  // Recorrido físico real subiendo y pasando por encima del arco_roca (z = -9.5..+9.5)
+  const estArco = crearEstadoJugador(col17);
+  estArco.x = 0; estArco.z = -9.5; estArco.y = 14.05; estArco.enSuelo = true;
+  let maxYArco = -Infinity;
+  for (let i = 0; i < 240; i++) {
+    actualizarJugador(estArco, { moverX: 0, moverZ: 1, saltar: false }, 1 / 60, esc17, col17, Escenario);
+    maxYArco = Math.max(maxYArco, estArco.y);
+  }
+  assert.ok(estArco.z > 9.5, `Bot debe cruzar por encima del arco_roca (z=${estArco.z.toFixed(2)})`);
+  assert.ok(maxYArco >= 17.3, `Bot debe alcanzar la cresta del arco_roca (maxY=${maxYArco.toFixed(2)})`);
+  assert.equal(estArco.reapariciones, 0, 'No debe caer al cruzar arco_roca');
+
+  // Apertura directa del cofre_real sin llave
+  const cof17 = col17.cofresTesoro[0];
+  const estCof = crearEstadoJugador(col17);
+  estCof.x = cof17.x; estCof.z = cof17.z; estCof.y = cof17.yBase; estCof.enSuelo = true;
+  const evCof = actualizarJugador(estCof, { moverX: 0, moverZ: 0, saltar: false }, 1 / 60, esc17, col17, Escenario);
+  assert.ok(evCof.some(e => e.tipo === 'cofre_abierto'), 'cofre_real debe abrirse al acercarse');
 });
