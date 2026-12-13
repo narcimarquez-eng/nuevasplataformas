@@ -5,7 +5,7 @@ export const PERFILES_CALIDAD = {
     id: 'baja',
     nombre: 'Móvil / Ligera',
     calidadEscena: 'baja',
-    dprMax: 1.35,
+    dprMax: 1.0,
     sombras: false,
     pradera: true,
     pueblosReales: false
@@ -14,7 +14,7 @@ export const PERFILES_CALIDAD = {
     id: 'media',
     nombre: 'Equilibrada',
     calidadEscena: 'media',
-    dprMax: 1.75,
+    dprMax: 1.25,
     sombras: true,
     pradera: true,
     pueblosReales: true
@@ -23,7 +23,7 @@ export const PERFILES_CALIDAD = {
     id: 'alta',
     nombre: 'Alta',
     calidadEscena: 'alta',
-    dprMax: 2.0,
+    dprMax: 1.75,
     sombras: true,
     pradera: true,
     pueblosReales: true

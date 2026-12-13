@@ -279,13 +279,8 @@ export function materialTerreno(suelos, mezcla, esc, opts) {
       vec3 tNormPert;
       float tRoughPbr;
       ${GLSL_CAPA}
-      vec4 muestraPBR(float capa, vec2 uv, vec2 dx, vec2 dy, float ruptura) {
-        vec4 a = textureGrad(uCapasNorm, vec3(uv, capa), dx, dy);
-        if (ruptura < 0.5) return a;
-        mat2 giro = mat2(0.8, -0.6, 0.6, 0.8);
-        vec2 uv2 = giro * uv * 0.37 + vec2(0.31, 0.17);
-        vec4 b = textureGrad(uCapasNorm, vec3(uv2, capa), giro * dx * 0.37, giro * dy * 0.37);
-        return mix(a, b, 0.35);
+      vec4 muestraPBR(float capa, vec2 uv, vec2 dx, vec2 dy) {
+        return textureGrad(uCapasNorm, vec3(uv, capa), dx, dy);
       }
       void top4Capa(float idx, float w, inout vec4 idx4, inout vec4 w4) {
         if (w <= 0.015) return;
@@ -303,38 +298,40 @@ export function materialTerreno(suelos, mezcla, esc, opts) {
           w4.w = w;
         }
       }
-      void muestrearCapaTri(float idx, vec3 tri, vec2 uvY, vec2 dxY, vec2 dyY, vec2 uvX, vec2 dxX, vec2 dyX, vec2 uvZ, vec2 dxZ, vec2 dyZ, out vec4 ch, out vec3 nPertL, out vec4 np) {
+      void muestrearCapaTri(float idx, vec3 tri, vec2 uvY, vec2 dxY, vec2 dyY, vec2 uvX, vec2 dxX, vec2 dyX, vec2 uvZ, vec2 dxZ, vec2 dyZ, bool conPbr, out vec4 ch, out vec3 nPertL, out vec4 np) {
         ch = vec4(0.0);
         np = vec4(0.5, 0.5, 0.9, 1.0);
         nPertL = vec3(0.0);
+        bool pbrOn = conPbr && (uPbrActivo > 0.5);
+        float rup = conPbr ? uRuptura : 0.0;
         if (tri.y > 0.02) {
-          ch += muestraCapaH(idx, uvY, dxY, dyY, uRuptura) * tri.y;
-          if (uPbrActivo > 0.5) {
-            vec4 py = muestraPBR(idx, uvY, dxY, dyY, uRuptura);
+          ch += muestraCapaH(idx, uvY, dxY, dyY, rup) * tri.y;
+          if (pbrOn) {
+            vec4 py = muestraPBR(idx, uvY, dxY, dyY);
             np += py * tri.y;
             vec2 g = (py.rg * 2.0 - 1.0) * tri.y;
             nPertL += vec3(g.x, 0.0, g.y);
           }
         }
-        if (tri.x > 0.02) {
-          ch += muestraCapaH(idx, uvX, dxX, dyX, uRuptura) * tri.x;
-          if (uPbrActivo > 0.5) {
-            vec4 px = muestraPBR(idx, uvX, dxX, dyX, uRuptura);
+        if (tri.x > 0.10) {
+          ch += muestraCapaH(idx, uvX, dxX, dyX, rup) * tri.x;
+          if (pbrOn) {
+            vec4 px = muestraPBR(idx, uvX, dxX, dyX);
             np += px * tri.x;
             vec2 g = (px.rg * 2.0 - 1.0) * tri.x;
             nPertL += vec3(0.0, g.y, g.x);
           }
         }
-        if (tri.z > 0.02) {
-          ch += muestraCapaH(idx, uvZ, dxZ, dyZ, uRuptura) * tri.z;
-          if (uPbrActivo > 0.5) {
-            vec4 pz = muestraPBR(idx, uvZ, dxZ, dyZ, uRuptura);
+        if (tri.z > 0.10) {
+          ch += muestraCapaH(idx, uvZ, dxZ, dyZ, rup) * tri.z;
+          if (pbrOn) {
+            vec4 pz = muestraPBR(idx, uvZ, dxZ, dyZ);
             np += pz * tri.z;
             vec2 g = (pz.rg * 2.0 - 1.0) * tri.z;
             nPertL += vec3(g.x, g.y, 0.0);
           }
         }
-        if (uPbrActivo <= 0.5) np = vec4(0.5, 0.5, 0.94, 1.0);
+        if (!pbrOn) np = vec4(0.5, 0.5, 0.94, 1.0);
         else np -= vec4(0.5, 0.5, 0.9, 1.0);
       }
     ` + sh.fragmentShader
@@ -425,25 +422,25 @@ export function materialTerreno(suelos, mezcla, esc, opts) {
         vec4 chTmp, npTmp;
         vec3 nPertTmp;
         if (w4Top.x > 0.015) {
-          muestrearCapaTri(idx4.x, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, chTmp, nPertTmp, npTmp);
+          muestrearCapaTri(idx4.x, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, true, chTmp, nPertTmp, npTmp);
           s0 = w4Top.x + (uPbrActivo > 0.5 ? chTmp.a * 0.42 : 0.0);
           maxScore = max(maxScore, s0);
           c0 = chTmp.rgb; n0 = nPertTmp; r0 = npTmp.b; ao0 = npTmp.a;
         }
         if (w4Top.y > 0.015) {
-          muestrearCapaTri(idx4.y, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, chTmp, nPertTmp, npTmp);
+          muestrearCapaTri(idx4.y, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, w4Top.y > 0.08, chTmp, nPertTmp, npTmp);
           s1 = w4Top.y + (uPbrActivo > 0.5 ? chTmp.a * 0.42 : 0.0);
           maxScore = max(maxScore, s1);
           c1 = chTmp.rgb; n1 = nPertTmp; r1 = npTmp.b; ao1 = npTmp.a;
         }
         if (w4Top.z > 0.015) {
-          muestrearCapaTri(idx4.z, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, chTmp, nPertTmp, npTmp);
+          muestrearCapaTri(idx4.z, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, false, chTmp, nPertTmp, npTmp);
           s2 = w4Top.z + (uPbrActivo > 0.5 ? chTmp.a * 0.42 : 0.0);
           maxScore = max(maxScore, s2);
           c2 = chTmp.rgb; n2 = nPertTmp; r2 = npTmp.b; ao2 = npTmp.a;
         }
         if (w4Top.w > 0.015) {
-          muestrearCapaTri(idx4.w, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, chTmp, nPertTmp, npTmp);
+          muestrearCapaTri(idx4.w, tri, uvY, dxY, dyY, uvX, dxX, dyX, uvZ, dxZ, dyZ, false, chTmp, nPertTmp, npTmp);
           s3 = w4Top.w + (uPbrActivo > 0.5 ? chTmp.a * 0.42 : 0.0);
           maxScore = max(maxScore, s3);
           c3 = chTmp.rgb; n3 = nPertTmp; r3 = npTmp.b; ao3 = npTmp.a;

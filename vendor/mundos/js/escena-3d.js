@@ -217,6 +217,12 @@ function texturaTexto(texto, fondo, color) {
   return t;
 }
 
+const TIPOS_SIEMPRE_VISIBLES = new Set([
+  'lago', 'agua', 'cascada', 'torre', 'castillo', 'muralla', 'arco_roca', 'puerta_monumental',
+  'cueva_real', 'cueva', 'puente_colgante_real', 'puente', 'meta', 'inicio', 'bosque', 'pueblo',
+  'jefe', 'portal_magico', 'portal_atajo', 'canon_lanzador', 'tirolina', 'tobogan_agua',
+  'zona_viento', 'corriente_termica', 'arbol_ez'
+]);
 const BLANCO_SUELO = new THREE.Color(1.02, 1.02, 1.0);
 const COLOR_VEG = { hierba: new THREE.Color('#8fe04a'), trigo: new THREE.Color('#f0c43a'), flores: new THREE.Color('#ef5fae'), hierbaAlta: new THREE.Color('#2f8f3a'), bambu: new THREE.Color('#b6ef6a') };
 const COLOR_AREA = { pueblo: '#f5c542', zona: '#e74c3c', bosque: '#2ecc71', rocas: '#95a5a6', riscos: '#c08a52', lago: '#3498db' };
@@ -1982,7 +1988,7 @@ registrarDibujo('aldeano_npc', (el, ctx) => {
     obj.scale.multiplyScalar(s);
     const c = caja.getCenter(new THREE.Vector3());
     obj.position.set(-c.x * s, -caja.min.y * s, -c.z * s);
-    obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    obj.traverse(o => { if (o.isMesh) { o.castShadow = !!(ctx && ctx.escena && ctx.escena.o && ctx.escena.o.calidad === 'alta'); o.receiveShadow = true; } });
     g.add(obj);
     if (res.animaciones && res.animaciones.length) ctx.animar(obj, res.animaciones, clipPref);
     ctx.alCambiar && ctx.alCambiar();
@@ -3738,7 +3744,7 @@ registrarDibujo('puente', (el, ctx) => {
     if (!res) { g.add(marcadorFalta('No se pudo cargar el puente')); return; }
     const obj = SkeletonUtils.clone(res.escena);
     obj.scale.set(sx, 1, sz);
-    obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    obj.traverse(o => { if (o.isMesh) { o.castShadow = !!(ctx && ctx.escena && ctx.escena.o && ctx.escena.o.calidad === 'alta'); o.receiveShadow = true; } });
     g.add(obj);
     ctx.alCambiar();
   });
@@ -4004,7 +4010,7 @@ export class Escena3D {
     this.matsAgua = [];
     this.entornoAgua = new EntornoAgua(this.renderer);
     setPBRRocas(true);
-    this.pradera = new Pradera({ renderer: this.renderer, calidad: this.o.calidad, sombras: this.o.calidad !== 'baja' });
+    this.pradera = new Pradera({ renderer: this.renderer, calidad: this.o.calidad, sombras: this.o.calidad === 'alta' });
     this.raiz.add(this.pradera.grupo);
     // Texturas reales del suelo y de los caminos: mientras cargan se ven los colores planos. Si la gráfica no puede
     // con su shader, se vuelve a los colores planos y se avisa (con el error, para poder arreglarlo).
@@ -4138,7 +4144,9 @@ export class Escena3D {
     }
     this._baseHemiInt = this.hemi.intensity;
     if (this.pradera && this.pradera.setSol) this.pradera.setSol(sun, esAurora ? Math.max(dia, 0.55) : dia);
-    this._entornoPendiente = true;
+    if (guardarBase || this._ultimaHoraEntorno == null || Math.abs(h - this._ultimaHoraEntorno) > 0.35) {
+      this._entornoPendiente = true;
+    }
     const cieloDorado = new THREE.Color(esVolcan ? '#ffe4c4' : '#d6e6ff').lerp(new THREE.Color('#ffe0b5'), dorada * 0.65);
     this.hemi.color.copy(cieloDorado).lerp(new THREE.Color('#33406a'), 1 - dia);
     const sueloHemi = bioma === 'nevado' ? '#8fa8c8' : bioma === 'desierto' ? '#9c7850' : bioma === 'otono' ? '#86623e' : bioma === 'tropical' ? '#4ea898' : bioma === 'medieval' ? '#536b54' : bioma === 'marisma' ? '#3d5a46' : esVolcan ? '#b86a42' : esAurora ? '#2e3b64' : '#586c4c';
@@ -4376,6 +4384,8 @@ export class Escena3D {
   }
   actualizarSombrasJugador(x, y, z) {
     if (!this.sol || this.o.calidad === 'baja') return;
+    const dx = x - this.foco.x, dz = z - this.foco.z;
+    if (this.csm && this.csm._activo && (dx * dx + dz * dz) < 0.35) return;
     this.foco.set(x, y, z);
     this.radioSombra = this.o.calidad === 'alta' ? 56 : 44;
     this._colocarSol();
@@ -4391,9 +4401,16 @@ export class Escena3D {
         if (this.sol.shadow.map) { this.sol.shadow.map.dispose(); this.sol.shadow.map = null; }
       }
     }
-    if (this.terreno) this.terreno.castShadow = !baja;
+    if (this.terreno) {
+      this.terreno.castShadow = !baja;
+      if (this.esc) {
+        const r = this.esc.terreno.res;
+        const pasoEsperado = (r >= 513 && !this.o.editor && this.o.calidad !== 'alta') ? 2 : 1;
+        if (this._pasoMallaTerreno && this._pasoMallaTerreno !== pasoEsperado) this.construirTerreno();
+      }
+    }
     if (this.pradera) {
-      if (this.pradera.setSombras) this.pradera.setSombras(!baja);
+      if (this.pradera.setSombras) this.pradera.setSombras(this.o.calidad === 'alta');
       if (this.pradera.setCalidad) this.pradera.setCalidad(this.o.calidad);
       else if (typeof RADIOS_PRADERA !== 'undefined') {
         this.pradera.r = RADIOS_PRADERA[this.o.calidad] || RADIOS_PRADERA.media;
@@ -4440,7 +4457,7 @@ export class Escena3D {
       this._tScanLuces = ahora;
     }
     const sw = detectarSoftwareWebGL();
-    const MAX_PT = sw ? 0 : (this.o.calidad === 'alta' ? 6 : 3);
+    const MAX_PT = sw ? 0 : (this.o.calidad === 'alta' ? 6 : 2);
     const MAX_SP = sw ? 0 : 2;
     const pts = this._lucesPuntuales;
     const spots = this._lucesSpot;
@@ -4528,9 +4545,8 @@ export class Escena3D {
     }
   }
   redimensionarPost(w, h, pr) {
-    if (this.post && this.post.composer) {
-      this.post.composer.setPixelRatio(pr || this.renderer.getPixelRatio());
-      this.post.composer.setSize(w, h);
+    if (this.post) {
+      this.post.sincronizarTamano(this._ultimaCamara);
     }
   }
   render(camara) {
@@ -4574,8 +4590,12 @@ export class Escena3D {
     const esc = this.esc, t = esc.terreno, r = t.res;
     if (this.terreno) { this.gTerreno.remove(this.terreno); this.terreno.geometry.dispose(); }
     if (this.falda) { this.gTerreno.remove(this.falda); this.falda.geometry.dispose(); }
-    const geo = new THREE.PlaneGeometry(t.tam, t.tam, r - 1, r - 1).rotateX(-Math.PI / 2);
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(r * r * 3), 3));
+    const pasoMalla = (r >= 513 && !this.o.editor && this.o.calidad !== 'alta') ? 2 : 1;
+    const rm = Math.floor((r - 1) / pasoMalla) + 1;
+    this._pasoMallaTerreno = pasoMalla;
+    this._resMallaTerreno = rm;
+    const geo = new THREE.PlaneGeometry(t.tam, t.tam, rm - 1, rm - 1).rotateX(-Math.PI / 2);
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(rm * rm * 3), 3));
     // uv en metros para la textura de detalle
     const uv = geo.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * t.tam / 6, uv.getY(k) * t.tam / 6);
@@ -4597,35 +4617,44 @@ export class Escena3D {
   // Actualiza alturas y colores (en una región de la rejilla o entero)
   actualizarTerreno(reg, soloColor) {
     const esc = this.esc, t = esc.terreno, r = t.res;
-    if (!this.terreno || this.terreno.geometry.attributes.position.count !== r * r) return this.construirTerreno();
+    const pasoMalla = this._pasoMallaTerreno || 1;
+    const rm = this._resMallaTerreno || r;
+    if (!this.terreno || this.terreno.geometry.attributes.position.count !== rm * rm) return this.construirTerreno();
     const pos = this.terreno.geometry.attributes.position, col = this.terreno.geometry.attributes.color;
     if (!reg) { reg = { i0: 0, i1: r - 1, j0: 0, j1: r - 1 }; E.olvidarRango(esc); this._rango = E.rangoCache(esc); }
     const i0 = Math.max(0, reg.i0 - 1), i1 = Math.min(r - 1, reg.i1 + 1), j0 = Math.max(0, reg.j0 - 1), j1 = Math.min(r - 1, reg.j1 + 1);
+    const mi0 = Math.floor(i0 / pasoMalla), mi1 = Math.min(rm - 1, Math.ceil(i1 / pasoMalla));
+    const mj0 = Math.floor(j0 / pasoMalla), mj1 = Math.min(rm - 1, Math.ceil(j1 / pasoMalla));
     const cols = E.MATERIALES.map(m => new THREE.Color(m.color));
     if (!this._ruidoColor || this._ruidoColor.semilla !== t.gen.semilla) { this._ruidoColor = E.crearRuido((t.gen.semilla || 1) + 555); this._ruidoColor.semilla = t.gen.semilla; }
     const N = this._ruidoColor, p = E.paso(esc), m0 = -t.tam / 2;
     const tinteP = (E.BIOMAS[t.bioma] || {}).tintePared || null;
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const k = j * r + i;
-      if (!soloColor) pos.setY(k, t.alturas[k]);
-      const c = this.mezcla ? BLANCO_SUELO : (cols[E.materialEn(esc, i, j, this._rango)] || cols[1]);
-      // variación: grano fino por vértice + manchas grandes, para que el suelo no sea plano
-      const x = m0 + i * p, z = m0 + j * p;
-      const mancha = N.fbm(x / 90, z / 90, 3);
-      const v = (0.94 + ((Math.imul(k, 2654435761) >>> 0) % 1000) / 1000 * 0.12) * (0.92 + mancha * 0.16);
-      const calido = Math.max(0, N.ruido(x / 260 + 7, z / 260 - 3)) * 0.12;
-      let cr = (c.r + calido * 0.5) * v, cg = (c.g + calido * 0.25) * v, cb = c.b * v;
-      if (t.bioma === 'volcanico') { cr *= 1.26; cg *= 1.22; cb *= 1.18; }
-      // Paredes del bioma (arenisca roja en el desierto…): tinte sobre la roca de las pendientes fuertes
-      if (tinteP && !t.materiales[k]) {
-        const s = E.pendienteIdx(esc, i, j);
-        if (s > 0.85) { const f = Math.min(1, (s - 0.85) / 0.6); cr *= 1 + (tinteP[0] - 1) * f; cg *= 1 + (tinteP[1] - 1) * f; cb *= 1 + (tinteP[2] - 1) * f; }
+    for (let mj = mj0; mj <= mj1; mj++) {
+      const j = Math.min(r - 1, mj * pasoMalla);
+      for (let mi = mi0; mi <= mi1; mi++) {
+        const i = Math.min(r - 1, mi * pasoMalla);
+        const k = j * r + i;
+        const km = mj * rm + mi;
+        if (!soloColor) pos.setY(km, t.alturas[k]);
+        const c = this.mezcla ? BLANCO_SUELO : (cols[E.materialEn(esc, i, j, this._rango)] || cols[1]);
+        // variación: grano fino por vértice + manchas grandes, para que el suelo no sea plano
+        const x = m0 + i * p, z = m0 + j * p;
+        const mancha = N.fbm(x / 90, z / 90, 3);
+        const v = (0.94 + ((Math.imul(k, 2654435761) >>> 0) % 1000) / 1000 * 0.12) * (0.92 + mancha * 0.16);
+        const calido = Math.max(0, N.ruido(x / 260 + 7, z / 260 - 3)) * 0.12;
+        let cr = (c.r + calido * 0.5) * v, cg = (c.g + calido * 0.25) * v, cb = c.b * v;
+        if (t.bioma === 'volcanico') { cr *= 1.26; cg *= 1.22; cb *= 1.18; }
+        // Paredes del bioma (arenisca roja en el desierto…): tinte sobre la roca de las pendientes fuertes
+        if (tinteP && !t.materiales[k]) {
+          const s = E.pendienteIdx(esc, i, j);
+          if (s > 0.85) { const f = Math.min(1, (s - 0.85) / 0.6); cr *= 1 + (tinteP[0] - 1) * f; cg *= 1 + (tinteP[1] - 1) * f; cb *= 1 + (tinteP[2] - 1) * f; }
+        }
+        if (this.verVegetacion) { // en el editor, al pintar vegetación: color de lo que crece encima
+          const veg = E.vegetacionEn(esc, x, z);
+          if (veg) { const cv = COLOR_VEG[veg.tipo]; const f = 0.25 + 0.6 * veg.d; cr += (cv.r - cr) * f; cg += (cv.g - cg) * f; cb += (cv.b - cb) * f; }
+        }
+        col.setXYZ(km, cr, cg, cb);
       }
-      if (this.verVegetacion) { // en el editor, al pintar vegetación: color de lo que crece encima
-        const veg = E.vegetacionEn(esc, x, z);
-        if (veg) { const cv = COLOR_VEG[veg.tipo]; const f = 0.25 + 0.6 * veg.d; cr += (cv.r - cr) * f; cg += (cv.g - cg) * f; cb += (cv.b - cb) * f; }
-      }
-      col.setXYZ(k, cr, cg, cb);
     }
     pos.needsUpdate = true; col.needsUpdate = true;
     if (this.mezcla) actualizarMezcla(this.mezcla, esc, { i0, i1, j0, j1 }, this._rango);
@@ -4963,6 +4992,7 @@ export class Escena3D {
   reconstruirElementos() {
     this.pradera.invalidar();
     this._lucesDinamicasSucias = true;
+    this._tCullEl = 9;
     this._limpiarMonedasInst();
     for (const id of Array.from(this.objetos.keys())) this.quitarElemento(id);
     const monedas = [];
@@ -4979,6 +5009,7 @@ export class Escena3D {
     const fn = DIBUJOS[el.tipo];
     const g = new THREE.Group();
     g.userData.elId = el.id;
+    g.userData.elTipo = el.tipo;
     if (fn) { try { g.add(fn(el, this._ctx(el))); } catch (e) { console.error('Error dibujando', el, e); g.add(marcadorFalta('Error: ' + el.tipo)); } }
     else g.add(marcadorFalta('Tipo sin dibujo: ' + el.tipo));
     this.colocar(el, g);
@@ -5121,11 +5152,46 @@ export class Escena3D {
     mx.raiz = obj;
     this.mezcladores.push(mx);
   }
+  _actualizarCullingElementos(camara, dt) {
+    if (this.o.editor || !camara || !this.esc) return;
+    const cp = camara.position;
+    if (!this._ultCamCull) {
+      this._ultCamCull = cp.clone();
+      this._tCullEl = 9;
+    } else {
+      const jx = cp.x - this._ultCamCull.x, jz = cp.z - this._ultCamCull.z;
+      if (jx * jx + jz * jz > 144) this._tCullEl = 9;
+    }
+    this._tCullEl = (this._tCullEl || 0) + dt;
+    if (this._tCullEl < 0.15) return;
+    this._tCullEl = 0;
+    this._ultCamCull.copy(cp);
+    const fx = this.foco ? this.foco.x : cp.x;
+    const fz = this.foco ? this.foco.z : cp.z;
+    const maxNpc2 = 68 * 68;
+    const maxProp2 = 140 * 140;
+    const hijos = this.gElementos.children;
+    for (let i = 0; i < hijos.length; i++) {
+      const g = hijos[i];
+      const ud = g.userData;
+      if (!ud || ud.forzarVisible) continue;
+      const tipo = ud.elTipo;
+      if (!tipo || TIPOS_SIEMPRE_VISIBLES.has(tipo)) {
+        if (!g.visible) g.visible = true;
+        continue;
+      }
+      const dxC = g.position.x - cp.x, dzC = g.position.z - cp.z;
+      const dxF = g.position.x - fx, dzF = g.position.z - fz;
+      const d2 = Math.min(dxC * dxC + dzC * dzC, dxF * dxF + dzF * dzF);
+      g.visible = d2 <= (tipo === 'aldeano_npc' ? maxNpc2 : maxProp2);
+    }
+  }
   actualizar(dt, camara) {
     this.reloj += dt;
     const usarDin = !!(this.esc && this.esc.ambiente && this.esc.ambiente.cieloDinamico);
     if (camara) {
       this._ultimaCamara = camara;
+      this._actualizarCullingElementos(camara, dt);
       this._actualizarOclusionCueva(camara, dt);
       this.vegetacion.actualizar(camara, dt);
       this.pradera.actualizar(camara, dt);
@@ -5148,6 +5214,7 @@ export class Escena3D {
     const luzCielo = this.o.luzCielo !== false;
     if ((this.matsAgua.length || luzCielo) && this._entornoPendiente && this.reloj - (this._tEntorno || -9) > 1.5) {
       this._entornoPendiente = false; this._tEntorno = this.reloj;
+      this._ultimaHoraEntorno = this.hora;
       const domo = usarDin ? this.cieloDinamico : (this.modoCielo === 'foto' ? this.cieloFoto : null);
       const tex = this.entornoAgua.actualizar(this.cielo, this._colorNiebla || this.scene.fog.color, false, domo);
       for (const m of this.matsAgua) { if (!m.envMap) m.needsUpdate = true; m.envMap = tex; }
@@ -5175,7 +5242,14 @@ export class Escena3D {
         ct.malla.position.y = ct.baseY + Math.sin(this.reloj * 0.25 + ct.baseY) * 14;
       }
     }
-    for (const m of this.mezcladores) m.update(dt);
+    if (!this._vTmpMix) this._vTmpMix = new THREE.Vector3();
+    for (const m of this.mezcladores) {
+      if (camara && m.raiz) {
+        m.raiz.getWorldPosition(this._vTmpMix);
+        if (this._vTmpMix.distanceToSquared(camara.position) > 4225) continue;
+      }
+      m.update(dt);
+    }
     if (this._monedasDatos && this._monedasDatos.length && this.monedasInst) {
       let hubo = false;
       for (let i = 0; i < this._monedasDatos.length; i++) {

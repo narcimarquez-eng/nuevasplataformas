@@ -1766,14 +1766,12 @@
             { cx: -ancho * 0.24, cz: -ancho * 0.16, r: ancho * 0.12, hMul: 0.72, n: 4 }
           ]
         : [
-            { cx: 0.00, cz: 0.00, r: ancho * 0.13, hMul: 1.08, n: esAlta ? 9 : 8 },
-            { cx: ancho * 0.30, cz: ancho * 0.14, r: ancho * 0.11, hMul: 0.92, n: esAlta ? 7 : 6 },
-            { cx: -ancho * 0.27, cz: ancho * 0.20, r: ancho * 0.11, hMul: 0.86, n: esAlta ? 6 : 6 },
-            { cx: -ancho * 0.14, cz: -ancho * 0.29, r: ancho * 0.11, hMul: 0.96, n: esAlta ? 6 : 5 },
-            { cx: ancho * 0.21, cz: -ancho * 0.24, r: ancho * 0.10, hMul: 0.74, n: 4 }
+            { cx: 0.00, cz: 0.00, r: ancho * 0.14, hMul: 1.06, n: esAlta ? 6 : 5 },
+            { cx: ancho * 0.28, cz: ancho * 0.16, r: ancho * 0.12, hMul: 0.90, n: esAlta ? 5 : 4 },
+            { cx: -ancho * 0.25, cz: -ancho * 0.18, r: ancho * 0.12, hMul: 0.88, n: esAlta ? 4 : 3 }
           ];
 
-    const segsMain = esLejana ? 2 : (esAlta ? 3 : 3);
+    const segsMain = 2;
 
     for (let m = 0; m < subMatas.length; m++) {
       const sm = subMatas[m];
@@ -1788,7 +1786,7 @@
 
         const hVar = esBroteBajo ? (0.42 + rng() * 0.28) : (0.68 + rng() * 0.44);
         const largo = alto * sm.hMul * hVar;
-        const anchoB = (esLejana ? 0.115 : (esAlta ? 0.064 : 0.056)) * (0.76 + rng() * 0.52) * (esBroteBajo ? 1.15 : 1.0);
+        const anchoB = (esLejana ? 0.115 : (esAlta ? 0.064 : 0.056)) * 1.24 * (0.76 + rng() * 0.52) * (esBroteBajo ? 1.15 : 1.0);
         const curva = (esAlta ? 0.34 : 0.30) + rng() * (esAlta ? 0.44 : 0.36);
         const giroLat = (rng() - 0.5) * 0.22;
         const bri = 0.84 + rng() * 0.28;
@@ -1834,9 +1832,9 @@
           { cx: -ancho * 0.26, cz: -ancho * 0.18, r: ancho * 0.14, hMul: 0.74, n: 3 }
         ]
       : [
-          { cx: 0.00, cz: 0.00, r: ancho * 0.14, hMul: 0.80, n: 7 },
-          { cx: ancho * 0.28, cz: ancho * 0.16, r: ancho * 0.12, hMul: 0.72, n: 5 },
-          { cx: -ancho * 0.26, cz: -ancho * 0.14, r: ancho * 0.12, hMul: 0.70, n: 5 }
+          { cx: 0.00, cz: 0.00, r: ancho * 0.14, hMul: 0.80, n: 4 },
+          { cx: ancho * 0.28, cz: ancho * 0.16, r: ancho * 0.12, hMul: 0.72, n: 2 },
+          { cx: -ancho * 0.26, cz: -ancho * 0.14, r: ancho * 0.12, hMul: 0.70, n: 2 }
         ];
 
     for (let m = 0; m < subMatas.length; m++) {
@@ -1870,7 +1868,7 @@
       { pet: [0.66, 0.52, 0.96], cen: [0.94, 0.84, 0.34] }, // lavanda / campanilla
       { pet: [0.98, 0.72, 0.84], cen: [0.95, 0.82, 0.24] }  // flor silvestre rosada
     ];
-    const nFlores = esLejana ? 4 : 8;
+    const nFlores = esLejana ? 3 : 4;
     for (let f = 0; f < nFlores; f++) {
       const angPos = (f / nFlores) * Math.PI * 2 + (rng() - 0.5) * 0.45;
       const radPos = ancho * (f < 2 ? 0.12 : (0.20 + rng() * 0.22));
@@ -1888,13 +1886,13 @@
         fase: faseF
       });
 
-      // Cabeza floral 3D en la punta del tallo (corola abierta de 5 pétalos en copa + botón central)
+      // Cabeza floral 3D en la punta del tallo (corola abierta de pétalos en copa + botón central)
       const cx = fx0 + Math.cos(angPos) * (hFlor * lean);
       const cz = fz0 + Math.sin(angPos) * (hFlor * lean);
       const cy = hFlor * (1 - lean * 0.22) + 0.008;
       const pal = paletasFlor[(f + (rng() < 0.3 ? 1 : 0)) % paletasFlor.length];
-      const rPet = (esLejana ? 0.125 : 0.068) * (0.82 + rng() * 0.48);
-      const nPet = esLejana ? 4 : 5;
+      const rPet = (esLejana ? 0.125 : 0.078) * (0.82 + rng() * 0.48);
+      const nPet = 4;
       const baseCen = P.length / 3;
 
       // Botón central elevado
@@ -2096,8 +2094,8 @@
       || (tipo === 'camino' ? CAMINO_HIERBA_META : (tipo === 'hierbaCueva' ? HIERBA_CUEVA_META : ATLAS_META.hierba));
     const esLejana = !!(opts && opts.esLejana);
     const sinFadeDistancia = !!(opts && opts.sinFadeDistancia);
-    // Hierba, hierba alta, hierba de camino, flores y flora de cueva usan grupos de briznas 3D reales (sin planos recortados)
-    const esGeo3D = meta.id === 'hierba' || meta.id === 'hierbaAlta' || meta.id === 'camino' || meta.id === 'flores' || meta.id === 'hierbaCueva';
+    // Hierba, hierba alta, hierba de camino, flores y flora de cueva cercanas usan briznas 3D reales; las lejanas usan tarjetas ligeras del atlas
+    const esGeo3D = !esLejana && (meta.id === 'hierba' || meta.id === 'hierbaAlta' || meta.id === 'camino' || meta.id === 'flores' || meta.id === 'hierbaCueva');
 
     let tex = null;
     let geo;

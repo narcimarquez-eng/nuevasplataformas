@@ -37,7 +37,7 @@ export function geoRocaForma(forma, variante = 0) {
   const N = ruido3(sem);
   let azarS = Math.floor(sem * 1000) + 7;
   const azar = () => { azarS = (azarS * 16807) % 2147483647; return azarS / 2147483647; };
-  let g = new THREE.IcosahedronGeometry(1, 5);
+  let g = new THREE.IcosahedronGeometry(1, 3);
   g.deleteAttribute('normal'); g.deleteAttribute('uv');
   g = mergeVertices(g);
   const p = g.attributes.position;

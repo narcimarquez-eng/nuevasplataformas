@@ -101,8 +101,9 @@ export class PipelinePostprocesado {
       const w = Math.max(2, Math.floor(size.x));
       const h = Math.max(2, Math.floor(size.y));
 
+      const compPr = Math.min(this.renderer.getPixelRatio(), this.o.ssao ? 1.5 : 1.25);
       this.composer = new EffectComposer(this.renderer);
-      this.composer.setPixelRatio(this.renderer.getPixelRatio());
+      this.composer.setPixelRatio(compPr);
       this.composer.setSize(w, h);
 
       this.renderPass = new RenderPass(this.scene, this.camara);
@@ -113,7 +114,7 @@ export class PipelinePostprocesado {
 
       // Bloom sutil para farolas, destellos del agua, cristales y horizonte en hora dorada
       this.bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(Math.max(2, Math.floor(w / 2)), Math.max(2, Math.floor(h / 2))),
+        new THREE.Vector2(Math.max(2, Math.floor(w / 4)), Math.max(2, Math.floor(h / 4))),
         0.26, // strength suave (no quema la escena de día)
         0.45, // radius
         0.88  // threshold
@@ -132,7 +133,7 @@ export class PipelinePostprocesado {
 
       this._ancho = w;
       this._alto = h;
-      this._pr = this.renderer.getPixelRatio();
+      this._pr = compPr;
     } catch (err) {
       console.warn('EffectComposer no disponible, se usa render directo:', err);
       this._falloComposer = true;
@@ -203,14 +204,14 @@ export class PipelinePostprocesado {
     this.renderer.getSize(size);
     const w = Math.max(2, Math.floor(size.x));
     const h = Math.max(2, Math.floor(size.y));
-    const pr = this.renderer.getPixelRatio();
+    const pr = Math.min(this.renderer.getPixelRatio(), this.o.ssao ? 1.5 : 1.25);
     if (w !== this._ancho || h !== this._alto || pr !== this._pr) {
       this._ancho = w;
       this._alto = h;
       this._pr = pr;
       this.composer.setPixelRatio(pr);
       this.composer.setSize(w, h);
-      if (this.bloomPass) this.bloomPass.resolution.set(Math.max(2, Math.floor(w / 2)), Math.max(2, Math.floor(h / 2)));
+      if (this.bloomPass) this.bloomPass.resolution.set(Math.max(2, Math.floor(w / 4)), Math.max(2, Math.floor(h / 4)));
       if (this.ssaoPass) this.ssaoPass.setSize(w, h);
     }
   }

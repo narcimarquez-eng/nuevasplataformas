@@ -3101,7 +3101,9 @@ async function iniciar() {
       }
 
       escena3d.actualizarSombrasJugador(estado.x, estado.y, estado.z);
-      if (escena3d.pradera?.u?.uHeroXZ) {
+      if (escena3d.pradera?.setHeroXZ) {
+        escena3d.pradera.setHeroXZ(estado.x, estado.z);
+      } else if (escena3d.pradera?.u?.uHeroXZ) {
         escena3d.pradera.u.uHeroXZ.value.set(estado.x, estado.z);
       }
       escena3d.actualizar(dt, camera);

@@ -203,6 +203,9 @@ const _csmCentro = new THREE.Vector3();
 const _csmRight = new THREE.Vector3();
 const _csmUp = new THREE.Vector3();
 const _csmWorldUp = new THREE.Vector3(0, 1, 0);
+const _csmC0 = new THREE.Vector3();
+const _csmC1 = new THREE.Vector3();
+const _csmC2 = new THREE.Vector3();
 
 export class SistemaSombrasCascada {
   constructor(scene, solPrincipal, opts) {
@@ -238,16 +241,16 @@ export class SistemaSombrasCascada {
     if (calidad !== undefined) this.o.calidad = calidad;
     const p = PERFILES_RENDIMIENTO[perfil] || PERFILES_RENDIMIENTO.equilibrado;
     const usarCsm = this._activo && this._sombrasPermitidas && p.csm && this.o.calidad !== 'baja';
-    const tresCascadas = usarCsm && (this.o.calidad === 'alta' || perfil === 'cinematografico');
+    const multiCascada = usarCsm && (this.o.calidad === 'alta' || perfil === 'cinematografico');
 
-    const res0 = !this._sombrasPermitidas ? 512 : (this.o.calidad === 'alta' ? 4096 : p.mapaSombra);
+    const res0 = !this._sombrasPermitidas ? 512 : (this.o.calidad === 'alta' ? 2048 : (usarCsm && !multiCascada ? 1024 : p.mapaSombra));
     const res1 = perfil === 'cinematografico' ? 2048 : 1024;
     const res2 = 1024;
     const resList = [res0, res1, res2];
 
     for (let i = 0; i < 3; i++) {
       const l = this.luces[i];
-      const cast = i === 0 ? this._sombrasPermitidas : (i === 1 ? usarCsm : tresCascadas);
+      const cast = i === 0 ? this._sombrasPermitidas : multiCascada;
       l.castShadow = cast;
       l.visible = i === 0 ? true : cast;
       const sm = resList[i];
@@ -310,8 +313,20 @@ export class SistemaSombrasCascada {
 
   actualizar(camara, dirSol, foco, radioSimple, tamMundo) {
     if (!dirSol) return;
-    const usarCsm = this.sol1.castShadow;
-    if (!usarCsm) {
+    const usarMulti = this.sol1.castShadow;
+    if (!usarMulti) {
+      if (this._activo && this._sombrasPermitidas && camara) {
+        camara.getWorldDirection(_csmFwd);
+        _csmFwd.y = 0;
+        if (_csmFwd.lengthSq() < 1e-4) _csmFwd.set(0, 0, -1);
+        else _csmFwd.normalize();
+        const rSnap = Math.min(64, Math.max(46, (radioSimple || 44) * 1.15));
+        const base = foco || camara.position;
+        const c0 = _csmC0.copy(base).addScaledVector(_csmFwd, rSnap * 0.25);
+        if (foco) c0.y = foco.y;
+        this._ajustarFrustum(this.sol0, dirSol, c0, rSnap, 0.14);
+        return;
+      }
       const r = radioSimple || 200;
       this._ajustarFrustum(this.sol0, dirSol, foco || _csmCentro.set(0, 0, 0), r, 0.22);
       return;
@@ -330,23 +345,23 @@ export class SistemaSombrasCascada {
     const factorAltura = THREE.MathUtils.clamp(1 + alturaCam / 220, 1, 2.4);
 
     const r0 = Math.min(110, this.radiosBase[0] * factorAltura);
-    const c0 = new THREE.Vector3().copy(base).addScaledVector(_csmFwd, r0 * 0.58);
+    const c0 = _csmC0.copy(base).addScaledVector(_csmFwd, r0 * 0.58);
     if (foco) c0.y = foco.y;
 
     if (this.sol2.castShadow) {
       const r1 = Math.min(320, this.radiosBase[1] * Math.sqrt(escalaMundo) * Math.min(1.6, factorAltura));
       const r2 = Math.min(900, this.radiosBase[2] * escalaMundo);
 
-      const c1 = new THREE.Vector3().copy(base).addScaledVector(_csmFwd, r1 * 0.55);
+      const c1 = _csmC1.copy(base).addScaledVector(_csmFwd, r1 * 0.55);
       if (foco) c1.y = foco.y;
-      const c2 = new THREE.Vector3().copy(foco || base).lerp(base, 0.35).addScaledVector(_csmFwd, r2 * 0.35);
+      const c2 = _csmC2.copy(foco || base).lerp(base, 0.35).addScaledVector(_csmFwd, r2 * 0.35);
 
       this._ajustarFrustum(this.sol0, dirSol, c0, r0, 0.06);
       this._ajustarFrustum(this.sol1, dirSol, c1, r1, 0.44);
       this._ajustarFrustum(this.sol2, dirSol, c2, r2, 1.15);
     } else {
       const r1 = Math.min(360, 210 * Math.sqrt(escalaMundo) * Math.min(1.5, factorAltura));
-      const c1 = new THREE.Vector3().copy(base).addScaledVector(_csmFwd, r1 * 0.48);
+      const c1 = _csmC1.copy(base).addScaledVector(_csmFwd, r1 * 0.48);
       if (foco) c1.y = foco.y;
 
       this._ajustarFrustum(this.sol0, dirSol, c0, r0, 0.06);

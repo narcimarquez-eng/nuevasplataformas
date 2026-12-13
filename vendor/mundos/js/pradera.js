@@ -14,9 +14,9 @@ const INCLINACION = { hierba: 1, flores: 0.8, hierbaAlta: 1.25, trigo: 0.3, bamb
 
 // Radios (m): cerca = matas detalladas, lejos = fin de la pradera
 export const RADIOS_PRADERA = {
-  baja: { cerca: 28, lejos: 90, paso: 1.05, pasoLejos: 2.80 },
-  media: { cerca: 48, lejos: 148, paso: 0.86, pasoLejos: 2.40 },
-  alta: { cerca: 68, lejos: 215, paso: 0.78, pasoLejos: 2.28 }
+  baja: { cerca: 22, lejos: 74, paso: 1.25, pasoLejos: 3.20 },
+  media: { cerca: 34, lejos: 112, paso: 1.06, pasoLejos: 2.85 },
+  alta: { cerca: 54, lejos: 175, paso: 0.90, pasoLejos: 2.50 }
 };
 // Color según el suelo donde crece (hierba seca más amarilla, musgo más oscuro…)
 const TINTE_SUELO = { 1: [1, 1, 1], 2: [1.18, 1.03, 0.6], 10: [0.78, 0.94, 0.74], 3: [1.05, 0.96, 0.78], 5: [1.12, 1.02, 0.72], 8: [0.86, 0.86, 0.7], 6: [1.05, 1.08, 1.1] };
@@ -343,9 +343,9 @@ export class Pradera {
       // 1) Mata principal del grupo
       anadirMata(tipo, x, y, z, tam, alto, hash(ix, iz, 23) * Math.PI * 2, hx, hz, celda, colR, colG, colB, ix, iz, 0);
 
-      // 2) Agrupación orgánica en racimos irregulares (solo anillo cercano): 1–2 matas compañeras desordenadas alrededor
-      if (!lejos && (tipo === 'hierba' || tipo === 'hierbaAlta' || tipo === 'flores') && (corro > 0.34 || tipo === 'flores')) {
-        const nComp = ((corro > 0.64 && veg.d > 0.48) || (tipo === 'flores' && corro > 0.45)) ? 2 : 1;
+      // 2) Agrupación orgánica en racimos irregulares (solo anillo cercano en corros tupidos): 1 mata compañera
+      if (!lejos && (tipo === 'hierba' || tipo === 'hierbaAlta' || tipo === 'flores') && (corro > 0.50 || (tipo === 'flores' && corro > 0.55))) {
+        const nComp = 1;
         for (let k = 0; k < nComp; k++) {
           const aC = hash(ix, iz, 31 + k * 11) * Math.PI * 2;
           const dC = (0.20 + hash(ix, iz, 37 + k * 11) * 0.66) * Math.max(0.70, Math.min(1.30, tam));
@@ -481,11 +481,16 @@ export class Pradera {
     this.cuenta = cuenta;
   }
 
+  setHeroXZ(x, z) {
+    this._heroExterno = true;
+    this.u.uHeroXZ.value.set(x, z);
+  }
+
   actualizar(camara, dt) {
     this.u.uTime.value += dt;
     if (!this.esc || !this.visible) return;
     const cx = camara.position.x, cz = camara.position.z;
-    this.u.uHeroXZ.value.set(cx, cz);
+    if (!this._heroExterno) this.u.uHeroXZ.value.set(cx, cz);
     // Muy alta sobre el suelo, la hierba no se distingue: no se dibuja
     const alto = camara.position.y - E.sueloEn(this.esc, cx, cz);
     const lejos = alto > this.r.lejos * 0.9;
